@@ -28,6 +28,35 @@ public final class CodigoBarraUtil {
     /** Code128 sin abusar: más largo que esto la etiqueta pequeña no se lee. */
     public static final int MAXIMO_CODE128 = 40;
 
+    /**
+     * Prefijos GS1 de "circulación restringida" (200-299): códigos para uso
+     * dentro del negocio, que nunca chocan con los de un fabricante.
+     */
+    public static final int PREFIJO_INTERNO_MIN = 200;
+    public static final int PREFIJO_INTERNO_MAX = 299;
+
+    /** Más corto que esto se confunde con los códigos internos de los empaques. */
+    public static final int MINIMO_RECOMENDADO = 4;
+
+    /** Por qué el código de una presentación hay que corregirlo. */
+    public enum Problema {
+        SIN_CODIGO("Sin código"),
+        NO_VALIDO("No se puede imprimir"),
+        REPETIDO("Repetido en otra presentación"),
+        MUY_CORTO("Muy corto"),
+        CHOCA_CON_INTERNO("Igual al código interno de otra presentación");
+
+        private final String descripcion;
+
+        Problema(String descripcion) {
+            this.descripcion = descripcion;
+        }
+
+        public String getDescripcion() {
+            return descripcion;
+        }
+    }
+
     private CodigoBarraUtil() {
     }
 
@@ -67,6 +96,50 @@ public final class CodigoBarraUtil {
             tres = !tres;
         }
         return (10 - suma % 10) % 10;
+    }
+
+    /**
+     * Código interno EAN-13: prefijo (200-299) + código del empaque en 9
+     * dígitos + dígito verificador. Único por empaque y prefijo.
+     */
+    public static String codigoInterno(int prefijo, int empaqueId) {
+        if (prefijo < PREFIJO_INTERNO_MIN || prefijo > PREFIJO_INTERNO_MAX) {
+            throw new IllegalArgumentException("Prefijo interno fuera de 200-299: " + prefijo);
+        }
+        if (empaqueId < 0 || empaqueId > 999_999_999) {
+            throw new IllegalArgumentException("Código de empaque fuera de rango: " + empaqueId);
+        }
+        String sinDigito = prefijo + String.format("%09d", empaqueId);
+        return sinDigito + digitoVerificador(sinDigito);
+    }
+
+    /**
+     * Problema del código de una presentación, o null si está bien. Se
+     * reporta el primero en este orden: sin código, no se puede imprimir,
+     * repetido, muy corto, igual al código interno de otra presentación.
+     *
+     * @param repetido otra presentación tiene el mismo código
+     * @param chocaConInterno es igual al código interno (ID) de otra
+     *     presentación: al escanear gana el código de barras y la etiqueta
+     *     interna de la otra deja de funcionar
+     */
+    public static Problema problema(String codigo, boolean repetido, boolean chocaConInterno) {
+        if (codigo == null || codigo.isBlank()) {
+            return Problema.SIN_CODIGO;
+        }
+        if (tipo(codigo) == Tipo.INVALIDO) {
+            return Problema.NO_VALIDO;
+        }
+        if (repetido) {
+            return Problema.REPETIDO;
+        }
+        if (codigo.trim().length() < MINIMO_RECOMENDADO) {
+            return Problema.MUY_CORTO;
+        }
+        if (chocaConInterno) {
+            return Problema.CHOCA_CON_INTERNO;
+        }
+        return null;
     }
 
     /** true si el último dígito es el verificador correcto de los anteriores. */

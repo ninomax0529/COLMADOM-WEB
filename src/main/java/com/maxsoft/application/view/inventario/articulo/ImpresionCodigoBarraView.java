@@ -30,6 +30,7 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
@@ -140,6 +141,8 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
     private Grid.Column<LineaEtiqueta> colArticulo;
     private Grid.Column<LineaEtiqueta> colCantidad;
 
+    private final TabSheet tabs = new TabSheet();
+
     /** PDF mandado a imprimir; se libera al imprimir otro o al salir. */
     private StreamRegistration pdfImpresion;
 
@@ -168,9 +171,48 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
         hlAcciones.setAlignItems(Alignment.BASELINE);
         hlAcciones.getStyle().set("flex-wrap", "wrap");
 
-        add(new H2("Impresión de Códigos de Barra"), hlConfig, hlContenido, hlAcciones, grid);
+        VerticalLayout tabImprimir = new VerticalLayout(hlConfig, hlContenido, hlAcciones, grid);
+        tabImprimir.setSizeFull();
+        tabImprimir.setPadding(false);
+        tabImprimir.setFlexGrow(1, grid);
+
+        // Segunda pestaña: presentaciones sin código o con un código que se presta a errores
+        CodigosBarraPanel tabCodigos = new CodigosBarraPanel(articuloEmpaqueService,
+                this::agregarDesdeCodigos, this::actualizarCodigo);
+
+        tabs.setSizeFull();
+        tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.PRINT, "Imprimir etiquetas"), tabImprimir);
+        tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.BARCODE, "Códigos de barras"), tabCodigos);
+        // Al volver a la pestaña se relee: pudieron cambiar en el formulario de artículos
+        tabs.addSelectedChangeListener(e -> {
+            if (tabs.getSelectedIndex() == 1) {
+                tabCodigos.cargar();
+            }
+        });
+
+        add(new H2("Etiquetas y Códigos de Barra"), tabs);
+        setFlexGrow(1, tabs);
 
         actualizarTotales();
+    }
+
+    /** "Etiqueta" en la pestaña de códigos: la agrega a la lista y vuelve a la de imprimir. */
+    private void agregarDesdeCodigos(ArticuloEmpaque empaque) {
+        agregarOSumar(empaque.getArticulo(), empaque);
+        tabs.setSelectedIndex(0);
+        ClaseUtil.mostrarNotificacion(empaque.getNombreArticulo() + " agregado a la lista de etiquetas.",
+                NotificationVariant.LUMO_SUCCESS);
+    }
+
+    /** Una presentación recibió código nuevo: si ya estaba en la lista, se imprime con él. */
+    private void actualizarCodigo(Integer empaqueId, String codigo) {
+        lineas.stream()
+                .filter(l -> Objects.equals(l.empaque.getCodigo(), empaqueId))
+                .forEach(l -> {
+                    l.empaque.setCodigoBarra(codigo);
+                    l.codigo = codigoBarraDe(l.empaque);
+                });
+        grid.getDataProvider().refreshAll();
     }
 
     @Override
@@ -405,7 +447,8 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
 
         final Articulo articulo;
         final ArticuloEmpaque empaque;
-        final String codigo;
+        /** Cambia si se le genera un código en la pestaña de códigos. */
+        String codigo;
         final IntegerField txtCantidad = new IntegerField();
 
         LineaEtiqueta(Articulo articulo, ArticuloEmpaque empaque) {
@@ -585,7 +628,7 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
     /**
      * Texto de la presentación: "Unidad", "Caja x12", etc.
      */
-    private static String textoPresentacion(ArticuloEmpaque ae) {
+    static String textoPresentacion(ArticuloEmpaque ae) {
 
         String unidad = (ae.getUnidadEmpaque() != null && ae.getUnidadEmpaque().getDescripcion() != null)
                 ? ae.getUnidadEmpaque().getDescripcion()

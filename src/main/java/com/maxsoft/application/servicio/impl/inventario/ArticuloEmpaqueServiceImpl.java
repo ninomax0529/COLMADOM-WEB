@@ -8,6 +8,7 @@ import com.maxsoft.application.modelo.ArticuloEmpaque;
 import com.maxsoft.application.repo.ArticuloEmpaqueRepo;
 
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloEmpaqueService;
+import com.maxsoft.application.util.CodigoBarraUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,8 +115,27 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
     }
 
     @Override
-    public Optional<ArticuloEmpaque> buscarPorCodigoBarra(String codigoBarra) {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+    @Transactional(readOnly = true)
+    public List<ArticuloEmpaque> listarTodos() {
+        return repo.listarConArticulo();
+    }
+
+    @Override
+    @Transactional
+    public String asignarCodigoInterno(Integer empaqueId) {
+        if (empaqueId == null || !repo.existsById(empaqueId)) {
+            throw new IllegalArgumentException("No existe la presentación #" + empaqueId);
+        }
+        // 200 + código del empaque: único por empaque. Si alguien ya digitó ese
+        // número a mano en otro empaque, se prueba con el siguiente prefijo.
+        for (int prefijo = CodigoBarraUtil.PREFIJO_INTERNO_MIN; prefijo <= CodigoBarraUtil.PREFIJO_INTERNO_MAX; prefijo++) {
+            String codigo = CodigoBarraUtil.codigoInterno(prefijo, empaqueId);
+            if (!repo.existsByCodigoBarra(codigo)) {
+                repo.modificarCodigoBarraDirecto(empaqueId, codigo);
+                return codigo;
+            }
+        }
+        throw new IllegalStateException("No hay un código interno libre para la presentación #" + empaqueId);
     }
 
     @Override

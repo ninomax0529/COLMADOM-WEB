@@ -159,8 +159,9 @@ public class ArticuloEmpaque implements Serializable {
         return codigoBarra;
     }
 
+    /** Sin código = null (no ""): la columna es única y admite varios null pero un solo "". */
     public void setCodigoBarra(String codigoBarra) {
-        this.codigoBarra = codigoBarra;
+        this.codigoBarra = codigoBarra == null || codigoBarra.isBlank() ? null : codigoBarra.trim();
     }
 
     public BigDecimal getPrecioCompra() {

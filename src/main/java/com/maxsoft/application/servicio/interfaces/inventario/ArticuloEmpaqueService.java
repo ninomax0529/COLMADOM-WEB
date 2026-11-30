@@ -31,9 +31,16 @@ public interface ArticuloEmpaqueService {
     List<ArticuloEmpaque> buscarPorDescripcionEfectivo(String filtro);
     
     void actualizarCodigoBarra(Integer empaqueId, String nuevoCodigo);
-    
-    Optional<ArticuloEmpaque> buscarPorCodigoBarra(String codigoBarra);
-    
+
+    /** Todas las presentaciones (con artículo y unidad), para revisar sus códigos de barras. */
+    List<ArticuloEmpaque> listarTodos();
+
+    /**
+     * Le asigna a la presentación un código de barras interno único (EAN-13
+     * que empieza por 2, de uso dentro del negocio) y lo devuelve.
+     */
+    String asignarCodigoInterno(Integer empaqueId);
+
     // AGREGA ESTA LÍNEA:
     List<ArticuloEmpaque> buscarPorDescripcionEfectivoPaginado(String filtro, int offset, int limit);
     

@@ -910,6 +910,21 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                 }
             }
 
+            // Tampoco puede estar en otro artículo: es único en toda la tabla (el POS
+            // busca por él al escanear). Los del mismo artículo ya se revisaron arriba.
+            if (!barcode.isEmpty()) {
+                ArticuloEmpaque enOtro = articuloEmpaqueService.getPorCodigoBarra(barcode)
+                        .filter(o -> o.getArticulo() == null || articuloActual == null || articuloActual.getCodigo() == null
+                        || !java.util.Objects.equals(o.getArticulo().getCodigo(), articuloActual.getCodigo()))
+                        .orElse(null);
+                if (enOtro != null) {
+                    Notification.show("El código de barras '" + barcode + "' ya lo tiene "
+                            + enOtro.getNombreArticulo() + ". Cada presentación necesita su propio código.",
+                            4000, Notification.Position.MIDDLE);
+                    return;
+                }
+            }
+
             boolean esBase = factor.compareTo(BigDecimal.ONE) == 0 || chkBase.getValue();
 
             // Desmarcar empaques base anteriores de la lista si este pasa a ser base

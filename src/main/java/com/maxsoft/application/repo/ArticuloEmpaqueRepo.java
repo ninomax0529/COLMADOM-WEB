@@ -23,6 +23,13 @@ public interface ArticuloEmpaqueRepo extends JpaRepository<ArticuloEmpaque, Inte
 
     Optional<ArticuloEmpaque> findByCodigoBarra(String codigoBarra);
 
+    boolean existsByCodigoBarra(String codigoBarra);
+
+    /** Todas las presentaciones con su artículo y unidad, para revisar sus códigos de barras. */
+    @Query("SELECT ae FROM ArticuloEmpaque ae JOIN FETCH ae.articulo JOIN FETCH ae.unidadEmpaque"
+            + " ORDER BY ae.nombreArticulo, ae.factorConversion")
+    List<ArticuloEmpaque> listarConArticulo();
+
     Optional<ArticuloEmpaque> findByArticuloCodigoAndEsEmpaqueBaseTrue(Integer codArticulo);
 
     List<ArticuloEmpaque> findByArticuloCodigoAndEstadoTrue(Integer codArticulo);
