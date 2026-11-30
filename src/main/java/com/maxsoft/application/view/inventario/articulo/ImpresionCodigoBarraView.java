@@ -3,6 +3,9 @@ package com.maxsoft.application.view.inventario.articulo;
 
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
+import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
+import com.maxsoft.application.servicio.interfaces.compra.RecepcionMercanciaService;
+import com.maxsoft.application.util.EtiquetaUtil;
 import com.maxsoft.application.reporte.inventario.EtiquetasPdf;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloEmpaqueService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloService;
@@ -47,7 +50,9 @@ import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -117,6 +122,7 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
 
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
+    private final RecepcionMercanciaService recepcionService;
 
     private final Grid<LineaEtiqueta> grid = new Grid<>(LineaEtiqueta.class, false);
     private GridListDataView<LineaEtiqueta> dataView;
@@ -132,6 +138,7 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
 
     private final TextField txtBuscar = new TextField();
     private Button btnArticulo;
+    private Button btnRecepcion;
     private Button btnVistaPrevia;
     private Button btnImprimir;
     private Button btnLimpiar;
@@ -148,10 +155,12 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
 
     @Autowired
     public ImpresionCodigoBarraView(ArticuloService articuloService,
-            ArticuloEmpaqueService articuloEmpaqueService) {
+            ArticuloEmpaqueService articuloEmpaqueService,
+            RecepcionMercanciaService recepcionService) {
 
         this.articuloService = articuloService;
         this.articuloEmpaqueService = articuloEmpaqueService;
+        this.recepcionService = recepcionService;
 
         setSizeFull();
 
@@ -166,7 +175,7 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
         hlContenido.setAlignItems(Alignment.CENTER);
         hlContenido.getStyle().set("flex-wrap", "wrap");
 
-        HorizontalLayout hlAcciones = new HorizontalLayout(btnArticulo, txtBuscar, btnVistaPrevia, btnImprimir, btnLimpiar);
+        HorizontalLayout hlAcciones = new HorizontalLayout(btnArticulo, btnRecepcion, txtBuscar, btnVistaPrevia, btnImprimir, btnLimpiar);
         hlAcciones.setWidthFull();
         hlAcciones.setAlignItems(Alignment.BASELINE);
         hlAcciones.getStyle().set("flex-wrap", "wrap");
@@ -245,6 +254,9 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
         btnArticulo.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         btnArticulo.addClickShortcut(Key.F2);
 
+        btnRecepcion = new Button("Desde recepción…", VaadinIcon.TRUCK.create(),
+                e -> new EtiquetasDesdeRecepcionDialogo(recepcionService, this::cargarDesdeRecepcion).open());
+
         txtBuscar.setWidth("320px");
         txtBuscar.setPlaceholder("Filtrar la lista por código o descripción...");
         txtBuscar.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
@@ -297,6 +309,10 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
     }
 
     private void agregarOSumar(Articulo articulo, ArticuloEmpaque empaque) {
+        agregarOSumar(articulo, empaque, 1);
+    }
+
+    private void agregarOSumar(Articulo articulo, ArticuloEmpaque empaque, int cantidad) {
 
         LineaEtiqueta existente = lineas.stream()
                 .filter(l -> Objects.equals(l.empaque.getCodigo(), empaque.getCodigo()))
@@ -304,13 +320,60 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
                 .orElse(null);
 
         if (existente != null) {
-            existente.txtCantidad.setValue(existente.cantidad() + 1);
+            existente.txtCantidad.setValue(EtiquetaUtil.sumar(existente.cantidad(), cantidad, MAXIMO_POR_LINEA));
             return;
         }
 
-        lineas.add(new LineaEtiqueta(articulo, empaque));
+        LineaEtiqueta nueva = new LineaEtiqueta(articulo, empaque);
+        nueva.txtCantidad.setValue(EtiquetaUtil.sumar(0, cantidad, MAXIMO_POR_LINEA));
+        lineas.add(nueva);
         grid.getDataProvider().refreshAll();
         actualizarTotales();
+    }
+
+    /**
+     * Carga lo que entró en una recepción: cada presentación con una
+     * etiqueta por unidad recibida (o una sola si {@code unaDeCada}). Las
+     * líneas repetidas de la misma presentación se suman.
+     */
+    private void cargarDesdeRecepcion(List<DetalleRecepcionMercancia> detalle, Boolean unaDeCada) {
+
+        Map<Integer, ArticuloEmpaque> empaques = new LinkedHashMap<>();
+        Map<Integer, Integer> cantidades = new LinkedHashMap<>();
+        int sinPresentacion = 0;
+
+        for (DetalleRecepcionMercancia d : detalle) {
+            ArticuloEmpaque ae = d.getArticuloEmpaque();
+            if (ae == null || ae.getCodigo() == null) {
+                sinPresentacion++;
+                continue;
+            }
+            int n = Boolean.TRUE.equals(unaDeCada) ? 1
+                    : EtiquetaUtil.etiquetasPorRecibido(d.getCantidadRecibida(), MAXIMO_POR_LINEA);
+            empaques.putIfAbsent(ae.getCodigo(), ae);
+            cantidades.merge(ae.getCodigo(), n, (a, b) -> Boolean.TRUE.equals(unaDeCada) ? 1
+                    : EtiquetaUtil.sumar(a, b, MAXIMO_POR_LINEA));
+        }
+
+        long sinCodigo = empaques.values().stream().filter(ImpresionCodigoBarraView::usaCodigoInterno).count();
+        empaques.forEach((id, ae) -> agregarOSumar(ae.getArticulo(), ae, cantidades.get(id)));
+
+        String mensaje = empaques.size() + (empaques.size() == 1 ? " presentación cargada." : " presentaciones cargadas.");
+        if (sinPresentacion > 0) {
+            mensaje += " " + sinPresentacion + " línea(s) sin presentación no se cargaron.";
+        }
+        ClaseUtil.mostrarNotificacion(mensaje, NotificationVariant.LUMO_SUCCESS);
+
+        if (sinCodigo > 0) {
+            new ConfirmDialog(
+                    sinCodigo + (sinCodigo == 1 ? " presentación no tiene" : " presentaciones no tienen")
+                    + " código de barras y saldrán con su código interno. ¿Ir a la pestaña"
+                    + " \"Códigos de barras\" para generarles uno?",
+                    () -> tabs.setSelectedIndex(1),
+                    () -> {
+                    }
+            ).open();
+        }
     }
 
     /**

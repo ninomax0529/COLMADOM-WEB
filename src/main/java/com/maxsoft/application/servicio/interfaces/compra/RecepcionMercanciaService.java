@@ -30,4 +30,10 @@ public interface RecepcionMercanciaService {
     RecepcionMercancia buscarPorId(Long id);
 
     List<DetalleRecepcionMercancia> getDetalle(int op);
+
+    /** Recepciones no anuladas desde {@code desde}, las más nuevas primero. */
+    List<RecepcionMercancia> recepcionesDesde(java.time.LocalDate desde);
+
+    /** Detalle de la recepción con artículo y presentación cargados (para etiquetas). */
+    List<DetalleRecepcionMercancia> detalleConEmpaque(Integer recepcion);
 }

@@ -22,4 +22,16 @@ public interface RecepcionMercanciaRepo extends JpaRepository<RecepcionMercancia
 
     @Query(value = strDet, nativeQuery = true)
     public List<DetalleRecepcionMercancia> getDetalle(@Param("obj") int op);
+
+    /** Recepciones desde una fecha, las más nuevas primero (sin las anuladas). */
+    @Query("SELECT r FROM RecepcionMercancia r LEFT JOIN r.estadoDocumento e WHERE r.fecha >= :desde"
+            + " AND (e IS NULL OR e.codigo <> :anulada)"
+            + " ORDER BY r.fecha DESC, r.codigo DESC")
+    List<RecepcionMercancia> recepcionesDesde(@Param("desde") java.util.Date desde, @Param("anulada") Integer anulada);
+
+    /** Detalle con el artículo y la presentación ya cargados (para usarlo fuera de la transacción). */
+    @Query("SELECT d FROM DetalleRecepcionMercancia d JOIN FETCH d.articulo"
+            + " LEFT JOIN FETCH d.articuloEmpaque ae LEFT JOIN FETCH ae.articulo LEFT JOIN FETCH ae.unidadEmpaque"
+            + " WHERE d.recepcionMercancia.codigo = :recepcion ORDER BY d.codigo")
+    List<DetalleRecepcionMercancia> detalleConEmpaque(@Param("recepcion") Integer recepcion);
 }

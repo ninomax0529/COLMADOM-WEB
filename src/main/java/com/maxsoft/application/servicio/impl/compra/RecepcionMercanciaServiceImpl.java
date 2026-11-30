@@ -441,4 +441,15 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         return recepcionRepo.getDetalle(op);
     }
 
+    @Override
+    public List<RecepcionMercancia> recepcionesDesde(java.time.LocalDate desde) {
+        java.util.Date inicio = java.util.Date.from(desde.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        return recepcionRepo.recepcionesDesde(inicio, ESTADO_DOCUMENTO_ANULADO);
+    }
+
+    @Override
+    public List<DetalleRecepcionMercancia> detalleConEmpaque(Integer recepcion) {
+        return recepcionRepo.detalleConEmpaque(recepcion);
+    }
+
 }
