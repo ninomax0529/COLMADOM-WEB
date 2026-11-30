@@ -5,6 +5,7 @@ import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
 import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
 import com.maxsoft.application.servicio.interfaces.compra.RecepcionMercanciaService;
+import com.maxsoft.application.util.ConfiguracionEtiqueta;
 import com.maxsoft.application.util.EtiquetaUtil;
 import com.maxsoft.application.reporte.inventario.EtiquetasPdf;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloEmpaqueService;
@@ -203,6 +204,70 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
         setFlexGrow(1, tabs);
 
         actualizarTotales();
+
+        // El formato elegido se recuerda en el navegador de esta PC
+        cbTamano.addValueChangeListener(e -> guardarConfiguracion());
+        txtPorFila.addValueChangeListener(e -> guardarConfiguracion());
+        for (Checkbox chk : List.of(chkRollo, chkNombre, chkPresentacion, chkCodigo, chkPrecio)) {
+            chk.addValueChangeListener(e -> guardarConfiguracion());
+        }
+        addAttachListener(e -> cargarConfiguracion());
+    }
+
+    // ============================================================
+    // CONFIGURACIÓN RECORDADA (localStorage del navegador)
+    // ============================================================
+    /** Clave en el localStorage del navegador. */
+    private static final String CLAVE_CONFIGURACION = "colmadom.etiquetas.config";
+
+    /** No se guarda nada hasta leer lo guardado: si no, los valores por defecto lo pisarían. */
+    private boolean configuracionLeida;
+
+    private void cargarConfiguracion() {
+
+        configuracionLeida = false;
+        getElement().executeJs("try { return window.localStorage.getItem($0); } catch (e) { return null; }",
+                CLAVE_CONFIGURACION)
+                .then(String.class, texto -> {
+                    aplicarConfiguracion(ConfiguracionEtiqueta.desdeTexto(texto));
+                    configuracionLeida = true;
+                }, error -> {
+                    log.warn("No se pudo leer la configuración de etiquetas: {}", error);
+                    configuracionLeida = true;
+                });
+    }
+
+    private void aplicarConfiguracion(ConfiguracionEtiqueta c) {
+
+        if (c == null) {
+            return;
+        }
+        TAMANOS.stream()
+                .filter(t -> t.ancho() == c.ancho() && t.alto() == c.alto())
+                .findFirst()
+                .ifPresent(cbTamano::setValue);
+        // Después del tamaño: el tamaño limita cuántas caben por fila
+        int maximo = txtPorFila.getMax();
+        txtPorFila.setValue(Math.min(c.porFila(), maximo > 0 ? maximo : c.porFila()));
+        chkRollo.setValue(c.rollo());
+        chkNombre.setValue(c.nombre());
+        chkPresentacion.setValue(c.presentacion());
+        chkCodigo.setValue(c.codigo());
+        chkPrecio.setValue(c.precio());
+    }
+
+    private void guardarConfiguracion() {
+
+        if (!configuracionLeida || cbTamano.getValue() == null || txtPorFila.getValue() == null
+                || txtPorFila.getValue() < 1) {
+            return;
+        }
+        ConfiguracionEtiqueta c = new ConfiguracionEtiqueta(
+                cbTamano.getValue().ancho(), cbTamano.getValue().alto(), txtPorFila.getValue(),
+                chkRollo.getValue(), chkNombre.getValue(), chkPresentacion.getValue(),
+                chkCodigo.getValue(), chkPrecio.getValue());
+        getElement().executeJs("try { window.localStorage.setItem($0, $1); } catch (e) { }",
+                CLAVE_CONFIGURACION, c.aTexto());
     }
 
     /** "Etiqueta" en la pestaña de códigos: la agrega a la lista y vuelve a la de imprimir. */
