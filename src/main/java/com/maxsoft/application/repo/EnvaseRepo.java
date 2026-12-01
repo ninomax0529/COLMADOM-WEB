@@ -24,6 +24,24 @@ public interface EnvaseRepo extends JpaRepository<Envase, Integer> {
     @Query("SELECT e FROM Envase e WHERE e.codigo = :codigo")
     Optional<Envase> bloquear(@Param("codigo") Integer codigo);
 
+    /** Envase de cada artículo que lleva uno: [codigoArticulo, codigoEnvase]. */
+    @Query(value = "SELECT codigo, envase FROM articulo WHERE codigo IN (:articulos) AND envase IS NOT NULL",
+            nativeQuery = true)
+    List<Object[]> envasesDeArticulos(@Param("articulos") java.util.Collection<Integer> articulos);
+
+    /** Códigos de los artículos con que se cobra el depósito. */
+    @Query("SELECT e.articuloDeposito FROM Envase e WHERE e.articuloDeposito IS NOT NULL")
+    List<Integer> articulosDeposito();
+
+    /** El precio del artículo de depósito sigue al depósito del envase. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "UPDATE articulo SET precio_venta = :precio WHERE codigo = :articulo", nativeQuery = true)
+    int actualizarPrecioArticulo(@Param("articulo") Integer articulo, @Param("precio") java.math.BigDecimal precio);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "UPDATE articulo_empaque SET precio_venta = :precio WHERE articulo = :articulo", nativeQuery = true)
+    int actualizarPrecioEmpaques(@Param("articulo") Integer articulo, @Param("precio") java.math.BigDecimal precio);
+
     /** Cuántos artículos llevan cada envase: [codigoEnvase, cantidad]. */
     @Query(value = "SELECT envase, COUNT(*) FROM articulo WHERE envase IS NOT NULL GROUP BY envase", nativeQuery = true)
     List<Object[]> articulosPorEnvase();

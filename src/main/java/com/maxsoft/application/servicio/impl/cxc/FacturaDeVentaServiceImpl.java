@@ -64,6 +64,8 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     AlmacenService almacenService;
     @Autowired
     LoteService loteService;
+    @Autowired
+    com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
 
     @Transactional(rollbackFor = Exception.class)
     @Override
@@ -240,10 +242,17 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             cuentaPorCobrarService.registrarFacturaCredito(facturaGuardada, nombreUsuario);
         }
 
-        // 5. Generar la Salida de Inventario (Nombre de variable en minúscula)
-        List<DetalleFacturaDeVenta> listaDet = this.facttRepo.getDetalle(factura.getCodigo());
+        // 5. Generar la Salida de Inventario (Nombre de variable en minúscula).
+        // El depósito de envase no es mercancía: no mueve inventario.
+        List<DetalleFacturaDeVenta> listaDet = sinDepositos(this.facttRepo.getDetalle(factura.getCodigo()));
 
-        this.salidaInventarioService.crearSalidaPorVenta(facturaGuardada, listaDet);
+        if (!listaDet.isEmpty()) {
+            this.salidaInventarioService.crearSalidaPorVenta(facturaGuardada, listaDet);
+        }
+
+        // 5.1 Vacíos que trajo el cliente (casco, garrafón)
+        envaseService.registrarVaciosDeVenta(facturaGuardada.getCodigo(), ticketVenta.getVaciosRecibidos(),
+                nombreUsuario);
 
         if (facturaGuardada.getTipoVenta().getCodigo() == 1 && facturaGuardada.getDelivery() == null) {// de contado y en el mostrador
 
@@ -293,15 +302,20 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             cuentaPorCobrarService.registrarAnulacionFactura(factura, motivoAnulacion, nombreUsuario);
         }
 
+        // 2.2 Los vacíos que trajo el cliente vuelven a salir
+        envaseService.revertirVaciosDeVenta(factura.getCodigo(), nombreUsuario);
+
         // 3. Marcar factura como ANULADA
         factura.setAnulada(true);
         factura.setFechaActualizacion(new Date());
         factura.setFechaAnulada(new Date());
 
         FacturaDeVenta facturaAnulada = facttRepo.save(factura);
-        List<DetalleFacturaDeVenta> listaDetFactura = facttRepo.getDetalle(facturaAnulada.getCodigo());
+        List<DetalleFacturaDeVenta> listaDetFactura = sinDepositos(facttRepo.getDetalle(facturaAnulada.getCodigo()));
 
-        this.entradaInventarioService.crearEntradaPorAnulacionVenta(factura, listaDetFactura);
+        if (!listaDetFactura.isEmpty()) {
+            this.entradaInventarioService.crearEntradaPorAnulacionVenta(factura, listaDetFactura);
+        }
 
         // 4. Revertir de caja solo el efectivo que realmente se cobró. Una venta
         // fiada o un delivery sin liquidar no entraron a la gaveta.
@@ -356,6 +370,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         // 2. Validar ítems y calcular el monto devuelto (precio realmente cobrado por unidad)
         BigDecimal montoDevuelto = BigDecimal.ZERO;
         List<DetalleFacturaDeVenta> listaDetFactura = facttRepo.getDetalle(factura.getCodigo());
+        java.util.Set<Integer> depositos = envaseService.articulosDeposito();
 
         for (SolicitudDevolucionDto.ItemDevolucionDto itemDev : solicitud.getItems()) {
 
@@ -363,6 +378,11 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                     .filter(d -> d.getCodigo().equals(itemDev.getIdDetalleFactura()))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("El detalle enviado no pertenece a la factura #" + factura.getCodigo()));
+
+            if (detalle.getArticulo() != null && depositos.contains(detalle.getArticulo().getCodigo())) {
+                throw new IllegalArgumentException("El depósito de envase no se devuelve aquí: cuando el cliente"
+                        + " traiga los vacíos se le devuelve desde el POS (Recibir vacíos).");
+            }
 
             BigDecimal cantidadDev = itemDev.getCantidadADevolver() != null
                     ? new BigDecimal(itemDev.getCantidadADevolver().toString()) : BigDecimal.ZERO;
@@ -439,6 +459,17 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         }
 
         return facturaGuardada;
+    }
+
+    /** Las líneas sin el depósito de envase (no es mercancía: no mueve inventario). */
+    private List<DetalleFacturaDeVenta> sinDepositos(List<DetalleFacturaDeVenta> lineas) {
+        java.util.Set<Integer> depositos = envaseService.articulosDeposito();
+        if (depositos.isEmpty()) {
+            return lineas;
+        }
+        return lineas.stream()
+                .filter(d -> d.getArticulo() == null || !depositos.contains(d.getArticulo().getCodigo()))
+                .toList();
     }
 
     /** Precio por unidad realmente cobrado en la línea (incluye descuentos si los hubo). */

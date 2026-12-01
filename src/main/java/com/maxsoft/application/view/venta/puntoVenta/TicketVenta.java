@@ -40,6 +40,13 @@ public class TicketVenta {
      */
     private BigDecimal efectivoRecibido;
 
+    /** Vacíos que trajo el cliente (código del envase → cantidad); lo llena el diálogo de vacíos. */
+    private final java.util.Map<Integer, Integer> vaciosRecibidos = new java.util.LinkedHashMap<>();
+
+    public java.util.Map<Integer, Integer> getVaciosRecibidos() {
+        return vaciosRecibidos;
+    }
+
     public BigDecimal getEfectivoRecibido() {
         return efectivoRecibido;
     }

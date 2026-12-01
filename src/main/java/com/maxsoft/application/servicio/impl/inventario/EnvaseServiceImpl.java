@@ -61,16 +61,32 @@ public class EnvaseServiceImpl implements EnvaseService {
         Envase e = datos.getCodigo() != null
                 ? repo.findById(datos.getCodigo()).orElseThrow(() -> new IllegalArgumentException("El envase no existe."))
                 : new Envase();
+        if (datos.getUnidadesPorCaja() < 1) {
+            throw new IllegalArgumentException("Las unidades por caja deben ser 1 o más.");
+        }
         e.setNombre(nombre);
         e.setDeposito(deposito);
+        e.setUnidadesPorCaja(datos.getUnidadesPorCaja());
         e.setEstado(datos.isEstado());
-        return repo.save(e);
+        Envase guardado = repo.save(e);
+
+        // Lo que cobra el POS sale del artículo de depósito
+        if (guardado.getArticuloDeposito() != null) {
+            repo.actualizarPrecioArticulo(guardado.getArticuloDeposito(), deposito);
+            repo.actualizarPrecioEmpaques(guardado.getArticuloDeposito(), deposito);
+        }
+        return guardado;
     }
 
     @Override
     @Transactional
     public MovimientoEnvase mover(Integer envase, TipoMovimientoEnvase tipo, int cantidad, String comentario,
             String usuario) {
+        return registrar(envase, tipo, cantidad, comentario, usuario, null);
+    }
+
+    private MovimientoEnvase registrar(Integer envase, TipoMovimientoEnvase tipo, int cantidad, String comentario,
+            String usuario, Integer factura) {
 
         if (cantidad == 0) {
             throw new IllegalArgumentException("La cantidad no puede ser cero.");
@@ -78,8 +94,68 @@ public class EnvaseServiceImpl implements EnvaseService {
         Envase e = repo.bloquear(envase).orElseThrow(() -> new IllegalArgumentException("El envase no existe."));
         int saldo = EnvaseUtil.nuevoSaldo(e.getExistenciaVacios(), cantidad);
         e.setExistenciaVacios(saldo);
-        return movimientoRepo.save(new MovimientoEnvase(e, LocalDateTime.now(), tipo, cantidad, saldo,
-                comentario, usuario));
+        MovimientoEnvase m = new MovimientoEnvase(e, LocalDateTime.now(), tipo, cantidad, saldo, comentario, usuario);
+        m.setFactura(factura);
+        return movimientoRepo.save(m);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Integer, Integer> envasesDeArticulos(java.util.Collection<Integer> articulos) {
+        Map<Integer, Integer> m = new HashMap<>();
+        if (articulos == null || articulos.isEmpty()) {
+            return m;
+        }
+        for (Object[] fila : repo.envasesDeArticulos(articulos)) {
+            m.put(((Number) fila[0]).intValue(), ((Number) fila[1]).intValue());
+        }
+        return m;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Set<Integer> articulosDeposito() {
+        return new java.util.HashSet<>(repo.articulosDeposito());
+    }
+
+    @Override
+    @Transactional
+    public void registrarVaciosDeVenta(Integer factura, Map<Integer, Integer> traidos, String usuario) {
+        if (traidos == null) {
+            return;
+        }
+        traidos.forEach((envase, cantidad) -> {
+            if (cantidad != null && cantidad > 0) {
+                registrar(envase, TipoMovimientoEnvase.DEVUELTO_CLIENTE, cantidad,
+                        "Venta #" + factura, usuario, factura);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public void revertirVaciosDeVenta(Integer factura, String usuario) {
+
+        // Lo que quedó neto por envase (entradas de la venta menos reversos previos)
+        Map<Integer, Integer> neto = new java.util.LinkedHashMap<>();
+        Map<Integer, String> nombres = new HashMap<>();
+        for (MovimientoEnvase m : movimientoRepo.deFactura(factura)) {
+            neto.merge(m.getEnvase().getCodigo(), m.getCantidad(), Integer::sum);
+            nombres.put(m.getEnvase().getCodigo(), m.getEnvase().getNombre());
+        }
+        neto.forEach((envase, cantidad) -> {
+            if (cantidad <= 0) {
+                return;
+            }
+            try {
+                registrar(envase, TipoMovimientoEnvase.ANULACION_VENTA, -cantidad,
+                        "Anulación de la venta #" + factura, usuario, factura);
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalStateException("No se puede anular: la venta #" + factura + " recibió " + cantidad
+                        + " vacíos de " + nombres.get(envase) + " que ya no están en el colmado ("
+                        + ex.getMessage() + ") Corrija primero la existencia de vacíos.");
+            }
+        });
     }
 
     @Override

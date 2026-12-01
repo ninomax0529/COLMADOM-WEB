@@ -35,6 +35,34 @@ public class Envase {
     @Column(name = "estado", nullable = false)
     private boolean estado = true;
 
+    /**
+     * Unidades del artículo que caben en un envase: el casco lleva 12
+     * cervezas y es UN envase; el garrafón, 1. El depósito y los vacíos se
+     * cuentan por envase.
+     */
+    @Column(name = "unidades_por_caja", nullable = false)
+    private int unidadesPorCaja = 1;
+
+    /** Artículo con que se cobra el depósito en la factura (no inventariable). */
+    @Column(name = "articulo_deposito")
+    private Integer articuloDeposito;
+
+    public int getUnidadesPorCaja() {
+        return unidadesPorCaja;
+    }
+
+    public void setUnidadesPorCaja(int unidadesPorCaja) {
+        this.unidadesPorCaja = unidadesPorCaja;
+    }
+
+    public Integer getArticuloDeposito() {
+        return articuloDeposito;
+    }
+
+    public void setArticuloDeposito(Integer articuloDeposito) {
+        this.articuloDeposito = articuloDeposito;
+    }
+
     public Integer getCodigo() {
         return codigo;
     }

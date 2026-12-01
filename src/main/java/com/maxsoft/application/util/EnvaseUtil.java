@@ -2,7 +2,11 @@ package com.maxsoft.application.util;
 
 import java.math.BigDecimal;
 
-/** Cuentas de los vacíos de un envase, sin BD ni UI. */
+/**
+ * Cuentas de los envases retornables, sin BD ni UI. El envase es lo que se
+ * cobra y se cuenta: el casco (con sus 12 botellas) es UN envase; el garrafón
+ * también.
+ */
 public final class EnvaseUtil {
 
     private EnvaseUtil() {
@@ -32,8 +36,22 @@ public final class EnvaseUtil {
         return contado - actual;
     }
 
-    /** Dinero guardado en vacíos: vacíos × depósito. */
+    /** Dinero guardado en vacíos: envases × depósito. */
     public static BigDecimal valor(int vacios, BigDecimal deposito) {
         return (deposito != null ? deposito : BigDecimal.ZERO).multiply(BigDecimal.valueOf(vacios));
+    }
+
+    /**
+     * Envases que se lleva el cliente: las unidades vendidas (botellas) entre
+     * las que caben en un envase, solo los envases completos (5 cervezas
+     * sueltas no son un casco).
+     */
+    public static int envasesLlevados(int unidades, int unidadesPorEnvase) {
+        return Math.max(0, unidades) / Math.max(1, unidadesPorEnvase);
+    }
+
+    /** Envases a cobrar de depósito: los que se lleva y no trajo. */
+    public static int envasesACobrar(int llevados, int traidos) {
+        return Math.max(0, llevados - Math.max(0, traidos));
     }
 }

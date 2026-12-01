@@ -187,6 +187,8 @@ public class EnvasesView extends VerticalLayout {
         grid.addColumn(Envase::getNombre).setHeader("Envase").setFlexGrow(1);
         EstiloConsulta.monto(grid.addColumn(e -> EstiloConsulta.moneda(e.getDeposito()))
                 .setHeader("Depósito").setAutoWidth(true));
+        EstiloConsulta.monto(grid.addColumn(Envase::getUnidadesPorCaja)
+                .setHeader("Unidades que lleva").setAutoWidth(true));
         EstiloConsulta.monto(grid.addColumn(Envase::getExistenciaVacios)
                 .setHeader("Vacíos en el colmado").setAutoWidth(true));
         EstiloConsulta.monto(grid.addColumn(e -> EstiloConsulta.moneda(EnvaseUtil.valor(e.getExistenciaVacios(),
@@ -233,11 +235,17 @@ public class EnvasesView extends VerticalLayout {
 
         BigDecimalField txtDeposito = new BigDecimalField("Depósito (RD$)");
         txtDeposito.setValue(envase.getDeposito() != null ? envase.getDeposito() : BigDecimal.ZERO);
-        txtDeposito.setHelperText("Lo que se cobra si el cliente no trae el vacío");
+        txtDeposito.setHelperText("Lo que se cobra por cada envase que el cliente no traiga");
+
+        IntegerField txtUnidades = new IntegerField("Unidades que lleva el envase");
+        txtUnidades.setMin(1);
+        txtUnidades.setStepButtonsVisible(true);
+        txtUnidades.setValue(Math.max(1, envase.getUnidadesPorCaja()));
+        txtUnidades.setHelperText("El casco lleva 12 cervezas y es un envase; el garrafón, 1");
 
         Checkbox chkActivo = new Checkbox("Activo", envase.getCodigo() == null || envase.isEstado());
 
-        FormLayout form = new FormLayout(txtNombre, txtDeposito, chkActivo);
+        FormLayout form = new FormLayout(txtNombre, txtDeposito, txtUnidades, chkActivo);
         form.setResponsiveSteps(new FormLayout.ResponsiveStep("0", 1));
         d.add(form);
 
@@ -246,6 +254,7 @@ public class EnvasesView extends VerticalLayout {
             datos.setCodigo(envase.getCodigo());
             datos.setNombre(txtNombre.getValue());
             datos.setDeposito(txtDeposito.getValue());
+            datos.setUnidadesPorCaja(txtUnidades.getValue() != null ? txtUnidades.getValue() : 0);
             datos.setEstado(chkActivo.getValue());
             try {
                 Envase guardado = envaseService.guardar(datos);

@@ -69,6 +69,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -128,6 +129,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     /** Autorización de supervisor (p. ej. vender de un lote vencido). */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.servicio.interfaces.venta.AutorizacionService autorizacionService;
+    /** Envases retornables: vacíos que trae el cliente y depósito. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
 
     // ============================================================
     // COMPONENTES / ESTADO DEL POS
@@ -1156,10 +1160,113 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 ticket,
                 this::abrirDialogoRenombrarTicket,
                 this::confirmarEliminarTicket,
-                this::abrirDialogoCobroEfectivo,
-                this::abrirDialogoSeleccionCliente,
+                t -> conVacios(t, this::abrirDialogoCobroEfectivo),
+                t -> conVacios(t, this::abrirDialogoSeleccionCliente),
                 this::abrirDialogoDelivery
         );
+    }
+
+    // ============================================================
+    // ENVASES RETORNABLES (casco, garrafón)
+    // ============================================================
+    /**
+     * Antes de cobrar: si la venta lleva envases retornables, pregunta cuántos
+     * vacíos trajo el cliente y agrega la línea de depósito por lo que falte
+     * (caja completa). Se rehace en cada intento de cobro: las líneas de
+     * depósito anteriores se quitan primero.
+     */
+    private void conVacios(TicketVenta ticket, java.util.function.Consumer<TicketVenta> cobro) {
+
+        if (ticket == null) {
+            return;
+        }
+        java.util.Set<Integer> depositos;
+        Map<Integer, Integer> envasePorArticulo;
+        List<com.maxsoft.application.modelo.Envase> envases;
+        try {
+            depositos = envaseService.articulosDeposito();
+            ticket.getItems().removeIf(d -> d.getArticulo() != null && depositos.contains(d.getArticulo().getCodigo()));
+            ticket.getVaciosRecibidos().clear();
+            ticket.updateUI();
+
+            java.util.Set<Integer> articulos = new java.util.HashSet<>();
+            ticket.getItems().forEach(d -> {
+                if (d.getArticulo() != null && d.getArticulo().getCodigo() != null) {
+                    articulos.add(d.getArticulo().getCodigo());
+                }
+            });
+            envasePorArticulo = envaseService.envasesDeArticulos(articulos);
+            envases = envasePorArticulo.isEmpty() ? List.of() : envaseService.activos();
+        } catch (Exception ex) {
+            log.error("Error leyendo los envases de la venta", ex);
+            ClaseUtil.mostrarNotificacion("No se pudieron leer los envases; se cobra sin depósito.",
+                    NotificationVariant.LUMO_WARNING);
+            cobro.accept(ticket);
+            return;
+        }
+
+        // Unidades (botellas) vendidas por envase; luego se pasan a envases
+        // completos: 12 cervezas son UN casco, 5 sueltas no son ninguno
+        Map<Integer, Integer> unidades = new java.util.LinkedHashMap<>();
+        for (DetalleFacturaDeVenta d : ticket.getItems()) {
+            Integer envase = d.getArticulo() != null ? envasePorArticulo.get(d.getArticulo().getCodigo()) : null;
+            if (envase != null) {
+                BigDecimal base = valorSeguro(d.getCantidad()).multiply(LineaPosUtil.factorConversion(d.getArticuloEmpaque()));
+                unidades.merge(envase, base.setScale(0, RoundingMode.DOWN).intValue(), Integer::sum);
+            }
+        }
+        List<com.maxsoft.application.view.componente.pos.DialogoVaciosPos.Fila> filas = new ArrayList<>();
+        for (com.maxsoft.application.modelo.Envase e : envases) {
+            int n = com.maxsoft.application.util.EnvaseUtil.envasesLlevados(
+                    unidades.getOrDefault(e.getCodigo(), 0), e.getUnidadesPorCaja());
+            if (n > 0) {
+                filas.add(new com.maxsoft.application.view.componente.pos.DialogoVaciosPos.Fila(e, n));
+            }
+        }
+        if (filas.isEmpty()) {
+            cobro.accept(ticket);
+            return;
+        }
+
+        new com.maxsoft.application.view.componente.pos.DialogoVaciosPos(filas, traidos -> {
+            try {
+                agregarDepositos(ticket, filas, traidos);
+            } catch (Exception ex) {
+                log.error("Error agregando el depósito de envases", ex);
+                ClaseUtil.mostrarNotificacion("No se pudo agregar el depósito de envases.",
+                        NotificationVariant.LUMO_ERROR);
+                enfocarBuscador();
+                return;
+            }
+            cobro.accept(ticket);
+        }, this::enfocarBuscador).open();
+    }
+
+    /** Guarda los vacíos traídos en el ticket y agrega una línea de depósito por envase que falte. */
+    private void agregarDepositos(TicketVenta ticket,
+            List<com.maxsoft.application.view.componente.pos.DialogoVaciosPos.Fila> filas,
+            Map<Integer, Integer> traidos) {
+
+        for (com.maxsoft.application.view.componente.pos.DialogoVaciosPos.Fila f : filas) {
+            com.maxsoft.application.modelo.Envase e = f.envase();
+            int trajo = traidos.getOrDefault(e.getCodigo(), 0);
+            if (trajo > 0) {
+                ticket.getVaciosRecibidos().put(e.getCodigo(), trajo);
+            }
+            int cajas = com.maxsoft.application.util.EnvaseUtil.envasesACobrar(f.llevados(), trajo);
+            if (cajas <= 0) {
+                continue;
+            }
+            if (e.getArticuloDeposito() == null) {
+                throw new IllegalStateException("El envase " + e.getNombre() + " no tiene artículo de depósito.");
+            }
+            ArticuloEmpaque empaque = articuloEmpaqueService.getPorArticulo(e.getArticuloDeposito()).stream()
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("El depósito de " + e.getNombre() + " no tiene presentación."));
+            ticket.getItems().add(LineaPosUtil.nuevaLinea(empaque, null, BigDecimal.valueOf(cajas),
+                    LineaPosUtil.siguienteNumeroLinea(ticket.getItems())));
+        }
+        ticket.updateUI();
     }
 
     // ============================================================

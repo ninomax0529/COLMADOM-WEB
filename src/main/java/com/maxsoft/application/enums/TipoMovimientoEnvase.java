@@ -8,6 +8,7 @@ public enum TipoMovimientoEnvase {
     CONTEO("Conteo físico"),
     ROTO("Roto / perdido"),
     DEVUELTO_CLIENTE("Devuelto por cliente"),
+    ANULACION_VENTA("Anulación de venta"),
     ENTREGADO_PROVEEDOR("Entregado al proveedor");
 
     private final String descripcion;

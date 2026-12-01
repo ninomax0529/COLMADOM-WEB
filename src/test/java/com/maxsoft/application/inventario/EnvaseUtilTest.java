@@ -31,7 +31,27 @@ class EnvaseUtilTest {
 
     @Test
     void valorDeLosVacios() {
-        assertEquals(0, new BigDecimal("300.00").compareTo(EnvaseUtil.valor(20, new BigDecimal("15.00"))));
+        // 2 cascos a RD$ 300
+        assertEquals(0, new BigDecimal("600").compareTo(EnvaseUtil.valor(2, new BigDecimal("300"))));
         assertEquals(0, BigDecimal.ZERO.compareTo(EnvaseUtil.valor(20, null)));
+    }
+
+    @Test
+    void elCascoEsUnEnvaseAunqueLleve12() {
+        assertEquals(1, EnvaseUtil.envasesLlevados(12, 12));
+        assertEquals(2, EnvaseUtil.envasesLlevados(24, 12));
+        assertEquals(1, EnvaseUtil.envasesLlevados(20, 12));
+        // Sueltas que no completan un casco no cuentan
+        assertEquals(0, EnvaseUtil.envasesLlevados(5, 12));
+        // Garrafón: cada uno es un envase
+        assertEquals(3, EnvaseUtil.envasesLlevados(3, 1));
+    }
+
+    @Test
+    void seCobraCadaEnvaseQueNoTrajo() {
+        assertEquals(0, EnvaseUtil.envasesACobrar(1, 1));
+        assertEquals(1, EnvaseUtil.envasesACobrar(1, 0));
+        assertEquals(1, EnvaseUtil.envasesACobrar(2, 1));
+        assertEquals(0, EnvaseUtil.envasesACobrar(1, 3));
     }
 }

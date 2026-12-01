@@ -49,6 +49,18 @@ public class MovimientoEnvase {
     @Column(name = "usuario")
     private String usuario;
 
+    /** Factura de venta que lo originó (vacíos que trajo el cliente), si aplica. */
+    @Column(name = "factura")
+    private Integer factura;
+
+    public Integer getFactura() {
+        return factura;
+    }
+
+    public void setFactura(Integer factura) {
+        this.factura = factura;
+    }
+
     public MovimientoEnvase() {
     }
 
