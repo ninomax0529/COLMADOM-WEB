@@ -5,6 +5,7 @@ import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
 import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
 import com.maxsoft.application.servicio.interfaces.compra.RecepcionMercanciaService;
+import com.maxsoft.application.servicio.interfaces.inventario.HistorialPrecioService;
 import com.maxsoft.application.util.ConfiguracionEtiqueta;
 import com.maxsoft.application.util.EtiquetaUtil;
 import com.maxsoft.application.reporte.inventario.EtiquetasPdf;
@@ -124,6 +125,7 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
     private final RecepcionMercanciaService recepcionService;
+    private final HistorialPrecioService historialPrecioService;
 
     private final Grid<LineaEtiqueta> grid = new Grid<>(LineaEtiqueta.class, false);
     private GridListDataView<LineaEtiqueta> dataView;
@@ -140,6 +142,7 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
     private final TextField txtBuscar = new TextField();
     private Button btnArticulo;
     private Button btnRecepcion;
+    private Button btnPrecios;
     private Button btnVistaPrevia;
     private Button btnImprimir;
     private Button btnLimpiar;
@@ -157,11 +160,13 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
     @Autowired
     public ImpresionCodigoBarraView(ArticuloService articuloService,
             ArticuloEmpaqueService articuloEmpaqueService,
-            RecepcionMercanciaService recepcionService) {
+            RecepcionMercanciaService recepcionService,
+            HistorialPrecioService historialPrecioService) {
 
         this.articuloService = articuloService;
         this.articuloEmpaqueService = articuloEmpaqueService;
         this.recepcionService = recepcionService;
+        this.historialPrecioService = historialPrecioService;
 
         setSizeFull();
 
@@ -176,7 +181,7 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
         hlContenido.setAlignItems(Alignment.CENTER);
         hlContenido.getStyle().set("flex-wrap", "wrap");
 
-        HorizontalLayout hlAcciones = new HorizontalLayout(btnArticulo, btnRecepcion, txtBuscar, btnVistaPrevia, btnImprimir, btnLimpiar);
+        HorizontalLayout hlAcciones = new HorizontalLayout(btnArticulo, btnRecepcion, btnPrecios, txtBuscar, btnVistaPrevia, btnImprimir, btnLimpiar);
         hlAcciones.setWidthFull();
         hlAcciones.setAlignItems(Alignment.BASELINE);
         hlAcciones.getStyle().set("flex-wrap", "wrap");
@@ -322,6 +327,9 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
         btnRecepcion = new Button("Desde recepción…", VaadinIcon.TRUCK.create(),
                 e -> new EtiquetasDesdeRecepcionDialogo(recepcionService, this::cargarDesdeRecepcion).open());
 
+        btnPrecios = new Button("Precios cambiados…", VaadinIcon.MONEY_EXCHANGE.create(),
+                e -> new EtiquetasPorCambioPrecioDialogo(historialPrecioService, this::cargarPorCambioPrecio).open());
+
         txtBuscar.setWidth("320px");
         txtBuscar.setPlaceholder("Filtrar la lista por código o descripción...");
         txtBuscar.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
@@ -420,7 +428,6 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
                     : EtiquetaUtil.sumar(a, b, MAXIMO_POR_LINEA));
         }
 
-        long sinCodigo = empaques.values().stream().filter(ImpresionCodigoBarraView::usaCodigoInterno).count();
         empaques.forEach((id, ae) -> agregarOSumar(ae.getArticulo(), ae, cantidades.get(id)));
 
         String mensaje = empaques.size() + (empaques.size() == 1 ? " presentación cargada." : " presentaciones cargadas.");
@@ -428,7 +435,23 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
             mensaje += " " + sinPresentacion + " línea(s) sin presentación no se cargaron.";
         }
         ClaseUtil.mostrarNotificacion(mensaje, NotificationVariant.LUMO_SUCCESS);
+        avisarSinCodigo(empaques.values());
+    }
 
+    /** Las presentaciones con precio nuevo: una etiqueta de cada una. */
+    private void cargarPorCambioPrecio(List<ArticuloEmpaque> empaques) {
+
+        empaques.forEach(ae -> agregarOSumar(ae.getArticulo(), ae, 1));
+        ClaseUtil.mostrarNotificacion(empaques.size()
+                + (empaques.size() == 1 ? " presentación cargada." : " presentaciones cargadas."),
+                NotificationVariant.LUMO_SUCCESS);
+        avisarSinCodigo(empaques);
+    }
+
+    /** Si alguna no tiene código de barras, ofrece ir a generárselo. */
+    private void avisarSinCodigo(java.util.Collection<ArticuloEmpaque> empaques) {
+
+        long sinCodigo = empaques.stream().filter(ImpresionCodigoBarraView::usaCodigoInterno).count();
         if (sinCodigo > 0) {
             new ConfirmDialog(
                     sinCodigo + (sinCodigo == 1 ? " presentación no tiene" : " presentaciones no tienen")

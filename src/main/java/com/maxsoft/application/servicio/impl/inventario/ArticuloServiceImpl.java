@@ -39,6 +39,8 @@ public class ArticuloServiceImpl implements ArticuloService {
     AlmacenService almacenService;
     @Autowired
     com.maxsoft.application.servicio.interfaces.inventario.LoteService loteService;
+    @Autowired
+    com.maxsoft.application.servicio.interfaces.inventario.HistorialPrecioService historialPrecioService;
 
     @Override
     public Articulo guardar(Articulo art) {
@@ -215,8 +217,13 @@ public class ArticuloServiceImpl implements ArticuloService {
         // 🔥 Asignación directa mediante la colección del Artículo
         articulo.setArticuloEmpaqueCollection(listaEmpaques);
 
+        // Precios como estaban en la BD, para registrar en el historial los que cambien
+        java.util.Map<Integer, BigDecimal> preciosAntes = historialPrecioService.preciosActuales(articulo.getCodigo());
+
         // 5. UN SOLO SAVE: JPA/Hibernate persistirá el artículo y en cascada guardará ambas colecciones
         Articulo guardado = repo.save(articulo);
+
+        historialPrecioService.registrarCambios(guardado, guardado.getArticuloEmpaqueCollection(), preciosAntes, "admin");
 
         // 6. Control de lotes: lo que haya en existencia y no esté en ningún lote
         //    (al activar el control, o por un descuadre) queda en el lote INICIAL.
