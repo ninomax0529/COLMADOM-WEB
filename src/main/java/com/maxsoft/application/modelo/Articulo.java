@@ -115,6 +115,9 @@ public class Articulo implements Serializable {
     private Integer codigo;
     @Column(name = "categoria")
     private Integer categoria;
+    /** Envase retornable que lleva cada unidad base (null = desechable). */
+    @Column(name = "envase")
+    private Integer envase;
     @Column(name = "sub_categoria")
     private Integer subCategoria;
     // @Max(value=?)  @Min(value=?)//if you know range of your decimal fields consider using these annotations to enforce field validation
@@ -226,6 +229,14 @@ public class Articulo implements Serializable {
 
     public Integer getCategoria() {
         return categoria;
+    }
+
+    public Integer getEnvase() {
+        return envase;
+    }
+
+    public void setEnvase(Integer envase) {
+        this.envase = envase;
     }
 
     public void setCategoria(Integer categoria) {

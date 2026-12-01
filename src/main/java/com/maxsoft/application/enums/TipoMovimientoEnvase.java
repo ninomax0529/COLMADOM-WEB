@@ -1,0 +1,22 @@
+package com.maxsoft.application.enums;
+
+/**
+ * Por qué entraron o salieron vacíos. Los de la fase 1 son el conteo y los
+ * rotos; los demás los usarán el POS y la recepción de mercancía.
+ */
+public enum TipoMovimientoEnvase {
+    CONTEO("Conteo físico"),
+    ROTO("Roto / perdido"),
+    DEVUELTO_CLIENTE("Devuelto por cliente"),
+    ENTREGADO_PROVEEDOR("Entregado al proveedor");
+
+    private final String descripcion;
+
+    TipoMovimientoEnvase(String descripcion) {
+        this.descripcion = descripcion;
+    }
+
+    public String getDescripcion() {
+        return descripcion;
+    }
+}

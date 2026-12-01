@@ -103,6 +103,9 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     private final BigDecimalField txtPuntoReorden = new BigDecimalField("Punto de reorden (unidad base)");
     private final ComboBox<MetodoCosteo> cbMetodoCosteo = new ComboBox<>("Método de costeo");
     private final TextField txtCodigoBarraPrincipal = new TextField("Código de barras principal");
+    private final ComboBox<com.maxsoft.application.modelo.Envase> cbEnvase = new ComboBox<>("Envase retornable");
+    private final com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
+    private List<com.maxsoft.application.modelo.Envase> envases = new ArrayList<>();
 
     // TAB 5: Datos de compra
     private final Checkbox chkSeCompra = new Checkbox("Artículo de compra (se adquiere a suplidores)", true);
@@ -161,9 +164,11 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             ProveedorService proveedorServiceArg,
             com.maxsoft.application.servicio.interfaces.inventario.LoteService loteServiceArg,
             CategoriaService categoriaServiceArg,
-            com.maxsoft.application.servicio.interfaces.inventario.ClasificacionAbcService clasificacionAbcServiceArg
+            com.maxsoft.application.servicio.interfaces.inventario.ClasificacionAbcService clasificacionAbcServiceArg,
+            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseServiceArg
     ) {
         this.clasificacionAbcService = clasificacionAbcServiceArg;
+        this.envaseService = envaseServiceArg;
         this.loteService = loteServiceArg;
         this.categoriaService = categoriaServiceArg;
         this.articuloService = articuloServiceArg;
@@ -384,7 +389,21 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
 
         FormLayout form = new FormLayout();
         form.add(chkInventariable, chkExistenciaNegativa, cbMetodoCosteo, txtPuntoReorden,
-                chkPerecedero, txtDiasVencimiento, dpFechaVencimiento, chkControlaLote, txtCodigoBarraPrincipal);
+                chkPerecedero, txtDiasVencimiento, dpFechaVencimiento, chkControlaLote, txtCodigoBarraPrincipal,
+                cbEnvase);
+        form.setColspan(cbEnvase, 2);
+
+        // Envase: cada unidad base lleva uno (una caja de 12 lleva 12)
+        envases = envaseService.listar();
+        cbEnvase.setItems(envases);
+        cbEnvase.setItemLabelGenerator(e -> e.getNombre() + (e.isEstado() ? "" : " (inactivo)"));
+        cbEnvase.setClearButtonVisible(true);
+        cbEnvase.setPlaceholder("Ninguno (desechable)");
+        cbEnvase.setHelperText("Cada unidad base lleva un envase; una caja de 12 lleva 12");
+        binder.bind(cbEnvase,
+                a -> a.getEnvase() == null ? null
+                        : envases.stream().filter(e -> a.getEnvase().equals(e.getCodigo())).findFirst().orElse(null),
+                (a, e) -> a.setEnvase(e == null ? null : e.getCodigo()));
 
         form.setColspan(chkInventariable, 2);
         form.setColspan(chkExistenciaNegativa, 2);
