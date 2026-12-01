@@ -405,14 +405,19 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
     }
 
     /**
-     * Carga lo que entró en una recepción: cada presentación con una
-     * etiqueta por unidad recibida (o una sola si {@code unaDeCada}). Las
-     * líneas repetidas de la misma presentación se suman.
+     * Carga lo que entró en una recepción según el modo: una etiqueta de la
+     * presentación que se vende (tramo), una por unidad recibida, o una de
+     * cada presentación comprada. Las líneas de la misma presentación se
+     * juntan.
      */
-    private void cargarDesdeRecepcion(List<DetalleRecepcionMercancia> detalle, Boolean unaDeCada) {
+    private void cargarDesdeRecepcion(List<DetalleRecepcionMercancia> detalle,
+            EtiquetasDesdeRecepcionDialogo.Modo modo) {
 
+        boolean una = modo != EtiquetasDesdeRecepcionDialogo.Modo.RECIBIDA;
         Map<Integer, ArticuloEmpaque> empaques = new LinkedHashMap<>();
         Map<Integer, Integer> cantidades = new LinkedHashMap<>();
+        Map<Integer, List<ArticuloEmpaque>> porArticulo = new java.util.HashMap<>();
+        List<String> sinSuelta = new ArrayList<>();
         int sinPresentacion = 0;
 
         for (DetalleRecepcionMercancia d : detalle) {
@@ -421,11 +426,19 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
                 sinPresentacion++;
                 continue;
             }
-            int n = Boolean.TRUE.equals(unaDeCada) ? 1
-                    : EtiquetaUtil.etiquetasPorRecibido(d.getCantidadRecibida(), MAXIMO_POR_LINEA);
+            if (modo == EtiquetasDesdeRecepcionDialogo.Modo.TRAMO) {
+                Integer articulo = ae.getArticulo().getCodigo();
+                ArticuloEmpaque venta = EtiquetaUtil.presentacionDeVenta(ae,
+                        porArticulo.computeIfAbsent(articulo, articuloEmpaqueService::getPorArticulo));
+                if (venta != null) {
+                    ae = venta;
+                } else if (!sinSuelta.contains(ae.getNombreArticulo())) {
+                    sinSuelta.add(ae.getNombreArticulo());
+                }
+            }
+            int n = una ? 1 : EtiquetaUtil.etiquetasPorRecibido(d.getCantidadRecibida(), MAXIMO_POR_LINEA);
             empaques.putIfAbsent(ae.getCodigo(), ae);
-            cantidades.merge(ae.getCodigo(), n, (a, b) -> Boolean.TRUE.equals(unaDeCada) ? 1
-                    : EtiquetaUtil.sumar(a, b, MAXIMO_POR_LINEA));
+            cantidades.merge(ae.getCodigo(), n, (a, b) -> una ? 1 : EtiquetaUtil.sumar(a, b, MAXIMO_POR_LINEA));
         }
 
         empaques.forEach((id, ae) -> agregarOSumar(ae.getArticulo(), ae, cantidades.get(id)));
@@ -435,6 +448,11 @@ public class ImpresionCodigoBarraView extends VerticalLayout {
             mensaje += " " + sinPresentacion + " línea(s) sin presentación no se cargaron.";
         }
         ClaseUtil.mostrarNotificacion(mensaje, NotificationVariant.LUMO_SUCCESS);
+        if (!sinSuelta.isEmpty()) {
+            Notification n = Notification.show("No se venden sueltos, van con la presentación comprada: "
+                    + String.join(", ", sinSuelta), 6000, Notification.Position.TOP_CENTER);
+            n.addThemeVariants(NotificationVariant.LUMO_WARNING);
+        }
         avisarSinCodigo(empaques.values());
     }
 

@@ -26,6 +26,34 @@ public final class EtiquetaUtil {
         return Math.max(1, redondeada.intValue());
     }
 
+    /**
+     * Presentación que va en el tramo para lo que se compró en
+     * {@code comprada}: ella misma si es suelta (factor 1) y se vende; si no,
+     * la suelta del artículo que esté activa y a la venta (la base primero).
+     * null si el artículo no tiene ninguna suelta a la venta.
+     */
+    public static com.maxsoft.application.modelo.ArticuloEmpaque presentacionDeVenta(
+            com.maxsoft.application.modelo.ArticuloEmpaque comprada,
+            java.util.Collection<com.maxsoft.application.modelo.ArticuloEmpaque> delArticulo) {
+
+        if (comprada != null && esSueltaALaVenta(comprada)) {
+            return comprada;
+        }
+        if (delArticulo == null) {
+            return null;
+        }
+        return delArticulo.stream()
+                .filter(EtiquetaUtil::esSueltaALaVenta)
+                .min(java.util.Comparator.comparing(ae -> Boolean.TRUE.equals(ae.getEsEmpaqueBase()) ? 0 : 1))
+                .orElse(null);
+    }
+
+    private static boolean esSueltaALaVenta(com.maxsoft.application.modelo.ArticuloEmpaque ae) {
+        BigDecimal factor = ae.getFactorConversion();
+        boolean suelta = factor == null || factor.compareTo(BigDecimal.ONE) == 0;
+        return suelta && !Boolean.FALSE.equals(ae.getEstado()) && !Boolean.FALSE.equals(ae.getSeVendeEn());
+    }
+
     /** Suma cantidades de etiquetas sin pasarse de {@code maximo}. */
     public static int sumar(int actual, int agregar, int maximo) {
         long total = (long) actual + agregar;

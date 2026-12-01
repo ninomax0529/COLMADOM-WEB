@@ -24,29 +24,39 @@ import java.util.function.BiConsumer;
 
 /**
  * Elige una recepción de mercancía para cargar sus presentaciones en la
- * lista de etiquetas: una por cada presentación recibida, o una sola de
- * cada una (para el tramo).
+ * lista de etiquetas: una de la presentación que se vende (para el tramo),
+ * una por cada presentación recibida, o una de cada presentación comprada.
  */
 class EtiquetasDesdeRecepcionDialogo extends Dialog {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(EtiquetasDesdeRecepcionDialogo.class);
 
-    static final String CANTIDAD_RECIBIDA = "Una por cada presentación recibida";
-    static final String UNA_DE_CADA = "Una de cada presentación (para el tramo)";
+    /** Qué etiquetas sacar de lo recibido. */
+    enum Modo {
+        TRAMO("Para el tramo: una de la presentación que se vende"),
+        RECIBIDA("Una por cada presentación recibida"),
+        UNA_DE_CADA("Una de cada presentación comprada");
+
+        private final String texto;
+
+        Modo(String texto) {
+            this.texto = texto;
+        }
+    }
 
     private static final int DIAS_ATRAS = 30;
 
     private final RecepcionMercanciaService recepcionService;
     private final Grid<RecepcionMercancia> grid = new Grid<>(RecepcionMercancia.class, false);
     private final DatePicker dpDesde = new DatePicker("Desde");
-    private final RadioButtonGroup<String> rgCantidad = new RadioButtonGroup<>("Etiquetas a imprimir");
+    private final RadioButtonGroup<Modo> rgCantidad = new RadioButtonGroup<>("Etiquetas a imprimir");
 
     /**
-     * @param onCargar recibe el detalle de la recepción elegida y si va una
-     *     sola etiqueta de cada presentación
+     * @param onCargar recibe el detalle de la recepción elegida y qué
+     *     etiquetas sacar de él
      */
     EtiquetasDesdeRecepcionDialogo(RecepcionMercanciaService recepcionService,
-            BiConsumer<List<DetalleRecepcionMercancia>, Boolean> onCargar) {
+            BiConsumer<List<DetalleRecepcionMercancia>, Modo> onCargar) {
 
         this.recepcionService = recepcionService;
 
@@ -59,8 +69,10 @@ class EtiquetasDesdeRecepcionDialogo extends Dialog {
         dpDesde.setMax(LocalDate.now());
         dpDesde.addValueChangeListener(e -> cargar());
 
-        rgCantidad.setItems(CANTIDAD_RECIBIDA, UNA_DE_CADA);
-        rgCantidad.setValue(CANTIDAD_RECIBIDA);
+        rgCantidad.setItems(Modo.values());
+        rgCantidad.setItemLabelGenerator(m -> m.texto);
+        rgCantidad.setValue(Modo.TRAMO);
+        rgCantidad.addThemeVariants(com.vaadin.flow.component.radiobutton.RadioGroupVariant.LUMO_VERTICAL);
 
         SimpleDateFormat formatoFecha = new SimpleDateFormat("dd/MM/yyyy");
         grid.addColumn(r -> r.getFecha() != null ? formatoFecha.format(r.getFecha()) : "")
@@ -112,7 +124,7 @@ class EtiquetasDesdeRecepcionDialogo extends Dialog {
     }
 
     private void cargarEtiquetas(RecepcionMercancia r,
-            BiConsumer<List<DetalleRecepcionMercancia>, Boolean> onCargar) {
+            BiConsumer<List<DetalleRecepcionMercancia>, Modo> onCargar) {
 
         List<DetalleRecepcionMercancia> detalle = recepcionService.detalleConEmpaque(r.getCodigo());
         if (detalle.isEmpty()) {
@@ -120,6 +132,6 @@ class EtiquetasDesdeRecepcionDialogo extends Dialog {
             return;
         }
         close();
-        onCargar.accept(detalle, UNA_DE_CADA.equals(rgCantidad.getValue()));
+        onCargar.accept(detalle, rgCantidad.getValue() != null ? rgCantidad.getValue() : Modo.TRAMO);
     }
 }
