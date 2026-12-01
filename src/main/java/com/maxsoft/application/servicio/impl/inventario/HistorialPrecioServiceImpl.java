@@ -64,4 +64,10 @@ public class HistorialPrecioServiceImpl implements HistorialPrecioService {
     public List<HistorialPrecio> cambiosDesde(LocalDate desde) {
         return repo.cambiosDesde(desde.atStartOfDay());
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HistorialPrecio> cambiosEntre(LocalDate desde, LocalDate hasta) {
+        return repo.cambiosEntre(desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay());
+    }
 }

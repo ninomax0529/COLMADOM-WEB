@@ -241,6 +241,8 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
         RouterLink linkAnalisisMerma = createLink(VaadinIcon.PIE_CHART, "Análisis de merma",
                 com.maxsoft.application.view.inventario.merma.AnalisisMermaView.class);
         RouterLink linkImpresionCodigoBarraView = createLink(VaadinIcon.FILE_TABLE, "Etiqueta", ImpresionCodigoBarraView.class);
+        RouterLink linkHistorialPrecios = createLink(VaadinIcon.MONEY_EXCHANGE, "Historial de precios",
+                com.maxsoft.application.view.inventario.articulo.HistorialPreciosView.class);
 
         RouterLink linkModulo = createLink(VaadinIcon.EXIT, "Salir", ModuloPrincipal.class);
         ////
@@ -264,6 +266,7 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
                 linkConteo,
                 linkTrasladoArticalmacen,
                 linkImpresionCodigoBarraView,
+                linkHistorialPrecios,
                 linkModulo
         );
 

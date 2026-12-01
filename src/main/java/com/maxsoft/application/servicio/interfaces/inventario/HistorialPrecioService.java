@@ -24,4 +24,7 @@ public interface HistorialPrecioService {
 
     /** Cambios desde el inicio del día {@code desde}, del más viejo al más nuevo. */
     List<HistorialPrecio> cambiosDesde(LocalDate desde);
+
+    /** Cambios entre dos días (ambos incluidos), del más nuevo al más viejo. */
+    List<HistorialPrecio> cambiosEntre(LocalDate desde, LocalDate hasta);
 }
