@@ -288,6 +288,27 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     }
 
     /**
+     * El cliente trae vacíos (casco, garrafón) sin comprar: entran a la
+     * existencia de envases y se le devuelve el depósito de la caja.
+     */
+    private Button crearBotonVacios() {
+
+        Button btn = new Button("Recibir vacíos", VaadinIcon.RECYCLE.create(), event -> {
+            if (!cajaAbierta) {
+                ClaseUtil.mostrarNotificacion("Abra la caja para devolver el depósito.", NotificationVariant.LUMO_WARNING);
+                return;
+            }
+            new com.maxsoft.application.view.componente.pos.DialogoRecibirVacios(
+                    envaseService, USUARIO_POR_DEFECTO, this::enfocarBuscador).open();
+        });
+        btn.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
+        btn.setTooltipText("El cliente trae cascos o garrafones vacíos y se le devuelve el depósito");
+        // Fuera del orden de tabulación, igual que "Anular"
+        btn.setTabIndex(-1);
+        return btn;
+    }
+
+    /**
      * Reimprime la última factura (papel trabado, se acabó el rollo, el
      * cliente pide otra copia) sin tener que buscarla en Consultas.
      */
@@ -732,7 +753,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 }
         );
 
-        // agregarAccion pone cada uno al inicio: quedan Reimprimir, Anular, ...
+        // agregarAccion pone cada uno al inicio: quedan Reimprimir, Anular, Vacíos, ...
+        panel.agregarAccion(crearBotonVacios());
         panel.agregarAccion(crearBotonAnular());
         panel.agregarAccion(crearBotonReimprimir());
 

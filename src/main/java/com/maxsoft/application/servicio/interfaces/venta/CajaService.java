@@ -21,6 +21,8 @@ public interface CajaService {
     String TIPO_VENTA = "VENTA";
     String TIPO_ANULACION_VENTA = "ANULACION_VENTA";
     String TIPO_DEVOLUCION = "DEVOLUCION";
+    /** Se le devuelve al cliente el depósito de los envases (casco, garrafón) que trae: sale efectivo. */
+    String TIPO_DEVOLUCION_DEPOSITO = "DEVOLUCION_DEPOSITO";
     String TIPO_DELIVERY = "DELIVERY";
     /** Reverso de una liquidación de delivery anulada: el efectivo sale (negativo). */
     String TIPO_ANULACION_DELIVERY = "ANULACION_DELIVERY";
@@ -85,6 +87,7 @@ public interface CajaService {
             case "POS_" + TIPO_VENTA -> "Venta";
             case "POS_" + TIPO_ANULACION_VENTA -> "Anulación de venta";
             case "POS_" + TIPO_DEVOLUCION -> "Devolución";
+            case "POS_" + TIPO_DEVOLUCION_DEPOSITO -> "Devolución de depósito (envases)";
             case "POS_" + TIPO_DELIVERY -> "Liquidación delivery";
             case "POS_" + TIPO_ANULACION_DELIVERY -> "Anulación liquidación delivery";
             case "POS_" + TIPO_ABONO_MOTORISTA -> "Abono de motorista (faltante)";

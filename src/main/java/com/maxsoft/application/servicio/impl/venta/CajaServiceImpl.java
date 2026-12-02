@@ -324,6 +324,7 @@ public class CajaServiceImpl implements CajaService {
         BigDecimal otros = BigDecimal.ZERO;
         BigDecimal avances = BigDecimal.ZERO;
         BigDecimal tarjeta = BigDecimal.ZERO;
+        BigDecimal depositosDevueltos = BigDecimal.ZERO;
 
         for (MovimientosCaja m : movimientoCajaRepository.findByCajaTurno(turno)) {
             BigDecimal monto = m.getMonto() != null ? m.getMonto() : BigDecimal.ZERO;
@@ -342,6 +343,8 @@ public class CajaServiceImpl implements CajaService {
                     avances = avances.subtract(monto.abs());
                 }
                 // --- Efectivo (monto con signo) ---
+                case "POS_" + TIPO_DEVOLUCION_DEPOSITO ->
+                    depositosDevueltos = depositosDevueltos.subtract(monto.abs());
                 case "POS_" + TIPO_VENTA, "POS_" + TIPO_ANULACION_VENTA, "POS_" + TIPO_DEVOLUCION ->
                     ventasEfectivo = ventasEfectivo.add(monto);
                 case "POS_" + TIPO_DELIVERY ->
@@ -388,6 +391,7 @@ public class CajaServiceImpl implements CajaService {
         }
 
         BigDecimal fondo = turno.getMontoApertura() != null ? turno.getMontoApertura() : BigDecimal.ZERO;
-        return new ResumenCajaDTO(fondo, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores, otros, avances, tarjeta);
+        return new ResumenCajaDTO(fondo, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores, otros, avances, tarjeta,
+                depositosDevueltos);
     }
 }

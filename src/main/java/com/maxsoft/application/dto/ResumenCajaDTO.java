@@ -25,10 +25,14 @@ public class ResumenCajaDTO {
     private final BigDecimal avancesEfectivo;
     /** Total cobrado con tarjeta/datáfono (referencia, no afecta la gaveta). */
     private final BigDecimal ventasTarjeta;
+    /** Depósito de envases devuelto a clientes que traen vacíos (valor negativo). */
+    private final BigDecimal depositosDevueltos;
 
     public ResumenCajaDTO(BigDecimal fondoInicial, BigDecimal fondoExtra, BigDecimal ventasEfectivo,
             BigDecimal cobrosDelivery, BigDecimal cobrosCxc, BigDecimal pagosProveedores,
-            BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta) {
+            BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta,
+            BigDecimal depositosDevueltos) {
+        this.depositosDevueltos = depositosDevueltos != null ? depositosDevueltos : BigDecimal.ZERO;
         this.fondoInicial = fondoInicial;
         this.fondoExtra = fondoExtra;
         this.ventasEfectivo = ventasEfectivo;
@@ -76,11 +80,16 @@ public class ResumenCajaDTO {
         return ventasTarjeta;
     }
 
+    public BigDecimal getDepositosDevueltos() {
+        return depositosDevueltos;
+    }
+
     /** Efectivo que debería haber físicamente en la gaveta. */
     public BigDecimal getEfectivoEsperado() {
         return fondoInicial
                 .add(fondoExtra)
                 .add(ventasEfectivo)
+                .add(depositosDevueltos)
                 .add(cobrosDelivery)
                 .add(cobrosCxc)
                 .add(pagosProveedores)

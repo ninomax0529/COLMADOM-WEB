@@ -80,6 +80,7 @@ public class DialogoCierreCaja extends Dialog {
                 fila(VaadinIcon.USER_CHECK, "Abonos de clientes (CxC)", r.getCobrosCxc()));
         Div salidas = columna("Salidas de efectivo", "dc-col-salidas", VaadinIcon.ARROW_CIRCLE_UP,
                 fila(VaadinIcon.PACKAGE, "Pagos a proveedores", r.getPagosProveedores()),
+                fila(VaadinIcon.RECYCLE, "Depósitos de envases devueltos", r.getDepositosDevueltos()),
                 fila(VaadinIcon.EXCHANGE, "Avances con tarjeta", r.getAvancesEfectivo()),
                 fila(VaadinIcon.ELLIPSIS_DOTS_H, "Otros movimientos", r.getOtrosMovimientos()));
         Div tarjeta = new Div(icono(VaadinIcon.CREDIT_CARD), new Span("Ventas con tarjeta (referencia, no está en la gaveta)"),

@@ -43,6 +43,15 @@ public interface EnvaseService {
     void registrarVaciosDeVenta(Integer factura, Map<Integer, Integer> traidos, String usuario);
 
     /**
+     * El cliente trae vacíos sin comprar: entran a la existencia y se le
+     * devuelve el depósito de la caja abierta (código del envase → cantidad).
+     *
+     * @return el efectivo devuelto
+     * @throws IllegalStateException si no hay caja abierta o no alcanza el efectivo
+     */
+    java.math.BigDecimal recibirVaciosConDevolucion(Map<Integer, Integer> cantidades, String usuario);
+
+    /**
      * Al anular la venta salen otra vez los vacíos que entraron con ella.
      *
      * @throws IllegalStateException si ya no están en el colmado

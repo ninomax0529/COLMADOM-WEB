@@ -342,6 +342,7 @@ public class CajaDiariaView extends VerticalLayout {
                 billete("Cobros de delivery", r.getCobrosDelivery(), "cd-billete", VaadinIcon.TRUCK),
                 billete("Abonos de clientes (CxC)", r.getCobrosCxc(), "cd-billete", VaadinIcon.USER_CHECK),
                 billete("Pagos a proveedores", r.getPagosProveedores(), "cd-billete", VaadinIcon.PACKAGE),
+                billete("Depósitos de envases devueltos", r.getDepositosDevueltos(), "cd-billete", VaadinIcon.RECYCLE),
                 billete("Avances con tarjeta", r.getAvancesEfectivo(), "cd-billete", VaadinIcon.EXCHANGE),
                 billete("Otros movimientos", r.getOtrosMovimientos(), "cd-billete", VaadinIcon.ELLIPSIS_DOTS_H),
                 billete("Ventas con tarjeta (ref.)", r.getVentasTarjeta(), "cd-billete cd-billete-tarjeta", VaadinIcon.CREDIT_CARD));

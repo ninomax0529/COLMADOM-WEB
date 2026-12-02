@@ -20,10 +20,61 @@ public class EnvaseServiceImpl implements EnvaseService {
 
     private final EnvaseRepo repo;
     private final MovimientoEnvaseRepo movimientoRepo;
+    private final com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService;
 
-    public EnvaseServiceImpl(EnvaseRepo repo, MovimientoEnvaseRepo movimientoRepo) {
+    public EnvaseServiceImpl(EnvaseRepo repo, MovimientoEnvaseRepo movimientoRepo,
+            com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService) {
         this.repo = repo;
         this.movimientoRepo = movimientoRepo;
+        this.cajaService = cajaService;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public BigDecimal recibirVaciosConDevolucion(Map<Integer, Integer> cantidades, String usuario) {
+
+        Map<Envase, Integer> recibidos = new java.util.LinkedHashMap<>();
+        BigDecimal total = BigDecimal.ZERO;
+        if (cantidades != null) {
+            for (Map.Entry<Integer, Integer> c : cantidades.entrySet()) {
+                if (c.getValue() == null || c.getValue() <= 0) {
+                    continue;
+                }
+                Envase e = repo.findById(c.getKey())
+                        .orElseThrow(() -> new IllegalArgumentException("El envase no existe."));
+                recibidos.put(e, c.getValue());
+                total = total.add(EnvaseUtil.valor(c.getValue(), e.getDeposito()));
+            }
+        }
+        if (recibidos.isEmpty()) {
+            throw new IllegalArgumentException("Indique cuántos vacíos trae el cliente.");
+        }
+        total = total.setScale(2, java.math.RoundingMode.HALF_UP);
+
+        com.maxsoft.application.modelo.CajaTurno turno = cajaService.obtenerCajaAbierta()
+                .orElseThrow(() -> new IllegalStateException("Debe abrir una caja para devolver el depósito."));
+        if (total.signum() > 0) {
+            cajaService.validarEfectivoDisponible(turno.getId().intValue(), total, "devolver el depósito de envases");
+        }
+
+        StringBuilder detalle = new StringBuilder();
+        for (Map.Entry<Envase, Integer> r : recibidos.entrySet()) {
+            Envase e = r.getKey();
+            BigDecimal monto = EnvaseUtil.valor(r.getValue(), e.getDeposito());
+            registrar(e.getCodigo(), TipoMovimientoEnvase.DEPOSITO_DEVUELTO, r.getValue(),
+                    "Se devolvió " + String.format("RD$ %,.2f", monto) + " de depósito", usuario, null);
+            if (detalle.length() > 0) {
+                detalle.append(", ");
+            }
+            detalle.append(r.getValue()).append(' ').append(e.getNombre());
+        }
+
+        if (total.signum() > 0) {
+            cajaService.registrarMovimientoPos(turno.getId().intValue(),
+                    com.maxsoft.application.servicio.interfaces.venta.CajaService.TIPO_DEVOLUCION_DEPOSITO,
+                    total.negate(), "Devolución de depósito: " + detalle, usuario);
+        }
+        return total;
     }
 
     @Override
