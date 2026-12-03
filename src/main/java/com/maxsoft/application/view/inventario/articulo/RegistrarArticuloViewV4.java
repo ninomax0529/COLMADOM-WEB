@@ -59,6 +59,10 @@ import java.util.List;
 @jakarta.annotation.security.PermitAll
 @Route(value = "inventario/registrarArticulov4")
 public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlParameter<String> {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistrarArticuloViewV4.class);
 
 
@@ -329,7 +333,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
 
         cbCategoria.addCustomValueSetListener(e -> {
             try {
-                Categoria nueva = categoriaService.obtenerOCrear(e.getDetail(), "ADMIN");
+                Categoria nueva = categoriaService.obtenerOCrear(e.getDetail(), sesion.nombre());
                 if (!categorias.contains(nueva)) {
                     categorias.add(nueva);
                     cbCategoria.setItems(categorias);

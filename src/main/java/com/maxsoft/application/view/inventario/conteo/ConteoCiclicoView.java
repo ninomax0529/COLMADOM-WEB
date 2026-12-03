@@ -51,6 +51,10 @@ import java.util.stream.Collectors;
 @Route(value = "inventario/conteoCiclico")
 public class ConteoCiclicoView extends VerticalLayout {
 
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
+
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ConteoCiclicoView.class);
 
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -325,7 +329,7 @@ public class ConteoCiclicoView extends VerticalLayout {
                 .map(a -> new LineaConteo(a.articulo(), contado.get(a.articulo())))
                 .toList();
         try {
-            ResultadoConteo r = conteoService.guardar(almacen.getCodigo(), lineas, "ADMIN");
+            ResultadoConteo r = conteoService.guardar(almacen.getCodigo(), lineas, sesion.nombre());
             String ajustes = java.util.stream.Stream.of(
                     r.ajusteIncremento() != null ? "incremento #" + r.ajusteIncremento() : null,
                     r.ajusteDisminucion() != null ? "disminución #" + r.ajusteDisminucion() : null)

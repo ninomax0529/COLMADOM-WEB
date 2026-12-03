@@ -61,6 +61,10 @@ import java.util.stream.Collectors;
 @Route(value = "inventario/lotes")
 public class LotesVencimientosView extends VerticalLayout implements BeforeEnterObserver {
 
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
+
     /** Días para considerar que un lote "vence pronto" (crítico) y "próximo a vencer". */
     public static final int DIAS_CRITICO = 7;
     public static final int DIAS_PROXIMO = 30;
@@ -496,7 +500,7 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
                 return;
             }
             try {
-                loteService.cambiarVencimiento(lote.getCodigo(), nueva, "ADMIN");
+                loteService.cambiarVencimiento(lote.getCodigo(), nueva, sesion.nombre());
                 dlg.close();
                 notificar("Lote " + lote.getNumeroLote() + ": vence " + fecha(nueva), NotificationVariant.LUMO_SUCCESS);
                 cargar();
@@ -597,7 +601,7 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
             for (Integer art : filas.stream().map(Fila::articulo).collect(Collectors.toCollection(LinkedHashSet::new))) {
                 Articulo a = articuloService.buscarPorCodigo(art);
                 if (a != null) {
-                    ajustados += loteService.sincronizarLotes(a, "ADMIN");
+                    ajustados += loteService.sincronizarLotes(a, sesion.nombre());
                 }
             }
             dlg.close();

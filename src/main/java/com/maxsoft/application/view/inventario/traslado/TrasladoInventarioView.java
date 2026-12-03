@@ -58,6 +58,10 @@ import java.util.Objects;
 @PageTitle("Traslado de Inventario | MaxSoft ERP")
 @Route(value = "inventario/registroTraslado")
 public class TrasladoInventarioView extends VerticalLayout implements HasUrlParameter<String> {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TrasladoInventarioView.class);
 
 
@@ -621,7 +625,7 @@ public class TrasladoInventarioView extends VerticalLayout implements HasUrlPara
             traslado.setAlmacenDestino(cbAlmacenDestino.getValue());
             traslado.setObservacion(txtObservacion.getValue());
             traslado.setNumeroDocumento("TR-" + System.currentTimeMillis());
-            traslado.setUsuarioEnvia(new Usuario(1));
+            traslado.setUsuarioEnvia(sesion.actual());
 
             listaDetalles.forEach(o -> {
                 o.setTraslado(traslado);

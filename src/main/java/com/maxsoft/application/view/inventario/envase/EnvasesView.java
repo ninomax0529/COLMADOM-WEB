@@ -44,12 +44,14 @@ import java.util.Map;
 @Route(value = "inventario/envases")
 public class EnvasesView extends VerticalLayout {
 
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
+
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(EnvasesView.class);
 
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a");
 
-    /** Hasta tener el usuario de la sesión. */
-    private static final String USUARIO = "admin";
 
     private final EnvaseService envaseService;
 
@@ -349,7 +351,7 @@ public class EnvasesView extends VerticalLayout {
                 return;
             }
             try {
-                MovimientoEnvase m = envaseService.contar(envase.getCodigo(), contado, txtComentario.getValue(), USUARIO);
+                MovimientoEnvase m = envaseService.contar(envase.getCodigo(), contado, txtComentario.getValue(), sesion.nombre());
                 d.close();
                 ClaseUtil.mostrarNotificacion(m == null ? "El conteo coincide; no hubo cambios."
                         : "Conteo guardado (" + (m.getCantidad() > 0 ? "+" : "") + m.getCantidad() + ").",
@@ -400,7 +402,7 @@ public class EnvasesView extends VerticalLayout {
             }
             try {
                 envaseService.mover(envase.getCodigo(), TipoMovimientoEnvase.ROTO, -cantidad,
-                        txtComentario.getValue().trim(), USUARIO);
+                        txtComentario.getValue().trim(), sesion.nombre());
                 d.close();
                 ClaseUtil.mostrarNotificacion(cantidad + " vacío(s) dados de baja.", NotificationVariant.LUMO_SUCCESS);
                 cargar(envase.getCodigo());

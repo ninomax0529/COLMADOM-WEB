@@ -55,6 +55,10 @@ import java.util.Objects;
 @PageTitle("Registro Ajuste de Inventario Multi-Empaque")
 @Route(value = "inventario/registroAjuste")
 public class RegistroAjusteDeInventarioView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroAjusteDeInventarioView.class);
 
 
@@ -577,7 +581,7 @@ public class RegistroAjusteDeInventarioView extends VerticalLayout {
         }
 
         try {
-            String usuarioActual = "ADMIN";
+            String usuarioActual = sesion.nombre();
 
             log.debug("txtObservacion.getValue()" + txtObservacion.getValue());
             AjusteInventario ajuste = new AjusteInventario();
@@ -587,7 +591,7 @@ public class RegistroAjusteDeInventarioView extends VerticalLayout {
             ajuste.setNombreAlmacen(cbAlmacen.getValue().getNombre());
             ajuste.setTipoAjuste(cbTipoAjuste.getValue());
             ajuste.setObservacion(txtObservacion.getValue());
-            ajuste.setUsuario(new Usuario(1));
+            ajuste.setUsuario(sesion.actual());
             ajuste.setNombreUsuario(usuarioActual);
             ajuste.setAnulado(false);
 

@@ -46,6 +46,10 @@ import java.util.List;
 @PageTitle("Merma de Inventario")
 @Route(value = "inventario/merma")
 public class MermaView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MermaView.class);
 
 
@@ -428,8 +432,6 @@ public class MermaView extends VerticalLayout {
     // ============================================================
     // IMPRIMIR / ANULAR
     // ============================================================
-    /** Usuario que anula (hasta que exista el usuario de la sesión). */
-    private static final String USUARIO_ACTUAL = "ADMIN";
 
     private Merma seleccionada() {
         return grid.asSingleSelect().getValue();
@@ -499,7 +501,7 @@ public class MermaView extends VerticalLayout {
                 return;
             }
             try {
-                Merma anulada = mermaService.anular(m.getCodigo(), txtMotivo.getValue(), USUARIO_ACTUAL);
+                Merma anulada = mermaService.anular(m.getCodigo(), txtMotivo.getValue(), sesion.nombre());
                 dialogo.close();
                 mostrarNotificacion("Merma #" + anulada.getCodigo() + " anulada. La entrada de inventario #"
                         + anulada.getEntradaAnulacion() + " devolvió la existencia.", NotificationVariant.LUMO_SUCCESS);

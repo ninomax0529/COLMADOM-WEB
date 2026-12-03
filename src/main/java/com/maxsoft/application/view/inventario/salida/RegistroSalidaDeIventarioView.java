@@ -49,6 +49,10 @@ import java.util.List;
 @PageTitle("Registro Salida de Inventario")
 @Route(value = "inventario/registroSalida")
 public class RegistroSalidaDeIventarioView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroSalidaDeIventarioView.class);
 
 
@@ -605,7 +609,7 @@ public class RegistroSalidaDeIventarioView extends VerticalLayout {
 
             salida.setDetalleSalidaInventarioCollection(listDet);
 
-            String usuarioActual = "ADMIN";
+            String usuarioActual = sesion.nombre();
 
             SalidaInventario guardada = this.salidaInvService.guardar(salida, usuarioActual);
 

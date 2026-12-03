@@ -51,6 +51,10 @@ import java.util.Objects;
 @PageTitle("Registro Entrada de Inventario (Multi-Empaque)")
 @Route(value = "inventario/registroEntrada")
 public class RegistroEntradaDeIventarioView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroEntradaDeIventarioView.class);
 
 
@@ -438,7 +442,7 @@ public class RegistroEntradaDeIventarioView extends VerticalLayout {
             entradaInv.setFecha(ClaseUtil.asDate(dpFecha.getValue()));
             entradaInv.setFechaCreacion(new Date());
             entradaInv.setFechaActualizacion(new Date());
-            entradaInv.setNombreUsuario("Administrador");
+            entradaInv.setNombreUsuario(sesion.nombre());
             entradaInv.setComentario(txtObservacion.getValue().isEmpty() ? "Entrada por proveedor" : txtObservacion.getValue());
 
             listDet.forEach(e -> {
@@ -449,7 +453,7 @@ public class RegistroEntradaDeIventarioView extends VerticalLayout {
 
             entradaInv.setDetalleEntradaInventarioCollection(listDet);
 
-            String usuarioActual = "Admin";
+            String usuarioActual = sesion.nombre();
 
             EntradaInventario guardada = this.entradaInvService.guardar(entradaInv, usuarioActual);
 

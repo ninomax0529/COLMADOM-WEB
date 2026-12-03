@@ -58,13 +58,16 @@ import java.util.Objects;
 @PageTitle("Registro de Merma")
 @Route(value = "inventario/registroMerma")
 public class RegistroMermaView extends VerticalLayout implements com.vaadin.flow.router.BeforeEnterObserver {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroMermaView.class);
 
 
     /** Parámetro de URL: código del almacén cuyos lotes vencidos se cargan al entrar (?vencidos=1). */
     public static final String PARAM_VENCIDOS = "vencidos";
 
-    private static final String USUARIO_ACTUAL = "ADMIN";
 
     private static final DecimalFormat FORMATO_NUMERO = new DecimalFormat("#,##0.00");
 
@@ -776,9 +779,9 @@ public class RegistroMermaView extends VerticalLayout implements com.vaadin.flow
             merma.setAlmacen(cbAlmacen.getValue());
             merma.setTipoMerma(cbTipoMerma.getValue());
             merma.setObservacion(txtObservacion.getValue());
-            merma.setUsuario(new Usuario(1));
+            merma.setUsuario(sesion.actual());
 
-            Merma guardada = mermaService.procesarMerma(merma, new ArrayList<>(listDet), USUARIO_ACTUAL);
+            Merma guardada = mermaService.procesarMerma(merma, new ArrayList<>(listDet), sesion.nombre());
 
             String salida = guardada.getSalidaInventario() != null
                     ? " Salida de inventario #" + guardada.getSalidaInventario().getCodigo() + " generada."
