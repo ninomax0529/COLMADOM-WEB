@@ -39,6 +39,10 @@ import com.maxsoft.application.repo.FacturaDeventaRepo;
 @Service
 public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     private static final Logger log = LoggerFactory.getLogger(FacturaDeVentaServiceImpl.class);
 
     @Autowired
@@ -367,7 +371,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         if (solicitud.getItems() == null || solicitud.getItems().isEmpty()) {
             throw new IllegalArgumentException("Seleccione al menos un artículo para devolver.");
         }
-        String usuario = solicitud.getUsuario() != null ? solicitud.getUsuario() : "Admin";
+        String usuario = usuarioActual.nombre(solicitud.getUsuario());
 
         // 1. Factura
         FacturaDeVenta factura = facttRepo.findById(solicitud.getIdFactura())

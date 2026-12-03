@@ -22,6 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     private final CuentaPorCobrarRepo repo;
     private final HistorialLimiteCreditoRepo historialRepo;
     private final ClienteRepo clienteRepo;
@@ -306,7 +310,7 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
         mov.setCredito(credito);
         mov.setBalanceAnterior(balanceAnterior);
         mov.setBalanceNuevo(balanceNuevo);
-        mov.setUsuario(usuario != null ? usuario : "Admin");
+        mov.setUsuario(usuarioActual.nombre(usuario));
         mov.setFechaCreacion(ahora);
 
         CuentaPorCobrar guardado = repo.save(mov);

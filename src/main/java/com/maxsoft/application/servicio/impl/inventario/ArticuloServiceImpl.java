@@ -25,6 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ArticuloServiceImpl implements ArticuloService {
+
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ArticuloServiceImpl.class);
 
 
@@ -139,7 +143,7 @@ public class ArticuloServiceImpl implements ArticuloService {
             itemAlmacen.setUbicacionPasillo("A012");
             itemAlmacen.setFechaCreacion(new Date());
             itemAlmacen.setFechaActualizacion(new Date());
-            itemAlmacen.setCreadoPor("admin");
+            itemAlmacen.setCreadoPor(usuarioActual.nombre(null));
 
             itemAlmacen.setExistencia(BigDecimal.ZERO);
             itemAlmacen.setMinimo(BigDecimal.ZERO);
@@ -160,7 +164,7 @@ public class ArticuloServiceImpl implements ArticuloService {
             itemAlmacen.setUbicacionPasillo("A012");
             itemAlmacen.setFechaCreacion(new Date());
             itemAlmacen.setFechaActualizacion(new Date());
-            itemAlmacen.setCreadoPor("admin");
+            itemAlmacen.setCreadoPor(usuarioActual.nombre(null));
 
             itemAlmacen.setExistencia(BigDecimal.ZERO);
             itemAlmacen.setMinimo(BigDecimal.ZERO);
@@ -179,7 +183,7 @@ public class ArticuloServiceImpl implements ArticuloService {
                 itemAlmacen.setUbicacionPasillo("A012");
                 itemAlmacen.setFechaCreacion(new Date());
                 itemAlmacen.setFechaActualizacion(new Date());
-                itemAlmacen.setCreadoPor("admin");
+                itemAlmacen.setCreadoPor(usuarioActual.nombre(null));
 
             }
         }
@@ -210,7 +214,7 @@ public class ArticuloServiceImpl implements ArticuloService {
 //            emp.setCodigo(null);
             emp.setArticulo(articulo); // Sincronizar relación bidireccional
             if (emp.getCodigo() == null) {
-                emp.setCreadoPor("admin");
+                emp.setCreadoPor(usuarioActual.nombre(null));
             }
         }
 
@@ -223,7 +227,7 @@ public class ArticuloServiceImpl implements ArticuloService {
         // 5. UN SOLO SAVE: JPA/Hibernate persistirá el artículo y en cascada guardará ambas colecciones
         Articulo guardado = repo.save(articulo);
 
-        historialPrecioService.registrarCambios(guardado, guardado.getArticuloEmpaqueCollection(), preciosAntes, "admin");
+        historialPrecioService.registrarCambios(guardado, guardado.getArticuloEmpaqueCollection(), preciosAntes, usuarioActual.nombre(null));
 
         // 6. Control de lotes: lo que haya en existencia y no esté en ningún lote
         //    (al activar el control, o por un descuadre) queda en el lote INICIAL.

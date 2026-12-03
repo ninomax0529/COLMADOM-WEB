@@ -25,6 +25,10 @@ import java.util.Optional;
 @Service
 public class CajaServiceImpl implements CajaService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     @Autowired
     private CajaTurnoRepo cajaTurnoRepo;
 
@@ -205,7 +209,7 @@ public class CajaServiceImpl implements CajaService {
         return registrarMovimientoPos(turno.getId().intValue(), TIPO_FONDO_EXTRA,
                 monto.setScale(2, java.math.RoundingMode.HALF_UP), // entra a la gaveta
                 "Fondo extra: " + motivo.trim(),
-                usuario != null && !usuario.isBlank() ? usuario : "Admin");
+                usuarioActual.nombre(usuario));
     }
 
     @Override

@@ -23,6 +23,10 @@ import java.util.Optional;
 @Transactional
 public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     private final ArticuloEmpaqueRepo repo;
 
     @Autowired
@@ -56,7 +60,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
         }
         if (empaque.getCodigo() == null) {
             empaque.setFechaCreacion(new Date());
-            empaque.setCreadoPor("admin");
+            empaque.setCreadoPor(usuarioActual.nombre(null));
         }
         return repo.save(empaque);
     }

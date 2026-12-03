@@ -17,6 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClienteServiceImpl implements ClienteService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     @Autowired
     ClienteRepo repo;
 
@@ -26,7 +30,7 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Cliente guardar(Cliente obj) {
-        return guardar(obj, obj.getActualizadoPor() != null ? obj.getActualizadoPor() : "Admin", null);
+        return guardar(obj, usuarioActual.nombre(obj.getActualizadoPor()), null);
     }
 
     @Override

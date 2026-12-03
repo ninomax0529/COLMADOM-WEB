@@ -26,6 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     @Autowired
     ReciboDeEgresoRepo repo;
     @Autowired
@@ -128,7 +132,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     public ReciboDeEgreso registrarPagoProveedor(ReciboDeEgreso recibo, List<DetalleReciboDeEgreso> detalles,
             boolean enEfectivo, String usuario) {
 
-        String user = usuario != null && !usuario.isBlank() ? usuario : "Admin";
+        String user = usuarioActual.nombre(usuario);
 
         CajaTurno turno = null;
         if (enEfectivo) {
@@ -179,7 +183,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
 
     @Override
     public ReciboDeEgreso anularReciboDeEgreso(Integer id) {
-        return anularReciboDeEgreso(id, null, "Admin");
+        return anularReciboDeEgreso(id, null, usuarioActual.nombre(null));
     }
 
     /**
@@ -233,7 +237,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
                     recibo.getTotalPagado(), // el efectivo vuelve a la gaveta
                     "Anulación Recibo de Egreso #" + id
                     + (motivo != null && !motivo.isBlank() ? ". Motivo: " + motivo.trim() : ""),
-                    usuario != null ? usuario : "Admin");
+                    usuarioActual.nombre(usuario));
         }
         return anulado;
     }
@@ -275,8 +279,8 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
         recibo.setConcepto(factCompra.getConcepto());
         recibo.setTotalPagado(factCompra.getTotal());
         recibo.setFechaCreacion(new Date());
-        recibo.setUsuario(new Usuario(1));
-        recibo.setNombreUsuario("admin");
+        recibo.setUsuario(usuarioActual.entidad());
+        recibo.setNombreUsuario(usuarioActual.nombre(null));
         recibo.setAnulado(false);
 
         List<DetalleReciboDeEgreso> detalles = new ArrayList<>();

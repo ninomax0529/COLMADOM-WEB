@@ -38,6 +38,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ConteoCiclicoServiceImpl.class);
 
     private static final ZoneId ZONA = ZoneId.of("America/Santo_Domingo");
@@ -217,7 +221,7 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
                 .orElseThrow(() -> new IllegalStateException("No existe el tipo de ajuste " + tipo + ".")));
         ajuste.setObservacion(observacion);
         // Igual que el registro de ajustes: todavía no hay usuario de sesión
-        ajuste.setUsuario(new Usuario(1));
+        ajuste.setUsuario(usuarioActual.usuario().orElseThrow(() -> new IllegalStateException("No hay un usuario conectado para registrar el conteo.")));
         ajuste.setNombreUsuario(usuario);
         ajuste.setAnulado(false);
         return ajusteService.procesarAjusteTransaccional(ajuste, detalles, usuario).getCodigo();

@@ -32,6 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     @Autowired
     ReciboDeIngresoRepo repo;
 
@@ -74,8 +78,8 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
         recibo.setCliente(factura.getCliente());
         recibo.setNombreCliente(factura.getCliente().getNombre());
 
-        recibo.setUsuario(new Usuario(1));
-        recibo.setNombreUsuario(factura.getNombreUsuario() != null ? factura.getNombreUsuario() : "Admin");
+        recibo.setUsuario(usuarioActual.entidad());
+        recibo.setNombreUsuario(usuarioActual.nombre(factura.getNombreUsuario()));
         recibo.setAnulado(false);
         recibo.setConcepto("Recibo automática por Factura de venta #" + factura.getCodigo());
 
@@ -123,7 +127,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Override
     public ReciboDeIngreso anularReciboDeIngreso(Integer id, String motivo, String usuario) {
 
-        String user = usuario != null && !usuario.isBlank() ? usuario : "Admin";
+        String user = usuarioActual.nombre(usuario);
         ReciboDeIngreso recibo = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("El recibo de ingreso #" + id + " no existe."));
         if (Boolean.TRUE.equals(recibo.getAnulado())) {
@@ -170,7 +174,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Override
     public int anularRecibosLiquidacionDelivery(Integer codigoFactura, String motivo, String usuario) {
 
-        String user = usuario != null && !usuario.isBlank() ? usuario : "Admin";
+        String user = usuarioActual.nombre(usuario);
         List<ReciboDeIngreso> recibos = repo.findVigentesPorFacturaYConcepto(codigoFactura, CONCEPTO_RECIBO_LIQUIDACION);
         for (ReciboDeIngreso r : recibos) {
             // Sin movimiento de caja: quien anula la liquidación saca el efectivo completo
@@ -324,7 +328,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
                     .orElseThrow(() -> new IllegalStateException("Debe abrir una caja antes de cobrar en efectivo."));
         }
 
-        String nombreUsuario = usuario != null && !usuario.isBlank() ? usuario : "Admin";
+        String nombreUsuario = usuarioActual.nombre(usuario);
         recibo.setNombreUsuario(nombreUsuario);
         // Liga el recibo al turno: así su anulación sabe que debe sacar el efectivo de la caja
         recibo.setCajaChica(turno != null ? turno.getId().intValue() : null);
@@ -378,7 +382,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
         recibo.setFecha(ahora);
         recibo.setFechaCreacion(ahora);
         recibo.setCliente(cliente);
-        recibo.setUsuario(new Usuario(1));
+        recibo.setUsuario(usuarioActual.entidad());
         recibo.setConcepto("Abono a libreta desde el POS");
         recibo.setTotalPagado(monto);
         recibo.setBalancePendienteAntes(totalPendiente);

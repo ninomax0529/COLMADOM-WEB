@@ -33,6 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     @Autowired
     FacturaDeCompraRepo repo;
 
@@ -113,8 +117,8 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
         factura.setAnulada(false);
         factura.setConcepto("Factura por recepcion de inv no." + recepcionGuardada.getCodigo());
         factura.setNombreEstado("PENDIENTE");
-        factura.setUsuario(new Usuario(1));
-        factura.setNombreUsaurio("Admin");
+        factura.setUsuario(usuarioActual.entidad());
+        factura.setNombreUsaurio(usuarioActual.nombre(recepcionGuardada.getNombreUsuario()));
 
         factura.setSubTotal(recepcionGuardada.getSubtotal());
         factura.setTotalItbis(recepcionGuardada.getTotalItbis());
@@ -236,8 +240,8 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
         factura.setAnulada(false);
         factura.setConcepto("Factura por recepcion de inv no." + recepcionGuardada.getCodigo());
         factura.setNombreEstado("PENDIENTE");
-        factura.setUsuario(new Usuario(1));
-        factura.setNombreUsaurio("Admin");
+        factura.setUsuario(usuarioActual.entidad());
+        factura.setNombreUsaurio(usuarioActual.nombre(recepcionGuardada.getNombreUsuario()));
 
         factura.setSubTotal(recepcionGuardada.getSubtotal());
         factura.setTotalItbis(recepcionGuardada.getTotalItbis());

@@ -40,6 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DevolucionProveedorServiceImpl implements DevolucionProveedorService {
 
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
     private final DevolucionProveedorRepo repo;
     private final DetalleDevolucionProveedorRepo detalleRepo;
     private final AplicacionCreditoProveedorRepo aplicacionRepo;
@@ -302,7 +306,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
         recibo.setFechaCreacion(new Date());
         recibo.setConcepto("NOTA DE CRÉDITO " + dev.getNumero() + " (devolución de mercancía)");
         recibo.setTotalPagado(monto);
-        recibo.setUsuario(new Usuario(1));
+        recibo.setUsuario(usuarioActual.entidad());
         recibo.setNombreUsuario(user);
         recibo.setAnulado(false);
         recibo.setCajaChica(null);
@@ -459,7 +463,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
         return repo.findConCreditoDisponible(proveedor);
     }
 
-    private static String usuario(String usuario) {
-        return usuario != null && !usuario.isBlank() ? usuario : "ADMIN";
+    private String usuario(String usuario) {
+        return usuarioActual.nombre(usuario);
     }
 }

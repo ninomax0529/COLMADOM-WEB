@@ -37,6 +37,10 @@ import java.util.List;
 
 @Service
 public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService {
+
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RecepcionMercanciaServiceImpl.class);
 
 
@@ -95,7 +99,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");
         }
-        String nombreUsuario = usuario != null && !usuario.isBlank() ? usuario : "Admin";
+        String nombreUsuario = usuarioActual.nombre(usuario);
 
         RecepcionMercancia rec = recepcionRepo.findById(codigo)
                 .orElseThrow(() -> new IllegalArgumentException("La recepción #" + codigo + " no existe."));

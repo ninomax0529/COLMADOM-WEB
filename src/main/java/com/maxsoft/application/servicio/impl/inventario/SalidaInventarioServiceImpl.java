@@ -43,6 +43,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SalidaInventarioServiceImpl implements SalidaInventarioService {
+
+    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SalidaInventarioServiceImpl.class);
 
 
@@ -174,8 +178,8 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
 
         salida.setTipoDocumento(this.tipoDocumentoService.getTipoDocumento(5)); // ID 5: Venta POS
         salida.setNumeroDocumento(factura.getCodigo() != null ? factura.getCodigo().toString() : "");
-        salida.setUsuario(new Usuario(1));
-        salida.setNombreUsuario(factura.getNombreUsuario() != null ? factura.getNombreUsuario() : "Admin");
+        salida.setUsuario(usuarioActual.entidad());
+        salida.setNombreUsuario(usuarioActual.nombre(factura.getNombreUsuario()));
         salida.setAnulada(false);
         salida.setObservacion("Salida automática por Factura POS #" + factura.getCodigo());
 
@@ -243,7 +247,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
         salida.setFecha(ajuste.getFecha());
         salida.setTipoDocumento(this.tipoDocumentoService.getTipoDocumento(3)); // Asignar Tipo Ajuste
         salida.setNumeroDocumento(ajuste.getCodigo() != null ? ajuste.getCodigo().toString() : "");
-        salida.setUsuario(ajuste.getUsuario() != null ? ajuste.getUsuario() : new Usuario(1));
+        salida.setUsuario(ajuste.getUsuario() != null ? ajuste.getUsuario() : usuarioActual.entidad());
 
         String nombreUsuario = (ajuste.getUsuario() != null && ajuste.getUsuario().getNombre() != null)
                 ? ajuste.getUsuario().getNombre() : "SISTEMA";
@@ -339,7 +343,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
         salida.setFecha(traslado.getFechaEmision());
         salida.setTipoDocumento(this.tipoDocumentoService.getTipoDocumento(2));
         salida.setNumeroDocumento(traslado.getCodigo() != null ? traslado.getCodigo().toString() : "");
-        salida.setUsuario(traslado.getUsuarioEnvia() != null ? traslado.getUsuarioEnvia() : new Usuario(1));
+        salida.setUsuario(traslado.getUsuarioEnvia() != null ? traslado.getUsuarioEnvia() : usuarioActual.entidad());
 
         String nombreUsuario = (traslado.getUsuarioEnvia() != null && traslado.getUsuarioEnvia().getNombre() != null)
                 ? traslado.getUsuarioEnvia().getNombre() : "SISTEMA";
@@ -555,7 +559,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
         salida.setFechaContabilizacion(ahora);
         salida.setTipoDocumento(this.tipoDocumentoService.getTipoDocumento(9)); // Recepción de mercancía
         salida.setNumeroDocumento("ANU-REC-" + recepcion.getCodigo());
-        salida.setUsuario(new Usuario(1));
+        salida.setUsuario(usuarioActual.entidad());
         salida.setNombreUsuario(nombreUsuario);
         salida.setAnulada(false);
         salida.setObservacion("Salida por anulación de Recepción de Mercancía #" + recepcion.getCodigo()
@@ -623,7 +627,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
         salida.setFechaContabilizacion(ahora);
         salida.setTipoDocumento(this.tipoDocumentoService.getTipoDocumento(10)); // Devolución a proveedor
         salida.setNumeroDocumento((desdeLoteNuevo ? "ANU-" : "") + devolucion.getNumero());
-        salida.setUsuario(new Usuario(1));
+        salida.setUsuario(usuarioActual.entidad());
         salida.setNombreUsuario(nombreUsuario);
         salida.setAnulada(false);
         salida.setObservacion(desdeLoteNuevo
