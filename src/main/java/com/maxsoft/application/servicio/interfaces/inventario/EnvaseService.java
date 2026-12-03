@@ -71,6 +71,30 @@ public interface EnvaseService {
     void revertirVaciosDeRecepcion(Integer recepcion, String usuario);
 
     // ---------------------------------------------------------------
+    // Delivery: el motorista trae los vacíos y los entrega al liquidar
+    // ---------------------------------------------------------------
+
+    /**
+     * Vacíos que el motorista debe traer de cada factura de delivery
+     * (factura → (envase → cantidad)): envases llevados menos los que se
+     * cobraron de depósito y los que ya entraron.
+     */
+    Map<Integer, Map<Integer, Integer>> vaciosPorRecibir(java.util.Collection<Integer> facturas);
+
+    /**
+     * Entran los vacíos que entrega el motorista (envase → cantidad), ligados
+     * a sus facturas. Los que no trae se cobran de depósito.
+     *
+     * @return el depósito de los vacíos que no trajo
+     * @throws IllegalArgumentException si trae más de los que debía
+     */
+    java.math.BigDecimal recibirVaciosDeMotorista(java.util.Collection<Integer> facturas,
+            Map<Integer, Integer> entregados, String motorista, String usuario);
+
+    /** Al anular la liquidación salen otra vez los vacíos que entregó el motorista. */
+    void revertirVaciosDeLiquidacion(java.util.Collection<Integer> facturas, Integer liquidacion, String usuario);
+
+    // ---------------------------------------------------------------
     // Envases fiados a clientes de confianza (ventas a crédito)
     // ---------------------------------------------------------------
 

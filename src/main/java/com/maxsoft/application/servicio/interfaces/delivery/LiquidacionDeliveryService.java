@@ -76,6 +76,16 @@ public interface LiquidacionDeliveryService {
             BigDecimal transferenciaRecibida, String referenciaTransferencia,
             boolean cargarFaltante, String observacion, String usuario);
 
+    /**
+     * Igual que la anterior, más los vacíos que entrega el motorista
+     * (código del envase → cantidad; null = trajo todos). Los que no trae se
+     * cobran de depósito y se suman al efectivo esperado.
+     */
+    LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
+            Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
+            BigDecimal transferenciaRecibida, String referenciaTransferencia,
+            boolean cargarFaltante, String observacion, Map<Integer, Integer> vaciosEntregados, String usuario);
+
     // ============================================================
     // CONSULTA, REIMPRESIÓN Y ANULACIÓN
     // ============================================================

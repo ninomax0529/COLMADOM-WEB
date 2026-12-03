@@ -77,6 +77,7 @@ public class LiquidacionDeliveryView extends VerticalLayout {
     private final ClienteService clienteService;
     private final CuentaPorCobrarService cuentaPorCobrarService;
     private final CajaService cajaService;
+    private final com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
 
     private final ComboBox<Delivery> motoristaCombo = new ComboBox<>("Motorista");
     private final Grid<PedidoDeliveryDTO> gridPedidos = new Grid<>(PedidoDeliveryDTO.class, false);
@@ -105,8 +106,10 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             DeliveryService deliveryService,
             ClienteService clienteService,
             CuentaPorCobrarService cuentaPorCobrarService,
-            CajaService cajaService) {
+            CajaService cajaService,
+            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService) {
 
+        this.envaseService = envaseService;
         this.liquidacionService = liquidacionService;
         this.deliveryService = deliveryService;
         this.clienteService = clienteService;
@@ -707,6 +710,13 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             }
         };
 
+        // Vacíos que debe traer el motorista (casco, garrafón)
+        Map<com.maxsoft.application.modelo.Envase, com.vaadin.flow.component.textfield.IntegerField> camposVacios
+                = new LinkedHashMap<>();
+        Span lblDepositoVacios = new Span();
+        lblDepositoVacios.getStyle().set("color", "#a2531c").set("font-weight", "600");
+        VerticalLayout seccionVacios = crearSeccionVacios(pedidos, camposVacios);
+
         // Recalcula esperado y crédito; NO toca lo que el cajero ya digitó
         Runnable recalcular = () -> {
 
@@ -714,11 +724,15 @@ public class LiquidacionDeliveryView extends VerticalLayout {
                     .filter(p -> p.esFiado() || credito.containsKey(p.getCodigoFactura()))
                     .map(PedidoDeliveryDTO::getMontoTotal)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal esperado = totalPedidos.subtract(fiadoTotal);
+            BigDecimal depositoVacios = depositoVaciosNoEntregados(camposVacios);
+            BigDecimal esperado = totalPedidos.subtract(fiadoTotal).add(depositoVacios);
             esperadoActual[0] = esperado;
 
             lblFiado.setText("A crédito / fiado (no lo entrega el motorista): " + moneda(fiadoTotal));
             lblFiado.setVisible(fiadoTotal.signum() > 0);
+            lblDepositoVacios.setText("Depósito de los vacíos que no trajo (se suma a lo esperado): "
+                    + moneda(depositoVacios));
+            lblDepositoVacios.setVisible(depositoVacios.signum() > 0);
 
             billete.removeAll();
             billete.add(DialogoCajaEstilo.billeteGrande("Efectivo esperado", MONEDA_FORMAT.format(esperado)));
@@ -743,8 +757,12 @@ public class LiquidacionDeliveryView extends VerticalLayout {
         if (!contado.isEmpty()) {
             cuerpo.add(crearSeccionCredito(contado, credito, combosCredito, cacheCredito, recalcular), lblErrorCredito);
         }
-        cuerpo.add(lblFiado, billete, efectivoField, rapidos, filaTransferencia, panelDif, chkCargarFaltante,
-                txtObservacion);
+        if (seccionVacios != null) {
+            cuerpo.add(seccionVacios);
+            camposVacios.values().forEach(c -> c.addValueChangeListener(e -> recalcular.run()));
+        }
+        cuerpo.add(lblFiado, lblDepositoVacios, billete, efectivoField, rapidos, filaTransferencia, panelDif,
+                chkCargarFaltante, txtObservacion);
         recalcular.run();
 
         dialog.add(cuerpo);
@@ -790,8 +808,11 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             }
 
             boolean cargarFaltante = totalRecibido.compareTo(esperado) < 0 && chkCargarFaltante.getValue();
+            // Sin sección de vacíos (null): el servicio entiende que trajo todos
+            Map<Integer, Integer> vacios = camposVacios.isEmpty() ? null : new LinkedHashMap<>();
+            camposVacios.forEach((env, campo) -> vacios.put(env.getCodigo(), vaciosDe(campo)));
             if (!liquidar(pedidos, credito, recibido, transferencia, referenciaField.getValue(), cargarFaltante,
-                    txtObservacion.getValue(), dialog)) {
+                    txtObservacion.getValue(), vacios, dialog)) {
                 btnConfirmar.setEnabled(true);
             }
         });
@@ -869,6 +890,76 @@ public class LiquidacionDeliveryView extends VerticalLayout {
     }
 
     /**
+     * Un campo por envase con los vacíos que el motorista debe traer de estos
+     * pedidos (por defecto todos). null si no hay vacíos que traer.
+     */
+    private VerticalLayout crearSeccionVacios(List<PedidoDeliveryDTO> pedidos,
+            Map<com.maxsoft.application.modelo.Envase, com.vaadin.flow.component.textfield.IntegerField> campos) {
+
+        Map<Integer, Integer> esperados = new LinkedHashMap<>();
+        Map<Integer, com.maxsoft.application.modelo.Envase> envases = new HashMap<>();
+        try {
+            envaseService.vaciosPorRecibir(pedidos.stream().map(PedidoDeliveryDTO::getCodigoFactura).toList())
+                    .values().forEach(m -> m.forEach((env, n) -> esperados.merge(env, n, Integer::sum)));
+            if (esperados.isEmpty()) {
+                return null;
+            }
+            envaseService.listar().forEach(e -> envases.put(e.getCodigo(), e));
+        } catch (Exception ex) {
+            log.error("Error leyendo los vacíos del delivery", ex);
+            notificar("No se pudieron leer los vacíos; se entiende que los trajo todos.",
+                    NotificationVariant.LUMO_WARNING);
+            return null;
+        }
+
+        Span titulo = new Span("Vacíos que entrega el motorista");
+        titulo.getStyle().set("font-weight", "bold");
+        VerticalLayout seccion = new VerticalLayout(titulo);
+        seccion.setPadding(false);
+        seccion.setSpacing(false);
+
+        esperados.forEach((codigo, n) -> {
+            com.maxsoft.application.modelo.Envase e = envases.get(codigo);
+            if (e == null) {
+                return;
+            }
+            com.vaadin.flow.component.textfield.IntegerField txt
+                    = new com.vaadin.flow.component.textfield.IntegerField(e.getNombre());
+            txt.setMin(0);
+            txt.setMax(n);
+            txt.setValue(n);
+            txt.setStepButtonsVisible(true);
+            txt.setWidth("170px");
+            txt.setValueChangeMode(com.vaadin.flow.data.value.ValueChangeMode.EAGER);
+            Span nota = EstiloConsulta.ayuda("Debe traer " + n + ". Cada uno que no traiga: depósito "
+                    + moneda(e.getDeposito()));
+            HorizontalLayout fila = new HorizontalLayout(txt, nota);
+            fila.setAlignItems(Alignment.BASELINE);
+            seccion.add(fila);
+            campos.put(e, txt);
+        });
+        return campos.isEmpty() ? null : seccion;
+    }
+
+    private static int vaciosDe(com.vaadin.flow.component.textfield.IntegerField campo) {
+        Integer v = campo.getValue();
+        int max = (int) campo.getMax();
+        return v == null || v < 0 ? 0 : Math.min(v, max);
+    }
+
+    /** Depósito de los vacíos que el motorista no trajo. */
+    private static BigDecimal depositoVaciosNoEntregados(
+            Map<com.maxsoft.application.modelo.Envase, com.vaadin.flow.component.textfield.IntegerField> campos) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<com.maxsoft.application.modelo.Envase, com.vaadin.flow.component.textfield.IntegerField> c
+                : campos.entrySet()) {
+            int faltan = (int) c.getValue().getMax() - vaciosDe(c.getValue());
+            total = total.add(com.maxsoft.application.util.EnvaseUtil.valor(faltan, c.getKey().getDeposito()));
+        }
+        return total.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /**
      * Muestra en cada selector lo que debe el cliente y su disponible, y marca
      * en rojo los que se pasarían del límite (antes solo se sabía al confirmar).
      */
@@ -914,14 +1005,14 @@ public class LiquidacionDeliveryView extends VerticalLayout {
      */
     private boolean liquidar(List<PedidoDeliveryDTO> pedidos, Map<Integer, Cliente> credito,
             BigDecimal recibido, BigDecimal transferencia, String referencia, boolean cargarFaltante,
-            String observacion, Dialog dialog) {
+            String observacion, Map<Integer, Integer> vacios, Dialog dialog) {
 
         try {
             List<Integer> codigos = pedidos.stream().map(PedidoDeliveryDTO::getCodigoFactura).toList();
 
             LiquidacionDelivery liq = liquidacionService.liquidar(motoristaCombo.getValue(), codigos,
                     new LinkedHashMap<>(credito), recibido, transferencia, referencia, cargarFaltante,
-                    observacion, usuarioActual());
+                    observacion, vacios, usuarioActual());
 
             dialog.close();
             cargarMotoristas();

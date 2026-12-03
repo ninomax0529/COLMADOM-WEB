@@ -115,6 +115,21 @@ public class LiquidacionDelivery implements Serializable {
         this.nombreUsuario = nombreUsuario;
     }
 
+    /**
+     * Depósito de los vacíos que el motorista no trajo (va incluido en el
+     * efectivo esperado).
+     */
+    @Column(name = "deposito_vacios", nullable = false)
+    private BigDecimal depositoVacios = BigDecimal.ZERO;
+
+    public BigDecimal getDepositoVacios() {
+        return depositoVacios != null ? depositoVacios : BigDecimal.ZERO;
+    }
+
+    public void setDepositoVacios(BigDecimal depositoVacios) {
+        this.depositoVacios = depositoVacios;
+    }
+
     public BigDecimal getEfectivoEsperado() {
         return efectivoEsperado;
     }

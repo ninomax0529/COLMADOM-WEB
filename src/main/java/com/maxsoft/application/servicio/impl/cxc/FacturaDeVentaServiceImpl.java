@@ -250,9 +250,12 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             this.salidaInventarioService.crearSalidaPorVenta(facturaGuardada, listaDet);
         }
 
-        // 5.1 Vacíos que trajo el cliente (casco, garrafón)
-        envaseService.registrarVaciosDeVenta(facturaGuardada.getCodigo(), ticketVenta.getVaciosRecibidos(),
-                nombreUsuario);
+        // 5.1 Vacíos que trajo el cliente (casco, garrafón). En delivery los trae
+        // el motorista y entran al liquidar.
+        if (facturaGuardada.getDelivery() == null) {
+            envaseService.registrarVaciosDeVenta(facturaGuardada.getCodigo(), ticketVenta.getVaciosRecibidos(),
+                    nombreUsuario);
+        }
         // 5.2 Envases que se le fían al cliente (venta a crédito, sin depósito)
         if (!ticketVenta.getEnvasesFiados().isEmpty()) {
             envaseService.fiarEnvases(ticketVenta.getCliente() != null ? ticketVenta.getCliente().getCodigo() : null,

@@ -303,12 +303,18 @@ public class EnvaseServiceImpl implements EnvaseService {
     @Override
     @Transactional
     public void revertirVaciosDeVenta(Integer factura, String usuario) {
+        revertirDeFactura(factura, TipoMovimientoEnvase.ANULACION_VENTA, "Anulación de la venta #" + factura,
+                "la venta #" + factura, usuario);
+    }
+
+    /** Saca otra vez lo que quedó neto de vacíos ligados a la factura. */
+    private void revertirDeFactura(Integer factura, TipoMovimientoEnvase tipo, String comentario, String queSeAnula,
+            String usuario) {
 
         // Lo que quedó neto por envase (entradas de la venta menos reversos previos)
-        Map<Integer, Integer> neto = new java.util.LinkedHashMap<>();
+        Map<Integer, Integer> neto = netoDeFactura(factura);
         Map<Integer, String> nombres = new HashMap<>();
         for (MovimientoEnvase m : movimientoRepo.deFactura(factura)) {
-            neto.merge(m.getEnvase().getCodigo(), m.getCantidad(), Integer::sum);
             nombres.put(m.getEnvase().getCodigo(), m.getEnvase().getNombre());
         }
         neto.forEach((envase, cantidad) -> {
@@ -316,14 +322,121 @@ public class EnvaseServiceImpl implements EnvaseService {
                 return;
             }
             try {
-                registrar(envase, TipoMovimientoEnvase.ANULACION_VENTA, -cantidad,
-                        "Anulación de la venta #" + factura, usuario, factura);
+                registrar(envase, tipo, -cantidad, comentario, usuario, factura);
             } catch (IllegalArgumentException ex) {
-                throw new IllegalStateException("No se puede anular: la venta #" + factura + " recibió " + cantidad
+                throw new IllegalStateException("No se puede anular " + queSeAnula + ": entraron " + cantidad
                         + " vacíos de " + nombres.get(envase) + " que ya no están en el colmado ("
                         + ex.getMessage() + ") Corrija primero la existencia de vacíos.");
             }
         });
+    }
+
+    private Map<Integer, Integer> netoDeFactura(Integer factura) {
+        Map<Integer, Integer> neto = new java.util.LinkedHashMap<>();
+        for (MovimientoEnvase m : movimientoRepo.deFactura(factura)) {
+            neto.merge(m.getEnvase().getCodigo(), m.getCantidad(), Integer::sum);
+        }
+        return neto;
+    }
+
+    // ---------------------------------------------------------------
+    // Delivery
+    // ---------------------------------------------------------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Integer, Map<Integer, Integer>> vaciosPorRecibir(java.util.Collection<Integer> facturas) {
+        Map<Integer, Map<Integer, Integer>> resultado = new java.util.LinkedHashMap<>();
+        if (facturas == null || facturas.isEmpty()) {
+            return resultado;
+        }
+        Map<Integer, Envase> envases = new HashMap<>();
+        repo.findAll().forEach(e -> envases.put(e.getCodigo(), e));
+
+        Map<List<Integer>, Integer> depositos = new HashMap<>();
+        for (Object[] f : repo.depositosCobrados(facturas)) {
+            depositos.put(List.of(((Number) f[0]).intValue(), ((Number) f[1]).intValue()),
+                    new BigDecimal(f[2].toString()).setScale(0, java.math.RoundingMode.DOWN).intValue());
+        }
+        for (Object[] f : repo.unidadesConEnvase(facturas)) {
+            Integer factura = ((Number) f[0]).intValue();
+            Envase e = envases.get(((Number) f[1]).intValue());
+            if (e == null) {
+                continue;
+            }
+            int unidades = new BigDecimal(f[2].toString()).setScale(0, java.math.RoundingMode.DOWN).intValue();
+            int llevados = EnvaseUtil.envasesLlevados(unidades, e.getUnidadesPorCaja());
+            int yaEntraron = netoDeFactura(factura).getOrDefault(e.getCodigo(), 0);
+            int faltan = llevados - depositos.getOrDefault(List.of(factura, e.getCodigo()), 0) - yaEntraron;
+            if (faltan > 0) {
+                resultado.computeIfAbsent(factura, k -> new java.util.LinkedHashMap<>()).put(e.getCodigo(), faltan);
+            }
+        }
+        return resultado;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public BigDecimal recibirVaciosDeMotorista(java.util.Collection<Integer> facturas, Map<Integer, Integer> entregados,
+            String motorista, String usuario) {
+
+        Map<Integer, Map<Integer, Integer>> porRecibir = vaciosPorRecibir(facturas);
+        Map<Integer, Integer> traidos = new HashMap<>();
+        if (entregados != null) {
+            entregados.forEach((envase, cantidad) -> {
+                if (cantidad != null && cantidad > 0) {
+                    traidos.put(envase, cantidad);
+                }
+            });
+        }
+
+        // No puede traer más de los que debía traer
+        Map<Integer, Integer> esperados = new HashMap<>();
+        porRecibir.values().forEach(m -> m.forEach((envase, n) -> esperados.merge(envase, n, Integer::sum)));
+        for (Map.Entry<Integer, Integer> t : traidos.entrySet()) {
+            int esperado = esperados.getOrDefault(t.getKey(), 0);
+            if (t.getValue() > esperado) {
+                String nombre = repo.findById(t.getKey()).map(Envase::getNombre).orElse("envase");
+                throw new IllegalArgumentException("El motorista debía traer " + esperado + " de " + nombre
+                        + " y se indicaron " + t.getValue() + ". Los demás recíbalos con \"Recibir vacíos\".");
+            }
+        }
+
+        // Se reparten por factura en orden; lo que no alcanza se cobra de depósito
+        BigDecimal deposito = BigDecimal.ZERO;
+        for (Map.Entry<Integer, Map<Integer, Integer>> f : porRecibir.entrySet()) {
+            Integer factura = f.getKey();
+            for (Map.Entry<Integer, Integer> d : f.getValue().entrySet()) {
+                Integer envase = d.getKey();
+                int disponible = traidos.getOrDefault(envase, 0);
+                int entra = Math.min(disponible, d.getValue());
+                if (entra > 0) {
+                    registrar(envase, TipoMovimientoEnvase.ENTREGADO_MOTORISTA, entra,
+                            "Delivery #" + factura + (motorista != null ? " · " + motorista : ""), usuario, factura);
+                    traidos.put(envase, disponible - entra);
+                }
+                int faltan = d.getValue() - entra;
+                if (faltan > 0) {
+                    Envase e = repo.findById(envase).orElseThrow();
+                    deposito = deposito.add(EnvaseUtil.valor(faltan, e.getDeposito()));
+                }
+            }
+        }
+        return deposito.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    @Override
+    @Transactional
+    public void revertirVaciosDeLiquidacion(java.util.Collection<Integer> facturas, Integer liquidacion,
+            String usuario) {
+        if (facturas == null) {
+            return;
+        }
+        for (Integer factura : facturas) {
+            revertirDeFactura(factura, TipoMovimientoEnvase.ANULA_LIQUIDACION,
+                    "Anulación de la liquidación #" + liquidacion + " (delivery #" + factura + ")",
+                    "la liquidación #" + liquidacion, usuario);
+        }
     }
 
     @Override

@@ -12,7 +12,10 @@ public enum TipoMovimientoEnvase {
     DEPOSITO_DEVUELTO("Recibido, se devolvió el depósito"),
     DEVUELTO_FIADO("Devuelto por cliente (fiado)"),
     ENTREGADO_PROVEEDOR("Entregado al proveedor"),
-    ANULACION_RECEPCION("Anulación de recepción");
+    ANULACION_RECEPCION("Anulación de recepción"),
+    // Nombres de hasta 20 letras (columna movimiento_envase.tipo)
+    ENTREGADO_MOTORISTA("Entregado por el motorista (delivery)"),
+    ANULA_LIQUIDACION("Anulación de liquidación de delivery");
 
     private final String descripcion;
 

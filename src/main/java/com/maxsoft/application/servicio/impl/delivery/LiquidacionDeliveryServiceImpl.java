@@ -49,6 +49,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     private final EmpresaRepo empresaRepo;
     private final CuentaMotoristaRepo cuentaMotoristaRepo;
     private final com.maxsoft.application.repo.DeliveryRepo deliveryRepo;
+    private final com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
 
     public LiquidacionDeliveryServiceImpl(LiquidacionDeliveryRepo liquidacionRepo,
             TipoVentaService tipoVentaService,
@@ -57,8 +58,10 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             CuentaPorCobrarService cuentaPorCobrarService,
             EmpresaRepo empresaRepo,
             CuentaMotoristaRepo cuentaMotoristaRepo,
-            com.maxsoft.application.repo.DeliveryRepo deliveryRepo
+            com.maxsoft.application.repo.DeliveryRepo deliveryRepo,
+            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService
     ) {
+        this.envaseService = envaseService;
         this.deliveryRepo = deliveryRepo;
         this.liquidacionRepo = liquidacionRepo;
         this.tipoVentaService = tipoVentaService;
@@ -194,6 +197,9 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                 .append(fila("Pedidos:", String.valueOf(detalles.size()), false))
                 .append(fila("Total liquidado:", "RD$ " + String.format("%,.2f", valor(l.getTotalLiquidado())), false))
                 .append(fila("Fiado / crédito:", "RD$ " + String.format("%,.2f", valor(l.getTotalFiado())), false))
+                .append(l.getDepositoVacios().signum() > 0
+                        ? fila("Depósito vacíos no entregados:", "RD$ " + String.format("%,.2f", l.getDepositoVacios()), false)
+                        : "")
                 .append(fila("A cobrar (contado):", "RD$ " + String.format("%,.2f", valor(l.getEfectivoEsperado())), true))
                 .append(fila("Efectivo recibido:", "RD$ " + String.format("%,.2f", valor(l.getEfectivoRecibido())), true));
         if (l.getTransferenciaRecibida().signum() > 0) {
@@ -287,11 +293,22 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
             Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
             BigDecimal transferenciaRecibida, String referenciaTransferencia,
             boolean cargarFaltante, String observacion, String usuario) {
+
+        return liquidar(motorista, codigosFactura, clientesCredito, efectivoRecibido, transferenciaRecibida,
+                referenciaTransferencia, cargarFaltante, observacion, null, usuario);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
+            Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
+            BigDecimal transferenciaRecibida, String referenciaTransferencia,
+            boolean cargarFaltante, String observacion, Map<Integer, Integer> vaciosEntregados,
+            String usuario) {
 
         Map<Integer, Cliente> credito = clientesCredito != null ? clientesCredito : Map.of();
         BigDecimal transferencia = transferenciaRecibida != null ? transferenciaRecibida : BigDecimal.ZERO;
@@ -382,6 +399,13 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             detalles.add(d);
         }
 
+        // Vacíos que trae el motorista: entran a la existencia; los que no trae
+        // los debió cobrar de depósito y se suman a lo que entrega
+        BigDecimal depositoVacios = envaseService.recibirVaciosDeMotorista(codigosFactura,
+                vaciosEntregados != null ? vaciosEntregados : todosLosVacios(codigosFactura),
+                motorista.getNombre(), usuario);
+        esperado = esperado.add(depositoVacios);
+
         // Pago mixto: lo que se compara con lo esperado es efectivo + transferencia
         BigDecimal diferencia = recibido.add(transferencia).subtract(esperado);
 
@@ -398,6 +422,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
         liquidacion.setDelivery(motorista);
         liquidacion.setNombreUsuario(usuario);
         liquidacion.setEfectivoEsperado(esperado);
+        liquidacion.setDepositoVacios(depositoVacios);
         liquidacion.setEfectivoRecibido(recibido);
         liquidacion.setTransferenciaRecibida(transferencia);
         liquidacion.setReferenciaTransferencia(transferencia.signum() > 0 && referenciaTransferencia != null
@@ -424,6 +449,9 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             String descripcion = "Liquidación delivery #" + liqDb.getCodigo()
                     + " - Motorista: " + motorista.getNombre()
                     + ". Esperado RD$ " + esperado.toPlainString()
+                    + (depositoVacios.signum() > 0
+                            ? " (incluye RD$ " + depositoVacios.toPlainString() + " de depósito de vacíos no entregados)"
+                            : "")
                     + ", efectivo RD$ " + recibido.toPlainString()
                     + (transferencia.signum() > 0 ? ", transferencia RD$ " + transferencia.toPlainString() : "")
                     + (diferencia.signum() != 0
@@ -441,6 +469,14 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
         }
 
         return liqDb;
+    }
+
+    /** Sin indicar vacíos: se entiende que el motorista trajo todos los que debía. */
+    private Map<Integer, Integer> todosLosVacios(List<Integer> facturas) {
+        Map<Integer, Integer> todos = new LinkedHashMap<>();
+        envaseService.vaciosPorRecibir(facturas).values()
+                .forEach(m -> m.forEach((envase, n) -> todos.merge(envase, n, Integer::sum)));
+        return todos;
     }
 
     // ============================================================
@@ -564,6 +600,10 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             registrarMovimientoCuenta(l.getDelivery(), CuentaMotorista.ANULACION_FALTANTE,
                     l.getFaltanteCargado().negate(), l, "Reverso faltante: " + nota, user);
         }
+
+        // 3.1 Los vacíos que entregó el motorista vuelven a salir
+        envaseService.revertirVaciosDeLiquidacion(
+                detalles.stream().map(d -> d.getFactura().getCodigo()).toList(), l.getCodigo(), user);
 
         // 4. Liquidación anulada
         l.setAnulada(true);

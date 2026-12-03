@@ -1188,7 +1188,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                     quitarDepositos(t);
                     abrirDialogoSeleccionCliente(t);
                 },
-                this::abrirDialogoDelivery
+                // Delivery: lo que el cliente no va a entregar se cobra de depósito;
+                // los vacíos los trae el motorista y entran al liquidar
+                t -> conVacios(t, this::abrirDialogoDelivery)
         );
     }
 

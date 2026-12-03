@@ -42,6 +42,33 @@ public interface EnvaseRepo extends JpaRepository<Envase, Integer> {
     @Query(value = "UPDATE articulo_empaque SET precio_venta = :precio WHERE articulo = :articulo", nativeQuery = true)
     int actualizarPrecioEmpaques(@Param("articulo") Integer articulo, @Param("precio") java.math.BigDecimal precio);
 
+    /**
+     * Unidades vendidas (sin lo devuelto) por envase en cada factura:
+     * [factura, codigoEnvase, unidades].
+     */
+    @Query(value = """
+            SELECT d.factura, a.envase,
+                   SUM((d.cantidad - COALESCE(d.cantidad_devuelta, 0)) * COALESCE(d.factor_conversion, 1))
+            FROM detalle_factura_de_venta d
+            JOIN articulo a ON a.codigo = d.articulo
+            WHERE d.factura IN (:facturas) AND a.envase IS NOT NULL
+            GROUP BY d.factura, a.envase
+            """, nativeQuery = true)
+    List<Object[]> unidadesConEnvase(@Param("facturas") java.util.Collection<Integer> facturas);
+
+    /**
+     * Depósitos cobrados (sin lo devuelto) por envase en cada factura:
+     * [factura, codigoEnvase, cantidad].
+     */
+    @Query(value = """
+            SELECT d.factura, e.codigo, SUM(d.cantidad - COALESCE(d.cantidad_devuelta, 0))
+            FROM detalle_factura_de_venta d
+            JOIN envase e ON e.articulo_deposito = d.articulo
+            WHERE d.factura IN (:facturas)
+            GROUP BY d.factura, e.codigo
+            """, nativeQuery = true)
+    List<Object[]> depositosCobrados(@Param("facturas") java.util.Collection<Integer> facturas);
+
     /** Cuántos artículos llevan cada envase: [codigoEnvase, cantidad]. */
     @Query(value = "SELECT envase, COUNT(*) FROM articulo WHERE envase IS NOT NULL GROUP BY envase", nativeQuery = true)
     List<Object[]> articulosPorEnvase();
