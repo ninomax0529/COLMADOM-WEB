@@ -21,12 +21,129 @@ public class EnvaseServiceImpl implements EnvaseService {
     private final EnvaseRepo repo;
     private final MovimientoEnvaseRepo movimientoRepo;
     private final com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService;
+    private final com.maxsoft.application.repo.EnvaseFiadoRepo fiadoRepo;
 
     public EnvaseServiceImpl(EnvaseRepo repo, MovimientoEnvaseRepo movimientoRepo,
-            com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService) {
+            com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService,
+            com.maxsoft.application.repo.EnvaseFiadoRepo fiadoRepo) {
         this.repo = repo;
         this.movimientoRepo = movimientoRepo;
         this.cajaService = cajaService;
+        this.fiadoRepo = fiadoRepo;
+    }
+
+    // ---------------------------------------------------------------
+    // Envases fiados
+    // ---------------------------------------------------------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DeudaEnvase> deudas() {
+        List<DeudaEnvase> lista = new java.util.ArrayList<>();
+        for (Object[] f : fiadoRepo.deudas()) {
+            lista.add(new DeudaEnvase(((Number) f[0]).intValue(), (String) f[1], ((Number) f[2]).intValue(),
+                    (String) f[3], ((Number) f[4]).intValue()));
+        }
+        return lista;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Integer, Integer> deudaDeCliente(Integer cliente) {
+        Map<Integer, Integer> m = new java.util.LinkedHashMap<>();
+        if (cliente == null) {
+            return m;
+        }
+        for (DeudaEnvase d : deudas()) {
+            if (cliente.equals(d.cliente())) {
+                m.put(d.envase(), d.cantidad());
+            }
+        }
+        return m;
+    }
+
+    /** Agrega al kardex de fiados; bloquea el envase para que el saldo no se cruce. */
+    private void moverFiado(Integer cliente, Integer envase, int cantidad, Integer factura, String comentario,
+            String usuario) {
+        repo.bloquear(envase).orElseThrow(() -> new IllegalArgumentException("El envase no existe."));
+        long saldo = fiadoRepo.saldo(cliente, envase) + cantidad;
+        if (saldo < 0) {
+            throw new IllegalArgumentException("El cliente solo debe " + (saldo - cantidad) + ".");
+        }
+        fiadoRepo.save(new com.maxsoft.application.modelo.EnvaseFiado(cliente, envase, cantidad, (int) saldo,
+                factura, comentario, usuario));
+    }
+
+    @Override
+    @Transactional
+    public void fiarEnvases(Integer cliente, Integer factura, Map<Integer, Integer> cantidades, String usuario) {
+        if (cantidades == null || cantidades.isEmpty()) {
+            return;
+        }
+        if (cliente == null) {
+            throw new IllegalArgumentException("Para fiar envases la venta debe tener cliente.");
+        }
+        cantidades.forEach((envase, cantidad) -> {
+            if (cantidad != null && cantidad > 0) {
+                moverFiado(cliente, envase, cantidad, factura, "Venta #" + factura, usuario);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public void revertirFiadoDeVenta(Integer factura, String usuario) {
+        // Neto por cliente y envase de lo que se fió en la venta
+        Map<java.util.List<Integer>, Integer> neto = new java.util.LinkedHashMap<>();
+        for (com.maxsoft.application.modelo.EnvaseFiado f : fiadoRepo.findByFactura(factura)) {
+            neto.merge(java.util.List.of(f.getCliente(), f.getEnvase()), f.getCantidad(), Integer::sum);
+        }
+        neto.forEach((clave, cantidad) -> {
+            if (cantidad <= 0) {
+                return;
+            }
+            Integer cliente = clave.get(0);
+            Integer envase = clave.get(1);
+            repo.bloquear(envase);
+            // Si ya devolvió parte, solo se quita lo que aún debe (lo devuelto ya está en el colmado)
+            int quitar = (int) Math.min(cantidad, Math.max(0, fiadoRepo.saldo(cliente, envase)));
+            if (quitar > 0) {
+                moverFiado(cliente, envase, -quitar, factura, "Anulación de la venta #" + factura, usuario);
+            }
+        });
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void recibirVaciosFiados(Integer cliente, Map<Integer, Integer> cantidades, String usuario) {
+        if (cliente == null) {
+            throw new IllegalArgumentException("Seleccione el cliente.");
+        }
+        String nombreCliente = deudas().stream()
+                .filter(d -> cliente.equals(d.cliente()))
+                .map(DeudaEnvase::nombreCliente)
+                .findFirst()
+                .orElse("Cliente #" + cliente);
+        boolean alguno = false;
+        if (cantidades != null) {
+            for (Map.Entry<Integer, Integer> c : cantidades.entrySet()) {
+                if (c.getValue() == null || c.getValue() <= 0) {
+                    continue;
+                }
+                alguno = true;
+                String nombre = repo.findById(c.getKey()).map(Envase::getNombre).orElse("envase");
+                try {
+                    moverFiado(cliente, c.getKey(), -c.getValue(), null, "Devolvió " + c.getValue(), usuario);
+                } catch (IllegalArgumentException ex) {
+                    throw new IllegalArgumentException(nombre + ": " + ex.getMessage());
+                }
+                registrar(c.getKey(), TipoMovimientoEnvase.DEVUELTO_FIADO, c.getValue(),
+                        nombreCliente + " devolvió lo fiado", usuario, null);
+            }
+        }
+        if (!alguno) {
+            throw new IllegalArgumentException("Indique cuántos vacíos trae el cliente.");
+        }
     }
 
     @Override

@@ -37,13 +37,27 @@ public class DialogoVaciosPos extends Dialog {
     private record Control(Fila fila, IntegerField traidos, Span deposito) {
     }
 
+    /** Lo que se contestó: vacíos traídos por envase y si lo que falta se le fía al cliente. */
+    public record Resultado(Map<Integer, Integer> traidos, boolean fiar) {
+    }
+
     private final List<Control> controles = new ArrayList<>();
     private final Span total = new Span();
+    private final com.vaadin.flow.component.checkbox.Checkbox chkFiar = new com.vaadin.flow.component.checkbox.Checkbox();
+
+    /** Venta de contado: lo que falte se cobra de depósito. */
+    public DialogoVaciosPos(List<Fila> filas, Consumer<Map<Integer, Integer>> onAceptar, Runnable onCancelar) {
+        this(filas, null, Map.of(), r -> onAceptar.accept(r.traidos()), onCancelar);
+    }
 
     /**
-     * @param onAceptar recibe los vacíos traídos por envase (código → cantidad)
+     * @param cliente   nombre del cliente si la venta es a crédito (se le puede
+     *                  fiar el envase); null en contado
+     * @param yaDebe    envases que ya debe el cliente (código → cantidad)
+     * @param onAceptar recibe los vacíos traídos y si se fía lo que falta
      */
-    public DialogoVaciosPos(List<Fila> filas, Consumer<Map<Integer, Integer>> onAceptar, Runnable onCancelar) {
+    public DialogoVaciosPos(List<Fila> filas, String cliente, Map<Integer, Integer> yaDebe,
+            Consumer<Resultado> onAceptar, Runnable onCancelar) {
 
         setHeaderTitle("¿Trajo los vacíos?");
         setCloseOnOutsideClick(false);
@@ -75,6 +89,18 @@ public class DialogoVaciosPos extends Dialog {
             String regla = "Depósito " + EstiloConsulta.moneda(e.getDeposito()) + " por cada uno que no traiga"
                     + (e.getUnidadesPorCaja() > 1 ? " (cada uno lleva " + e.getUnidadesPorCaja() + ")" : "");
             contenido.add(nombre, fila, EstiloConsulta.ayuda(regla));
+            int debe = yaDebe.getOrDefault(e.getCodigo(), 0);
+            if (cliente != null && debe > 0) {
+                contenido.add(EstiloConsulta.ayuda(cliente + " ya debe " + debe + " de " + e.getNombre() + "."));
+            }
+        }
+
+        if (cliente != null) {
+            chkFiar.setLabel("Fiarle a " + cliente + " los que no trajo (no se cobra depósito)");
+            chkFiar.addValueChangeListener(ev -> actualizar());
+            contenido.add(chkFiar);
+        } else {
+            chkFiar.setVisible(false);
         }
 
         total.getStyle().set("font-weight", "600");
@@ -92,7 +118,7 @@ public class DialogoVaciosPos extends Dialog {
                 traidos.put(c.fila().envase().getCodigo(), valor(c));
             }
             close();
-            onAceptar.accept(traidos);
+            onAceptar.accept(new Resultado(traidos, cliente != null && chkFiar.getValue()));
         });
         btnContinuar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
         btnContinuar.addClickShortcut(Key.ENTER);
@@ -127,16 +153,25 @@ public class DialogoVaciosPos extends Dialog {
     }
 
     private void actualizar() {
+        boolean fiar = chkFiar.isVisible() && Boolean.TRUE.equals(chkFiar.getValue());
         BigDecimal suma = BigDecimal.ZERO;
+        int fiados = 0;
         for (Control c : controles) {
             Envase e = c.fila().envase();
-            int cobrar = EnvaseUtil.envasesACobrar(c.fila().llevados(), valor(c));
-            BigDecimal monto = e.getDeposito().multiply(BigDecimal.valueOf(cobrar));
+            int faltan = EnvaseUtil.envasesACobrar(c.fila().llevados(), valor(c));
+            if (fiar) {
+                fiados += faltan;
+                c.deposito().setText(faltan > 0 ? "Se le fían " + faltan : "Sin depósito");
+                continue;
+            }
+            BigDecimal monto = e.getDeposito().multiply(BigDecimal.valueOf(faltan));
             suma = suma.add(monto);
-            c.deposito().setText(cobrar > 0
-                    ? "Se cobra el depósito de " + cobrar + ": " + EstiloConsulta.moneda(monto)
+            c.deposito().setText(faltan > 0
+                    ? "Se cobra el depósito de " + faltan + ": " + EstiloConsulta.moneda(monto)
                     : "Sin depósito");
         }
-        total.setText("Depósito a cobrar: " + EstiloConsulta.moneda(suma));
+        total.setText(fiar
+                ? (fiados > 0 ? "Se le fían " + fiados + " envase(s); no se cobra depósito" : "Sin depósito")
+                : "Depósito a cobrar: " + EstiloConsulta.moneda(suma));
     }
 }

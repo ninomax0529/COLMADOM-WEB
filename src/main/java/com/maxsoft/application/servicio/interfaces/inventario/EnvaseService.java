@@ -69,4 +69,32 @@ public interface EnvaseService {
 
     /** Al anular la recepción vuelven a entrar los vacíos que se llevó el camión. */
     void revertirVaciosDeRecepcion(Integer recepcion, String usuario);
+
+    // ---------------------------------------------------------------
+    // Envases fiados a clientes de confianza (ventas a crédito)
+    // ---------------------------------------------------------------
+
+    /** Lo que debe un cliente de un envase. */
+    record DeudaEnvase(Integer cliente, String nombreCliente, Integer envase, String nombreEnvase, int cantidad) {
+    }
+
+    /** Clientes que deben envases, por cliente y envase. */
+    List<DeudaEnvase> deudas();
+
+    /** Envases que debe un cliente (código del envase → cantidad); vacío si no debe. */
+    Map<Integer, Integer> deudaDeCliente(Integer cliente);
+
+    /** Envases que se le fían al cliente en una venta a crédito (código del envase → cantidad). */
+    void fiarEnvases(Integer cliente, Integer factura, Map<Integer, Integer> cantidades, String usuario);
+
+    /** Al anular la venta, el cliente deja de deber los envases que se le fiaron en ella. */
+    void revertirFiadoDeVenta(Integer factura, String usuario);
+
+    /**
+     * El cliente trae vacíos que debía: entran a la existencia y se rebajan
+     * de su deuda, sin dinero (código del envase → cantidad).
+     *
+     * @throws IllegalArgumentException si trae más de los que debe
+     */
+    void recibirVaciosFiados(Integer cliente, Map<Integer, Integer> cantidades, String usuario);
 }

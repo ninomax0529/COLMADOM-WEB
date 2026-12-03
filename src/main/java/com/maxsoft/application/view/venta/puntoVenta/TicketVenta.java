@@ -47,6 +47,13 @@ public class TicketVenta {
         return vaciosRecibidos;
     }
 
+    /** Envases que se le fían al cliente en esta venta a crédito (código del envase → cantidad). */
+    private final java.util.Map<Integer, Integer> envasesFiados = new java.util.LinkedHashMap<>();
+
+    public java.util.Map<Integer, Integer> getEnvasesFiados() {
+        return envasesFiados;
+    }
+
     public BigDecimal getEfectivoRecibido() {
         return efectivoRecibido;
     }

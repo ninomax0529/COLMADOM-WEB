@@ -13,6 +13,7 @@ import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Span;
@@ -101,12 +102,60 @@ public class EnvasesView extends VerticalLayout {
         btnRotos.addClickListener(e -> seleccionado(this::abrirRotos));
         btnRotos.addThemeVariants(ButtonVariant.LUMO_ERROR);
 
-        HorizontalLayout barra = new HorizontalLayout(btnNuevo, btnEditar, btnContar, btnRotos,
+        Button btnFiados = new Button("Envases fiados", VaadinIcon.USERS.create(), e -> abrirFiados());
+        btnFiados.setTooltipText("Clientes que deben cascos o garrafones");
+
+        HorizontalLayout barra = new HorizontalLayout(btnNuevo, btnEditar, btnContar, btnRotos, btnFiados,
                 EstiloConsulta.ayuda("Elija un envase para ver sus movimientos"));
         barra.setAlignItems(Alignment.BASELINE);
         barra.getStyle().set("flex-wrap", "wrap");
         actualizarBotones();
         return barra;
+    }
+
+    /** Clientes que deben envases fiados (ventas a crédito sin traer el vacío). */
+    private void abrirFiados() {
+
+        List<com.maxsoft.application.servicio.interfaces.inventario.EnvaseService.DeudaEnvase> deudas;
+        Map<Integer, BigDecimal> depositos = new java.util.HashMap<>();
+        try {
+            deudas = envaseService.deudas();
+            envaseService.listar().forEach(e -> depositos.put(e.getCodigo(), e.getDeposito()));
+        } catch (Exception ex) {
+            log.error("Error cargando envases fiados", ex);
+            ClaseUtil.mostrarNotificacion("No se pudieron cargar los envases fiados.", NotificationVariant.LUMO_ERROR);
+            return;
+        }
+
+        Dialog d = new Dialog();
+        d.setHeaderTitle("Envases fiados a clientes");
+        d.setWidth("640px");
+        d.setMaxWidth("95vw");
+
+        Grid<com.maxsoft.application.servicio.interfaces.inventario.EnvaseService.DeudaEnvase> g = new Grid<>();
+        g.addThemeVariants(GridVariant.LUMO_ROW_STRIPES, GridVariant.LUMO_COMPACT);
+        g.addColumn(x -> x.nombreCliente()).setHeader("Cliente").setFlexGrow(1).setSortable(true);
+        g.addColumn(x -> x.nombreEnvase()).setHeader("Envase").setAutoWidth(true).setSortable(true);
+        EstiloConsulta.monto(g.addColumn(x -> x.cantidad()).setHeader("Debe").setAutoWidth(true));
+        EstiloConsulta.monto(g.addColumn(x -> EstiloConsulta.moneda(EnvaseUtil.valor(x.cantidad(),
+                depositos.get(x.envase())))).setHeader("Valor").setAutoWidth(true));
+        g.setItems(deudas);
+        g.setHeight("360px");
+
+        BigDecimal total = BigDecimal.ZERO;
+        int envases = 0;
+        for (var x : deudas) {
+            total = total.add(EnvaseUtil.valor(x.cantidad(), depositos.get(x.envase())));
+            envases += x.cantidad();
+        }
+        Span resumenFiados = EstiloConsulta.ayuda(deudas.isEmpty()
+                ? "Nadie debe envases."
+                : envases + " envase(s) fiados, valor " + EstiloConsulta.moneda(total)
+                + ". Cuando los traigan, regístrelo en el POS con \"Recibir vacíos\" eligiendo el cliente.");
+
+        d.add(g, resumenFiados);
+        d.getFooter().add(new Button("Cerrar", e -> d.close()));
+        d.open();
     }
 
     private void seleccionado(java.util.function.Consumer<Envase> accion) {

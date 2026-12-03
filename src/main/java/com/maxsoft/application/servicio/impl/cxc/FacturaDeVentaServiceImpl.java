@@ -253,6 +253,11 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         // 5.1 Vacíos que trajo el cliente (casco, garrafón)
         envaseService.registrarVaciosDeVenta(facturaGuardada.getCodigo(), ticketVenta.getVaciosRecibidos(),
                 nombreUsuario);
+        // 5.2 Envases que se le fían al cliente (venta a crédito, sin depósito)
+        if (!ticketVenta.getEnvasesFiados().isEmpty()) {
+            envaseService.fiarEnvases(ticketVenta.getCliente() != null ? ticketVenta.getCliente().getCodigo() : null,
+                    facturaGuardada.getCodigo(), ticketVenta.getEnvasesFiados(), nombreUsuario);
+        }
 
         if (facturaGuardada.getTipoVenta().getCodigo() == 1 && facturaGuardada.getDelivery() == null) {// de contado y en el mostrador
 
@@ -304,6 +309,8 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
         // 2.2 Los vacíos que trajo el cliente vuelven a salir
         envaseService.revertirVaciosDeVenta(factura.getCodigo(), nombreUsuario);
+        // ... y el cliente deja de deber los envases que se le fiaron
+        envaseService.revertirFiadoDeVenta(factura.getCodigo(), nombreUsuario);
 
         // 3. Marcar factura como ANULADA
         factura.setAnulada(true);

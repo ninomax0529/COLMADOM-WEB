@@ -1183,7 +1183,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 this::abrirDialogoRenombrarTicket,
                 this::confirmarEliminarTicket,
                 t -> conVacios(t, this::abrirDialogoCobroEfectivo),
-                t -> conVacios(t, this::abrirDialogoSeleccionCliente),
+                // Crédito: primero el cliente (para poder fiarle el envase) y luego los vacíos
+                t -> {
+                    quitarDepositos(t);
+                    abrirDialogoSeleccionCliente(t);
+                },
                 this::abrirDialogoDelivery
         );
     }
@@ -1198,18 +1202,39 @@ public class PuntoDeVentaView17 extends HorizontalLayout
      * depósito anteriores se quitan primero.
      */
     private void conVacios(TicketVenta ticket, java.util.function.Consumer<TicketVenta> cobro) {
+        conVacios(ticket, null, cobro);
+    }
+
+    /** Quita las líneas de depósito y lo anotado de vacíos de un intento de cobro anterior. */
+    private void quitarDepositos(TicketVenta ticket) {
+        if (ticket == null) {
+            return;
+        }
+        try {
+            java.util.Set<Integer> depositos = envaseService.articulosDeposito();
+            ticket.getItems().removeIf(d -> d.getArticulo() != null && depositos.contains(d.getArticulo().getCodigo()));
+        } catch (Exception ex) {
+            log.error("Error quitando las líneas de depósito", ex);
+        }
+        ticket.getVaciosRecibidos().clear();
+        ticket.getEnvasesFiados().clear();
+        ticket.updateUI();
+    }
+
+    /**
+     * @param cliente el de la venta a crédito (se le puede fiar el envase);
+     *                null en contado
+     */
+    private void conVacios(TicketVenta ticket, Cliente cliente, java.util.function.Consumer<TicketVenta> cobro) {
 
         if (ticket == null) {
             return;
         }
-        java.util.Set<Integer> depositos;
         Map<Integer, Integer> envasePorArticulo;
         List<com.maxsoft.application.modelo.Envase> envases;
+        Map<Integer, Integer> yaDebe = Map.of();
         try {
-            depositos = envaseService.articulosDeposito();
-            ticket.getItems().removeIf(d -> d.getArticulo() != null && depositos.contains(d.getArticulo().getCodigo()));
-            ticket.getVaciosRecibidos().clear();
-            ticket.updateUI();
+            quitarDepositos(ticket);
 
             java.util.Set<Integer> articulos = new java.util.HashSet<>();
             ticket.getItems().forEach(d -> {
@@ -1219,6 +1244,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             });
             envasePorArticulo = envaseService.envasesDeArticulos(articulos);
             envases = envasePorArticulo.isEmpty() ? List.of() : envaseService.activos();
+            if (cliente != null && !envases.isEmpty()) {
+                yaDebe = envaseService.deudaDeCliente(cliente.getCodigo());
+            }
         } catch (Exception ex) {
             log.error("Error leyendo los envases de la venta", ex);
             ClaseUtil.mostrarNotificacion("No se pudieron leer los envases; se cobra sin depósito.",
@@ -1250,9 +1278,10 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
-        new com.maxsoft.application.view.componente.pos.DialogoVaciosPos(filas, traidos -> {
+        new com.maxsoft.application.view.componente.pos.DialogoVaciosPos(filas,
+                cliente != null ? cliente.getNombre() : null, Map.copyOf(yaDebe), resultado -> {
             try {
-                agregarDepositos(ticket, filas, traidos);
+                agregarDepositos(ticket, filas, resultado.traidos(), resultado.fiar());
             } catch (Exception ex) {
                 log.error("Error agregando el depósito de envases", ex);
                 ClaseUtil.mostrarNotificacion("No se pudo agregar el depósito de envases.",
@@ -1267,7 +1296,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     /** Guarda los vacíos traídos en el ticket y agrega una línea de depósito por envase que falte. */
     private void agregarDepositos(TicketVenta ticket,
             List<com.maxsoft.application.view.componente.pos.DialogoVaciosPos.Fila> filas,
-            Map<Integer, Integer> traidos) {
+            Map<Integer, Integer> traidos, boolean fiar) {
 
         for (com.maxsoft.application.view.componente.pos.DialogoVaciosPos.Fila f : filas) {
             com.maxsoft.application.modelo.Envase e = f.envase();
@@ -1277,6 +1306,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             }
             int cajas = com.maxsoft.application.util.EnvaseUtil.envasesACobrar(f.llevados(), trajo);
             if (cajas <= 0) {
+                continue;
+            }
+            if (fiar) {
+                // Cliente de confianza: queda debiendo el envase, sin depósito
+                ticket.getEnvasesFiados().put(e.getCodigo(), cajas);
                 continue;
             }
             if (e.getArticuloDeposito() == null) {
@@ -2132,6 +2166,19 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
             return;
         }
+
+        // Vacíos: con el cliente ya elegido se le puede fiar el envase
+        conVacios(ticket, clienteSeleccionado, t -> procesarClienteVentaConVacios(
+                t, clienteSeleccionado, esDelivery, motorista, direccion, telefono));
+    }
+
+    private void procesarClienteVentaConVacios(
+            TicketVenta ticket,
+            Cliente clienteSeleccionado,
+            boolean esDelivery,
+            Delivery motorista,
+            String direccion,
+            String telefono) {
 
         if (esDelivery) {
 

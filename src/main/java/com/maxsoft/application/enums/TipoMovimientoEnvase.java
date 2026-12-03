@@ -10,6 +10,7 @@ public enum TipoMovimientoEnvase {
     DEVUELTO_CLIENTE("Devuelto por cliente"),
     ANULACION_VENTA("Anulación de venta"),
     DEPOSITO_DEVUELTO("Recibido, se devolvió el depósito"),
+    DEVUELTO_FIADO("Devuelto por cliente (fiado)"),
     ENTREGADO_PROVEEDOR("Entregado al proveedor"),
     ANULACION_RECEPCION("Anulación de recepción");
 
