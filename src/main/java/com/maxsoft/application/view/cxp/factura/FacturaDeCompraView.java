@@ -44,7 +44,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Factura de Compra")
 @Route(value = "cxp/facturaCompra")
 public class FacturaDeCompraView extends VerticalLayout {

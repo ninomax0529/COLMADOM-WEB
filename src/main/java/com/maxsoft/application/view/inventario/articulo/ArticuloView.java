@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @PageTitle("Artículos")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "inventario/articulo")
 
 public class ArticuloView extends VerticalLayout {

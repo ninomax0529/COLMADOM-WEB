@@ -46,7 +46,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @PageTitle("Entrada de Inventario")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "inventario/entrada")
 
 public class EntradaDeIventarioView extends VerticalLayout {

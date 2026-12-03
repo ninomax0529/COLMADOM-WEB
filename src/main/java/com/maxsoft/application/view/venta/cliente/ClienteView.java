@@ -59,6 +59,7 @@ public class ClienteView extends VerticalLayout {
 
         });
 
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR));
         configurarGrid();
 
         actualizarLista();
@@ -93,6 +94,8 @@ public class ClienteView extends VerticalLayout {
 
             });
 
+            // Crear/editar clientes (y su límite de crédito) es de supervisor
+            editar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR));
             return new HorizontalLayout(editar);
         }).setHeader("Acciones");
 

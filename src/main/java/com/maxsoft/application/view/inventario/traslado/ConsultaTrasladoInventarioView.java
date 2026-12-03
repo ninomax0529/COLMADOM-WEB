@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Traslado de Inventario")
 @Route(value = "inventario/consultaTraslado")
 public class ConsultaTrasladoInventarioView extends VerticalLayout {

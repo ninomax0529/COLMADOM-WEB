@@ -51,7 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Registro Ajuste de Inventario Multi-Empaque")
 @Route(value = "inventario/registroAjuste")
 public class RegistroAjusteDeInventarioView extends VerticalLayout {

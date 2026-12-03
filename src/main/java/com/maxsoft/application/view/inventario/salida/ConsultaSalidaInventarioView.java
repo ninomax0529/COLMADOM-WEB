@@ -39,7 +39,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Consulta de Salidas de Inventario | MaxSoft ERP")
 @Route(value = "inventario/consultaSalida")
 public class ConsultaSalidaInventarioView extends VerticalLayout {

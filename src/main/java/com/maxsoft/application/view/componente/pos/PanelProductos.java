@@ -92,6 +92,9 @@ public class PanelProductos extends VerticalLayout {
     // refrescar el estado del turno
     private Runnable onVentasCambiadas;
 
+    /** Pide supervisor si hace falta: recibe qué se autoriza y a quién entregar el nombre autorizado. */
+    private java.util.function.BiConsumer<String, Consumer<String>> autorizador;
+
     // Existencia por artículo (unidad base) que muestran las tarjetas. Se
     // recarga después de cada venta, anulación o devolución.
     private final InventarioService inventarioService;
@@ -185,7 +188,14 @@ public class PanelProductos extends VerticalLayout {
         btnDevolucion.setTooltipText("Devolver productos de una factura");
 
         // Evento de clic
-        btnDevolucion.addClickListener(e -> abrirModalBuscarFactura());
+        btnDevolucion.addClickListener(e -> {
+            // Un cajero necesita la clave de un supervisor; la devolución queda a nombre de quien autoriza
+            if (autorizador != null) {
+                autorizador.accept("Devolución de venta", this::abrirModalBuscarFactura);
+            } else {
+                abrirModalBuscarFactura(usuario.get());
+            }
+        });
 
         // Orden: acciones del día a día primero, cerrar caja al final
         HorizontalLayout cajaButtonsLayout = new HorizontalLayout(btnAbrirCaja, btnMovimientoPos, btnDevolucion, btnCerrarCaja);
@@ -631,6 +641,10 @@ public class PanelProductos extends VerticalLayout {
         return s;
     }
 
+    public void setAutorizador(java.util.function.BiConsumer<String, Consumer<String>> autorizador) {
+        this.autorizador = autorizador;
+    }
+
     public void setOnVentasCambiadas(Runnable onVentasCambiadas) {
         this.onVentasCambiadas = onVentasCambiadas;
     }
@@ -645,7 +659,7 @@ public class PanelProductos extends VerticalLayout {
     // ============================================================
     // DEVOLUCIÓN
     // ============================================================
-    private void abrirModalBuscarFactura() {
+    private void abrirModalBuscarFactura(String usuarioDevolucion) {
 
         Dialog dialogBuscar = new Dialog();
         dialogBuscar.setHeaderTitle("Buscar Factura para Devolución");
@@ -698,7 +712,7 @@ public class PanelProductos extends VerticalLayout {
                 DialogoDevolucionVenta dialogoDev = new DialogoDevolucionVenta(
                         factura,
                         this.facturaDeVentaService,
-                        usuario.get(), // el usuario conectado
+                        usuarioDevolucion, // el conectado o el supervisor que autorizó
                         () -> {
                             Notification.show("Devolución completada con éxito", 3000, Notification.Position.TOP_CENTER);
                             refrescarExistencias();

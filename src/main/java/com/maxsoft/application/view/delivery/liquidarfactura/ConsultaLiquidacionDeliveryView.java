@@ -52,7 +52,7 @@ import java.util.List;
  * comprobante y anularlas (las facturas vuelven a quedar pendientes del
  * motorista y el efectivo sale de la caja).
  */
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Liquidaciones de Delivery | MaxSoft ERP")
 @Route(value = "delivery/consultaLiquidaciones")
 public class ConsultaLiquidacionDeliveryView extends VerticalLayout {

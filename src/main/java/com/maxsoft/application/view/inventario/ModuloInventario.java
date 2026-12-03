@@ -48,7 +48,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Inventario")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route("mdlInv")
 //@JsModule("./gestion-colmado/themes/views/inventario-view.css")
 @Layout(value = "inventario")
@@ -290,6 +290,8 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
         RouterLink link = new RouterLink();
         link.add(linkIcon, new Span(text));
         link.setRoute(navigationTarget);
+        // Solo se ve si el rol del conectado puede abrir la vista
+        link.setVisible(com.maxsoft.application.seguridad.AccesoVista.puedeAbrir(navigationTarget));
 //        link.setHighlightCondition(HighlightCondition.sameLocation());
         return link;
     }

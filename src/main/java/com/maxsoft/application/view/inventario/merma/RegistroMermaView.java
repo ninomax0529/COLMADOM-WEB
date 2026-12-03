@@ -54,7 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Registro de Merma")
 @Route(value = "inventario/registroMerma")
 public class RegistroMermaView extends VerticalLayout implements com.vaadin.flow.router.BeforeEnterObserver {

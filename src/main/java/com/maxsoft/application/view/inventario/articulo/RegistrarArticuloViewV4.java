@@ -56,7 +56,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @PageTitle("Registrar de Artículos")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "inventario/registrarArticulov4")
 public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlParameter<String> {
 

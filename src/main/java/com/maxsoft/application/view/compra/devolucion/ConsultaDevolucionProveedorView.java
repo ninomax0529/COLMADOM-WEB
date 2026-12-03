@@ -42,7 +42,7 @@ import java.util.Map;
  * Consulta de devoluciones a proveedor: totales, detalle por lote,
  * aplicación del crédito a facturas pendientes y anulación.
  */
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Devoluciones a Proveedor | MaxSoft ERP")
 @Route(value = "compra/devolucionProveedor")
 public class ConsultaDevolucionProveedorView extends VerticalLayout {

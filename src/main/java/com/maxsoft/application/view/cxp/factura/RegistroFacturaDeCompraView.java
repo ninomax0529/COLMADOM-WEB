@@ -52,7 +52,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Registro Factura de Compra")
 @Route(value = "compra/registroFactura")
 public class RegistroFacturaDeCompraView extends VerticalLayout {

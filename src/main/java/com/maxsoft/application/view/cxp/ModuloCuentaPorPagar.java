@@ -31,7 +31,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Cuenta por Pagar")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route("mdlCxp")
 @Layout(value = "cxp")
 @Menu(order = 5, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)
@@ -75,6 +75,8 @@ public class ModuloCuentaPorPagar extends AppLayout {
         RouterLink link = new RouterLink();
         link.add(linkIcon, new Span(text));
         link.setRoute(navigationTarget);
+        // Solo se ve si el rol del conectado puede abrir la vista
+        link.setVisible(com.maxsoft.application.seguridad.AccesoVista.puedeAbrir(navigationTarget));
 //        link.setHighlightCondition(HighlightCondition.sameLocation());
         return link;
     }

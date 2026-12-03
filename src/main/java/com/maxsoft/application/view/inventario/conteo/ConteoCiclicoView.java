@@ -47,7 +47,7 @@ import java.util.stream.Collectors;
  * conteo no se deje llevar por ella. Las diferencias se ajustan solas.
  */
 @PageTitle("Conteo cíclico | MaxSoft ERP")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "inventario/conteoCiclico")
 public class ConteoCiclicoView extends VerticalLayout {
 

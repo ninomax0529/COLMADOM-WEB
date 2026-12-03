@@ -51,7 +51,7 @@ import java.util.Objects;
  * liquidaciones, su historial (faltantes, abonos y reversos) y el cobro de
  * la deuda en efectivo.
  */
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Cuenta de Motoristas | MaxSoft ERP")
 @Route(value = "delivery/cuentaMotoristas")
 public class CuentaMotoristasView extends VerticalLayout {

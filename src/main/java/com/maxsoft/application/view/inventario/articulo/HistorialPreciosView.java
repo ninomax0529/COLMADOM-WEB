@@ -40,7 +40,7 @@ import java.util.Locale;
  * de precio en un período, cuánto y cuándo. Los registros los deja el
  * formulario de artículo al guardar.
  */
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Historial de Precios | MaxSoft ERP")
 @Route(value = "inventario/historialPrecios")
 public class HistorialPreciosView extends VerticalLayout {

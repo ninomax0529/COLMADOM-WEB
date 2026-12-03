@@ -60,7 +60,7 @@ import java.util.Objects;
  * Se puede liquidar un pedido, los seleccionados o todo el lote.
  */
 @PageTitle("Liquidación de Delivery")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "delivery/liquidacionDelivery")
 public class LiquidacionDeliveryView extends VerticalLayout {
 

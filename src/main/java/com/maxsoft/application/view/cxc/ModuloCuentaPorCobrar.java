@@ -75,6 +75,8 @@ public class ModuloCuentaPorCobrar extends AppLayout {
         RouterLink link = new RouterLink();
         link.add(linkIcon, new Span(text));
         link.setRoute(navigationTarget);
+        // Solo se ve si el rol del conectado puede abrir la vista
+        link.setVisible(com.maxsoft.application.seguridad.AccesoVista.puedeAbrir(navigationTarget));
 //        link.setHighlightCondition(HighlightCondition.sameLocation());
         return link;
     }

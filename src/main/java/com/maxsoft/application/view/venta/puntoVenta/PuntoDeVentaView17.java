@@ -301,6 +301,30 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         return sesion.nombre();
     }
 
+    /**
+     * Anular, devolver y cerrar caja son de supervisor: si el conectado lo es,
+     * sigue con su nombre; si es cajero, se pide la clave de un supervisor y
+     * la operación queda a nombre de quien autorizó.
+     */
+    private void conSupervisor(String accion, java.util.function.Consumer<String> continuar) {
+        if (sesion.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)) {
+            continuar.accept(usuario());
+            return;
+        }
+        new com.maxsoft.application.view.componente.pos.DialogoAutorizacionSupervisor(
+                accion,
+                "Esta operación requiere un supervisor",
+                java.util.List.of(),
+                "Un supervisor o administrador debe poner su usuario y clave. La operación queda"
+                + " registrada a nombre de quien autoriza.",
+                autorizacionService,
+                supervisor -> {
+                    log.info("{} autorizado por {} (cajero conectado: {}).", accion, supervisor, usuario());
+                    continuar.accept(supervisor);
+                }
+        ).open();
+    }
+
     private Button crearBotonVacios() {
 
         Button btn = new Button("Recibir vacíos", VaadinIcon.RECYCLE.create(), event -> {
@@ -741,6 +765,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         this.panelProductos = panel;
         panel.setOnVentasCambiadas(this::refrescarEstadoTurno);
+        panel.setAutorizador(this::conSupervisor);
 
         panel.actualizarEstadoCaja(cajaAbierta);
 
@@ -1713,26 +1738,28 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
-        DialogoCierreCaja dialogo
-                = new DialogoCierreCaja(
-                        cajaService,
-                        usuario(),
-                        () -> {
+        conSupervisor("Cierre de caja", quien -> {
+            DialogoCierreCaja dialogo
+                    = new DialogoCierreCaja(
+                            cajaService,
+                            quien,
+                            () -> {
 
-                            // Caja cerrada: no se puede seguir vendiendo. El
-                            // diálogo navega luego a la pantalla principal.
-                            marcarCajaAbierta(false);
-                        }
-                );
+                                // Caja cerrada: no se puede seguir vendiendo. El
+                                // diálogo navega luego a la pantalla principal.
+                                marcarCajaAbierta(false);
+                            }
+                    );
 
-        dialogo.addOpenedChangeListener(event -> {
+            dialogo.addOpenedChangeListener(event -> {
 
-            if (!event.isOpened() && cajaAbierta) {
-                enfocarBuscador();
-            }
+                if (!event.isOpened() && cajaAbierta) {
+                    enfocarBuscador();
+                }
+            });
+
+            dialogo.open();
         });
-
-        dialogo.open();
     }
 
     private void abrirDialogoMovimientoPos() {
@@ -2489,9 +2516,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
-        new DialogoAnulacionFactura(factService, usuario(), () -> {
+        conSupervisor("Anulación de factura", quien -> new DialogoAnulacionFactura(factService, quien, () -> {
             refrescarExistenciasCatalogo();
             enfocarBuscador();
-        }).open();
+        }).open());
     }
 }

@@ -35,7 +35,7 @@ import java.util.Date;
 import java.util.List;
 
 @PageTitle("Registrar Artículos")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "inventario/registrarArticulo")
 public class RegistrarArticuloView extends VerticalLayout implements HasUrlParameter<String> {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistrarArticuloView.class);

@@ -32,6 +32,23 @@ public class DialogoAutorizacionSupervisor extends Dialog {
      */
     public DialogoAutorizacionSupervisor(String titulo, List<String> lineas,
             AutorizacionService autorizacionService, Consumer<String> alAutorizar) {
+        this(titulo, "Verifique el producto antes de autorizar", lineas,
+                "Vender productos vencidos está prohibido (Ley 358-05). Autorice solo si el"
+                + " producto que tiene el cliente en la mano NO está vencido (p. ej. llegó mercancía nueva"
+                + " que aún no se ha registrado). La autorización queda registrada en la factura.",
+                autorizacionService, alAutorizar);
+    }
+
+    /**
+     * Autorización genérica (anular, devolver, cerrar caja…) cuando el
+     * conectado es cajero.
+     *
+     * @param subtitulo texto bajo el título
+     * @param lineas    detalle (puede estar vacío)
+     * @param textoAviso explicación bajo el detalle
+     */
+    public DialogoAutorizacionSupervisor(String titulo, String subtitulo, List<String> lineas, String textoAviso,
+            AutorizacionService autorizacionService, Consumer<String> alAutorizar) {
 
         addClassName("dc-dialogo");
         setHeaderTitle("Autorización de supervisor");
@@ -39,8 +56,7 @@ public class DialogoAutorizacionSupervisor extends Dialog {
         setWidth("520px");
         setMaxWidth("95vw");
 
-        Div banda = DialogoCajaEstilo.banda(VaadinIcon.LOCK, titulo,
-                "Verifique el producto antes de autorizar");
+        Div banda = DialogoCajaEstilo.banda(VaadinIcon.LOCK, titulo, subtitulo);
 
         Div detalle = new Div();
         detalle.addClassName("dc-tarjeta");
@@ -51,9 +67,8 @@ public class DialogoAutorizacionSupervisor extends Dialog {
             s.getStyle().set("color", "#8e1b1b").set("font-weight", "600");
             detalle.add(s);
         }
-        Span aviso = new Span("Vender productos vencidos está prohibido (Ley 358-05). Autorice solo si el"
-                + " producto que tiene el cliente en la mano NO está vencido (p. ej. llegó mercancía nueva"
-                + " que aún no se ha registrado). La autorización queda registrada en la factura.");
+        detalle.setVisible(!lineas.isEmpty());
+        Span aviso = new Span(textoAviso);
         aviso.getStyle().set("font-size", "0.85rem").set("color", "var(--lumo-secondary-text-color)");
 
         txtUsuario.setWidthFull();

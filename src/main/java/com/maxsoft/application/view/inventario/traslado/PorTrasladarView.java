@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
  * la pantalla de traslado ya llena con los seleccionados.
  */
 @PageTitle("Por trasladar al mostrador")
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "inventario/porTrasladar")
 public class PorTrasladarView extends VerticalLayout {
 

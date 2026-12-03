@@ -49,7 +49,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-@jakarta.annotation.security.PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @Route(value = "compra/consultaRecepcion")
 @PageTitle("Consulta de Recepciones de Mercancía")
 public class ConsultaRecepcionMercanciaView extends VerticalLayout {

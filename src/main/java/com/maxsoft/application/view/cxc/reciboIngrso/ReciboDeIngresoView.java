@@ -397,6 +397,8 @@ public class ReciboDeIngresoView extends VerticalLayout {
                     ? "Recibo automático: se revierte anulando o devolviendo la factura"
                     : "Anular recibo");
 
+            // Anular es de supervisor
+            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR));
             acciones.add(btnVer, btnAnular);
             return acciones;
         })).setHeader("Acciones").setKey("acciones").setSortable(false);

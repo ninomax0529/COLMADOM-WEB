@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
  * de cada lote, el paso de los vencidos a merma y la verificación del cuadre
  * entre la existencia del artículo y la suma de sus lotes.
  */
-@PermitAll
+@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
 @PageTitle("Lotes y Vencimientos | MaxSoft ERP")
 @Route(value = "inventario/lotes")
 public class LotesVencimientosView extends VerticalLayout implements BeforeEnterObserver {
