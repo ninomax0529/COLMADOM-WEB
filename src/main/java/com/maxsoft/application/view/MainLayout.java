@@ -13,7 +13,6 @@ import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.flow.router.Layout;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.server.menu.MenuConfiguration;
 import com.vaadin.flow.server.menu.MenuEntry;
 import com.vaadin.flow.theme.lumo.LumoUtility;
@@ -24,7 +23,7 @@ import java.util.List;
  */
 @Route("/")
 @Layout(value = "modulo")
-@AnonymousAllowed
+@jakarta.annotation.security.PermitAll
 public class MainLayout extends AppLayout {
 
     private H3 viewTitle;
@@ -48,7 +47,9 @@ public class MainLayout extends AppLayout {
         viewTitle = new H3();
         viewTitle.addClassNames(LumoUtility.FontSize.LARGE, LumoUtility.Margin.NONE);
 
-        addToNavbar(true, toggle, viewTitle);
+        Span espacio = new Span();
+        espacio.getStyle().set("flex", "1");
+        addToNavbar(true, toggle, viewTitle, espacio, new com.maxsoft.application.view.componente.BarraUsuario());
     }
 
     private void addDrawerContent() {

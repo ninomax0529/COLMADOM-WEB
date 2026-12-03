@@ -55,6 +55,7 @@ import java.util.stream.Collectors;
  * themes/gestion-colmadom/views/factura-venta-view.css (clases fv-*).
  */
 @PageTitle("Factura de Venta")
+@jakarta.annotation.security.PermitAll
 @Route(value = "cxc/FacturaVenta")
 public class FacturaDeVentaView extends VerticalLayout {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FacturaDeVentaView.class);

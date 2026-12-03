@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/gestionArticulo")
 
 @UIScope

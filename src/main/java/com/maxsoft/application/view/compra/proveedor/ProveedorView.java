@@ -27,6 +27,7 @@ import com.vaadin.flow.router.PageTitle;
 
 //@PermitAll
 @PageTitle("Proveedor")
+@jakarta.annotation.security.PermitAll
 @Route(value = "compra/proveedor")
 
 public class ProveedorView extends VerticalLayout {

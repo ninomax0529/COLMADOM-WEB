@@ -60,6 +60,7 @@ import java.util.Objects;
  * Se puede liquidar un pedido, los seleccionados o todo el lote.
  */
 @PageTitle("Liquidación de Delivery")
+@jakarta.annotation.security.PermitAll
 @Route(value = "delivery/liquidacionDelivery")
 public class LiquidacionDeliveryView extends VerticalLayout {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LiquidacionDeliveryView.class);

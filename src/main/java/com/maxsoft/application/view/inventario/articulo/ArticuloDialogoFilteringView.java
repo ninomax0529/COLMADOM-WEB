@@ -20,6 +20,7 @@ import com.vaadin.flow.router.Route;
 import java.util.List;
 
 //@Route("grid-column-filtering")
+@jakarta.annotation.security.PermitAll
 @Route(value = "consultaArticulos")
 public final class ArticuloDialogoFilteringView extends Dialog {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ArticuloDialogoFilteringView.class);

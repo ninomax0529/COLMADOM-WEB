@@ -31,6 +31,7 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup;
 
 @PageTitle("Consulata Artículo")
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/consultaArticulo")
 
 public class ConsultaArticuloView extends VerticalLayout {

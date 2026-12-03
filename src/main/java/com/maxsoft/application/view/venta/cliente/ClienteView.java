@@ -25,6 +25,7 @@ import com.vaadin.flow.router.PageTitle;
 
 //@PermitAll
 @PageTitle("Clientes")
+@jakarta.annotation.security.PermitAll
 @Route(value = "venta/cliente")
 
 public class ClienteView extends VerticalLayout {

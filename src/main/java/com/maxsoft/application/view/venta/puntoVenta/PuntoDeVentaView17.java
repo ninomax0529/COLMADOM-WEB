@@ -79,6 +79,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
 @JsModule("print-js/dist/print.js")
 @CssImport("print-js/dist/print.css")
 @PageTitle("Punto de Venta V17")
+@jakarta.annotation.security.PermitAll
 @Route(value = "puntoDeVentav17")
 @Menu(order = 4, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)
 public class PuntoDeVentaView17 extends HorizontalLayout

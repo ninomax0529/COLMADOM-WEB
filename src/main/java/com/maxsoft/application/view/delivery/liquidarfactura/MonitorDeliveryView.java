@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @PageTitle("Monitor de Deliveries")
+@jakarta.annotation.security.PermitAll
 @Route(value = "delivery/monitorDelivery")
 //@Menu(order = 6, icon = LineAwesomeIconUrl.MAP_MARKED_ALT_SOLID)
 public class MonitorDeliveryView extends VerticalLayout {

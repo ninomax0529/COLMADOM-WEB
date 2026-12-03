@@ -21,6 +21,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.Route;
 import org.springframework.beans.factory.annotation.Autowired;
 
+@jakarta.annotation.security.PermitAll
 @Route("consulta-articulo")
 public class ConsultaArticuloPopup extends VerticalLayout {
 

@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @PageTitle("Entrada de Inventario")
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/entrada")
 
 public class EntradaDeIventarioView extends VerticalLayout {

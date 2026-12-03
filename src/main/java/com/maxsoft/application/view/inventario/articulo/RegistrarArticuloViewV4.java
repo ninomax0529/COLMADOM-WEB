@@ -56,6 +56,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @PageTitle("Registrar de Artículos")
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/registrarArticulov4")
 public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlParameter<String> {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistrarArticuloViewV4.class);

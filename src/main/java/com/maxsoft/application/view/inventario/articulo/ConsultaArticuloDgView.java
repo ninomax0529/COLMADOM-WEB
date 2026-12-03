@@ -26,6 +26,7 @@ import java.util.Timer;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @PageTitle("Consulta Articulos")
+@jakarta.annotation.security.PermitAll
 @Route("consulta-articulos")
 public class ConsultaArticuloDgView extends Dialog {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ConsultaArticuloDgView.class);

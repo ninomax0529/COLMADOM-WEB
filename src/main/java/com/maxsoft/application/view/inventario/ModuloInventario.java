@@ -48,6 +48,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Inventario")
+@jakarta.annotation.security.PermitAll
 @Route("mdlInv")
 //@JsModule("./gestion-colmado/themes/views/inventario-view.css")
 @Layout(value = "inventario")
@@ -309,8 +310,6 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
         spacer.getStyle().set("flex", "1");
 
         // Icono de usuario (por ejemplo, para perfil o logout)
-        Icon userIcon = VaadinIcon.USER.create();
-        userIcon.getStyle().set("cursor", "pointer");
 
         // Layout horizontal que agrupa los componentes del header
         // Aviso de lotes vencidos / por vencer (se llena en afterNavigation)
@@ -340,7 +339,7 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
                 com.maxsoft.application.view.inventario.traslado.PorTrasladarView.class));
 
         HorizontalLayout header = new HorizontalLayout(menuIcon, logo, spacer, btnAlertaTraslado, btnAlertaReponer,
-                btnAlertaLotes, userIcon);
+                btnAlertaLotes, new com.maxsoft.application.view.componente.BarraUsuario());
         header.setWidth("100%");
         header.setAlignItems(Alignment.CENTER);
         header.addClassName("header");

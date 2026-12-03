@@ -28,6 +28,7 @@ import com.vaadin.flow.router.PageTitle;
 
 //@PermitAll
 @PageTitle("Gestion Vehiculo")
+@jakarta.annotation.security.PermitAll
 @Route(value = "delivery/gestionDeVehiculo")
 
 public class VehiculoView extends VerticalLayout {

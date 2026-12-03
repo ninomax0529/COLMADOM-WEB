@@ -50,6 +50,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
+@jakarta.annotation.security.PermitAll
 @Route(value = "cxp/reciboDeEgreso")
 @PageTitle("Consulta Recibo de Egreso")
 public class ReciboDeEgresoView extends VerticalLayout {

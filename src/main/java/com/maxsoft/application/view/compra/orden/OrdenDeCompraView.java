@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 
 @PageTitle("Nueva Orden de Compra")
+@jakarta.annotation.security.PermitAll
 @Route(value = "compra/ordenCompra")
 public class OrdenDeCompraView extends VerticalLayout {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OrdenDeCompraView.class);

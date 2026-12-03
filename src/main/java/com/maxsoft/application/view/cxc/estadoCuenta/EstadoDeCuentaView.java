@@ -28,6 +28,7 @@ import java.util.List;
  * Estado de cuenta del cliente: facturas a crédito, pagos y balance, más el
  * histórico de cambios de su límite de crédito.
  */
+@jakarta.annotation.security.PermitAll
 @Route(value = "cxc/estadoCuenta")
 @PageTitle("Estado de Cuenta")
 public class EstadoDeCuentaView extends VerticalLayout {

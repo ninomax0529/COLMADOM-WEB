@@ -13,6 +13,7 @@ import com.vaadin.flow.router.Route;
  * @author maximilianoalmonte
  */
 @PageTitle("principal")
+@jakarta.annotation.security.PermitAll
 @Route("modulo/moduloPrincipal")
 public class ModuloPrincipal  extends VerticalLayout{
 

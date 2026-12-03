@@ -22,6 +22,7 @@ import com.vaadin.flow.router.Menu;
 import com.vaadin.flow.router.Route;
 import org.vaadin.lineawesome.LineAwesomeIconUrl;
 
+@jakarta.annotation.security.PermitAll
 @Route("cobro")
 @Menu(order = 5, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)
 public class CobroView extends VerticalLayout {

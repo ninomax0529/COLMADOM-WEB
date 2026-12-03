@@ -25,6 +25,7 @@ import com.vaadin.flow.router.PageTitle;
 
 //@PermitAll
 @PageTitle("Gestion Delivery")
+@jakarta.annotation.security.PermitAll
 @Route(value = "delivery/gestionDelivery")
 
 public class DeliveryView extends VerticalLayout {

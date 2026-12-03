@@ -32,6 +32,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/consulta-movimientos-inventario")
 @PageTitle("Consulta de Movimientos de Inventario | MaxSoft")
 

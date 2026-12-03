@@ -31,6 +31,7 @@ import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.PageTitle;
 
 @PageTitle("Registro de Vehiculo")
+@jakarta.annotation.security.PermitAll
 @Route(value = "delivery/registroDeVehiculo")
 public class RegistroVehiculoView extends VerticalLayout implements HasUrlParameter<String> {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroVehiculoView.class);

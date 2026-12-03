@@ -49,6 +49,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
+@jakarta.annotation.security.PermitAll
 @Route(value = "compra/consultaRecepcion")
 @PageTitle("Consulta de Recepciones de Mercancía")
 public class ConsultaRecepcionMercanciaView extends VerticalLayout {

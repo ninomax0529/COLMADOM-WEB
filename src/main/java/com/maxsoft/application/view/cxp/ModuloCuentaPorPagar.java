@@ -31,6 +31,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Cuenta por Pagar")
+@jakarta.annotation.security.PermitAll
 @Route("mdlCxp")
 @Layout(value = "cxp")
 @Menu(order = 5, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)
@@ -94,11 +95,9 @@ public class ModuloCuentaPorPagar extends AppLayout {
         spacer.getStyle().set("flex", "1");
 
         // Icono de usuario (por ejemplo, para perfil o logout)
-        Icon userIcon = VaadinIcon.USER.create();
-        userIcon.getStyle().set("cursor", "pointer");
 
         // Layout horizontal que agrupa los componentes del header
-        HorizontalLayout header = new HorizontalLayout(menuIcon, logo, spacer, userIcon);
+        HorizontalLayout header = new HorizontalLayout(menuIcon, logo, spacer, new com.maxsoft.application.view.componente.BarraUsuario());
         header.setWidth("100%");
         header.setAlignItems(Alignment.CENTER);
         header.addClassName("header");
