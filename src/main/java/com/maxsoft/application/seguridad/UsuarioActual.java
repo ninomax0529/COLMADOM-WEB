@@ -34,6 +34,12 @@ public class UsuarioActual {
         return Optional.ofNullable(a.getName()).filter(n -> !n.isBlank());
     }
 
+    /** Si el usuario conectado tiene el rol (p. ej. "ADMINISTRADOR"). */
+    public boolean tieneRol(String rol) {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        return a != null && a.getAuthorities().stream().anyMatch(g -> ("ROLE_" + rol).equals(g.getAuthority()));
+    }
+
     /** El usuario conectado, leído de la BD; vacío en un proceso automático. */
     public Optional<Usuario> usuario() {
         return login().flatMap(usuarioRepo::findFirstByUsuario);

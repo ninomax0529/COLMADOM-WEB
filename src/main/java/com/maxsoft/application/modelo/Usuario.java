@@ -39,6 +39,10 @@ public class Usuario implements Serializable {
     @Size(max = 100)
     @Column(name = "tipo_usuario")
     private String tipoUsuario;
+    /** Rol: Administrador, Supervisor o Cajero. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "rol", nullable = false, length = 20)
+    private com.maxsoft.application.enums.RolUsuario rol = com.maxsoft.application.enums.RolUsuario.CAJERO;
     @Size(max = 25)
     @Column(name = "usuario")
     private String usuario;
@@ -291,6 +295,14 @@ public class Usuario implements Serializable {
 
     public void setContrasena(String contrasena) {
         this.contrasena = contrasena;
+    }
+
+    public com.maxsoft.application.enums.RolUsuario getRol() {
+        return rol != null ? rol : com.maxsoft.application.enums.RolUsuario.CAJERO;
+    }
+
+    public void setRol(com.maxsoft.application.enums.RolUsuario rol) {
+        this.rol = rol;
     }
 
     public boolean isDebeCambiarClave() {

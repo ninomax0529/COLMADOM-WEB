@@ -39,7 +39,7 @@ public class AutorizacionServiceImpl implements AutorizacionService {
         if (!u.getHabilitado()) {
             throw new IllegalArgumentException("El usuario " + u.getUsuario() + " está deshabilitado.");
         }
-        if (!TIPO_SUPERVISOR.equals(u.getTipoUsuario() != null ? u.getTipoUsuario().trim() : null)) {
+        if (!u.getRol().esSupervisor()) {
             throw new IllegalArgumentException("El usuario " + u.getUsuario() + " no puede autorizar (no es supervisor).");
         }
         // Clave vieja en texto plano: se guarda cifrada

@@ -2,7 +2,7 @@ package com.maxsoft.application.seguridad;
 
 import com.maxsoft.application.modelo.Usuario;
 import com.maxsoft.application.repo.UsuarioRepo;
-import com.maxsoft.application.servicio.interfaces.venta.AutorizacionService;
+import com.maxsoft.application.enums.RolUsuario;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.security.core.GrantedAuthority;
@@ -53,11 +53,10 @@ public class UsuarioDetallesService implements UserDetailsService, UserDetailsPa
     }
 
     private static UserDetails aDetalles(Usuario u, String clave) {
-        // Por ahora todos son USUARIO; el supervisor se marca con tipo_usuario (los roles van en la fase 5)
+        // Su rol y los que incluye: el administrador también es supervisor y cajero
         List<GrantedAuthority> permisos = new ArrayList<>();
-        permisos.add(new SimpleGrantedAuthority("ROLE_USUARIO"));
-        if (AutorizacionService.TIPO_SUPERVISOR.equals(u.getTipoUsuario() != null ? u.getTipoUsuario().trim() : null)) {
-            permisos.add(new SimpleGrantedAuthority("ROLE_SUPERVISOR"));
+        for (RolUsuario r : u.getRol().incluidos()) {
+            permisos.add(new SimpleGrantedAuthority("ROLE_" + r.name()));
         }
         return User.withUsername(u.getUsuario())
                 .password(clave != null ? clave : "")
