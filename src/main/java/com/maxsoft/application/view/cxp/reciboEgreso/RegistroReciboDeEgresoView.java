@@ -49,10 +49,13 @@ import java.util.stream.Collectors;
 @PageTitle("Registro Recibo de Egreso")
 @Route(value = "cxp/registroReciboEgreso")
 public class RegistroReciboDeEgresoView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroReciboDeEgresoView.class);
 
 
-    private static final String USUARIO_ACTUAL = "ADMIN";
 
     private static final String FORMA_EFECTIVO = "EFECTIVO";
 
@@ -499,8 +502,8 @@ public class RegistroReciboDeEgresoView extends VerticalLayout {
             recibo.setConcepto(observacion.isEmpty() ? formaPago : observacion + " | " + formaPago);
             recibo.setTotalPagado(totalAPagar());
             recibo.setFechaCreacion(new Date());
-            recibo.setUsuario(new Usuario(1));
-            recibo.setNombreUsuario("admin");
+            recibo.setUsuario(sesion.actual());
+            recibo.setNombreUsuario(sesion.nombre());
             recibo.setAnulado(false);
 
             List<DetalleReciboDeEgreso> detalles = new ArrayList<>();
@@ -520,7 +523,7 @@ public class RegistroReciboDeEgresoView extends VerticalLayout {
             recibo.setDetalleReciboDeEgresoCollection(detalles);
 
             ReciboDeEgreso guardado = this.reciboService.registrarPagoProveedor(recibo, detalles,
-                    FORMA_EFECTIVO.equals(cbFormaPago.getValue()), "Admin");
+                    FORMA_EFECTIVO.equals(cbFormaPago.getValue()), sesion.nombre());
 
             ClaseUtil.mostrarNotificacion("Recibo de egreso #" + guardado.getCodigo() + " guradado exitosamente", NotificationVariant.LUMO_SUCCESS, 3000);
 

@@ -56,10 +56,13 @@ import java.util.Objects;
 @PageTitle("Registro Factura de Compra")
 @Route(value = "compra/registroFactura")
 public class RegistroFacturaDeCompraView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroFacturaDeCompraView.class);
 
 
-    private static final String USUARIO_ACTUAL = "ADMIN";
 
     private static final DecimalFormat FORMATO_NUMERO = new DecimalFormat("#,##0.00");
 
@@ -618,8 +621,8 @@ public class RegistroFacturaDeCompraView extends VerticalLayout {
             factura.setNombreProveedor(cbProveedor.getValue().getNombre());
             factura.setAnulada(false);
             factura.setNombreEstado("PENDIENTE");
-            factura.setUsuario(new Usuario(1));
-            factura.setNombreUsaurio("Admin");
+            factura.setUsuario(sesion.actual());
+            factura.setNombreUsaurio(sesion.nombre());
             factura.setTotalIsr(BigDecimal.ZERO);
             factura.setTotalPagado(BigDecimal.ZERO);
 

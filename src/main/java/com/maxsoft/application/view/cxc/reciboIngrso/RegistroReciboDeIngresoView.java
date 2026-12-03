@@ -47,10 +47,13 @@ import java.util.stream.Collectors;
 @PageTitle("Registro Recibo de Egreso")
 @Route(value = "cxc/registroReciboIngreso")
 public class RegistroReciboDeIngresoView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroReciboDeIngresoView.class);
 
 
-    private static final String USUARIO_ACTUAL = "ADMIN";
 
     private static final String FORMA_EFECTIVO = "EFECTIVO";
 
@@ -480,6 +483,7 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
             
             ReciboDeIngreso recibo = new ReciboDeIngreso();
             recibo.setAnulado(false);
+            recibo.setUsuario(sesion.actual());
             recibo.setCliente(cbProveedor.getValue());
             recibo.setFecha(ClaseUtil.asDate(dpFecha.getValue()));
             recibo.setFechaCreacion(new Date());
@@ -507,7 +511,7 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
             // En efectivo el dinero entra a la gaveta (requiere caja abierta);
             // cheque o transferencia solo rebajan la deuda.
             ReciboDeIngreso guardado = this.reciboService.registrarCobroCliente(recibo, detalles,
-                    FORMA_EFECTIVO.equals(cbFormaPago.getValue()), "Admin");
+                    FORMA_EFECTIVO.equals(cbFormaPago.getValue()), sesion.nombre());
 
 //            ReciboDeIngreso guardado = this.reciboService.guardar(recibo);
 

@@ -32,6 +32,11 @@ public class SesionUsuario {
         return login().flatMap(usuarioRepo::findFirstByUsuario);
     }
 
+    /** El usuario conectado (para las columnas que guardan el usuario como llave). */
+    public Usuario actual() {
+        return usuario().orElseThrow(() -> new IllegalStateException("No hay un usuario conectado."));
+    }
+
     /** Nombre para mostrar y para guardar en los registros: el nombre o, si no tiene, el login. */
     public String nombre() {
         return usuario()

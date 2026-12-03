@@ -54,6 +54,10 @@ import java.util.List;
 @Route(value = "cxp/reciboDeEgreso")
 @PageTitle("Consulta Recibo de Egreso")
 public class ReciboDeEgresoView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ReciboDeEgresoView.class);
 
 
@@ -470,7 +474,7 @@ public class ReciboDeEgresoView extends VerticalLayout {
                 return;
             }
             try {
-                reciboDeEgresoService.anularReciboDeEgreso(recibo.getCodigo(), motivo.getValue().trim(), "Admin");
+                reciboDeEgresoService.anularReciboDeEgreso(recibo.getCodigo(), motivo.getValue().trim(), sesion.nombre());
                 Notification.show("Recibo #" + recibo.getCodigo() + " anulado.", 3000, Notification.Position.BOTTOM_END)
                         .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
                 dialog.close();

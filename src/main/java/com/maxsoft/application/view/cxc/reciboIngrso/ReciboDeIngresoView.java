@@ -50,6 +50,10 @@ import java.util.List;
 @Route(value = "cxc/reciboDeIngreso")
 @PageTitle("Consulta Recibo de Ingreso")
 public class ReciboDeIngresoView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ReciboDeIngresoView.class);
 
 
@@ -475,7 +479,7 @@ public class ReciboDeIngresoView extends VerticalLayout {
                 return;
             }
             try {
-                reciboDeIngresoService.anularReciboDeIngreso(recibo.getCodigo(), motivo.getValue().trim(), "Admin");
+                reciboDeIngresoService.anularReciboDeIngreso(recibo.getCodigo(), motivo.getValue().trim(), sesion.nombre());
                 Notification.show("Recibo #" + recibo.getCodigo() + " anulado.", 3000, Notification.Position.BOTTOM_END)
                         .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
                 dialog.close();

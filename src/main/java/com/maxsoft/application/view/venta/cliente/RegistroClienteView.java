@@ -36,7 +36,10 @@ import com.vaadin.flow.router.PageTitle;
 @Route(value = "venta/RegistroCliente")
 public class RegistroClienteView extends VerticalLayout implements HasUrlParameter<String> {
 
-    private static final String USUARIO_POR_DEFECTO = "Admin";
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
+
 
     private final ClienteService clienteService;
 
@@ -118,10 +121,10 @@ public class RegistroClienteView extends VerticalLayout implements HasUrlParamet
             clienteActual.setFechaActualizacion(new Date());
             if (clienteActual.getFechaCreacion() == null) {
                 clienteActual.setFechaCreacion(new Date());
-                clienteActual.setCreadoPor(USUARIO_POR_DEFECTO);
+                clienteActual.setCreadoPor(sesion.nombre());
             }
-            clienteActual.setActualizadoPor(USUARIO_POR_DEFECTO);
-            clienteService.guardar(clienteActual, USUARIO_POR_DEFECTO, motivoCambioLimite.getValue());
+            clienteActual.setActualizadoPor(sesion.nombre());
+            clienteService.guardar(clienteActual, sesion.nombre(), motivoCambioLimite.getValue());
 
             Notification.show("Cliente guardado", 2000, Notification.Position.TOP_CENTER);
             clienteActual = new Cliente();
