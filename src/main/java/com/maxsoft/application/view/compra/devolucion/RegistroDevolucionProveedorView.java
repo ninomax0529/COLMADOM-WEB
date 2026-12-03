@@ -60,10 +60,13 @@ import java.util.Objects;
 @Route(value = "compra/registroDevolucionProveedor")
 public class RegistroDevolucionProveedorView extends VerticalLayout implements BeforeEnterObserver {
 
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
+
     /** ?loteAlmacen=&lt;codigo&gt;: entra con ese lote cargado (desde Lotes y vencimientos). */
     public static final String PARAM_LOTE_ALMACEN = "loteAlmacen";
 
-    private static final String USUARIO_ACTUAL = "ADMIN";
     private static final BigDecimal ITBIS_DEFECTO = new BigDecimal("18");
     private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
 
@@ -482,7 +485,7 @@ public class RegistroDevolucionProveedorView extends VerticalLayout implements B
 
         btnGuardar.setEnabled(false);
         try {
-            DevolucionProveedor guardada = devolucionService.registrar(dev, new ArrayList<>(lineas), USUARIO_ACTUAL);
+            DevolucionProveedor guardada = devolucionService.registrar(dev, new ArrayList<>(lineas), sesion.nombre());
             String detalle = switch (guardada.getTipoLiquidacion()) {
                 case DevolucionProveedor.NOTA_CREDITO -> guardada.getCreditoDisponible().signum() > 0
                         ? "Crédito a favor disponible: " + EstiloConsulta.moneda(guardada.getCreditoDisponible())

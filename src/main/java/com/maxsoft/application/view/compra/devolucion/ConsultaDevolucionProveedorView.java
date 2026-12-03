@@ -47,7 +47,10 @@ import java.util.Map;
 @Route(value = "compra/devolucionProveedor")
 public class ConsultaDevolucionProveedorView extends VerticalLayout {
 
-    private static final String USUARIO_ACTUAL = "ADMIN";
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
+
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a");
     private static final DateTimeFormatter FECHA_CORTA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
@@ -314,7 +317,7 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
             }
             try {
                 devolucionService.aplicarCredito(d.getCodigo(), cbFactura.getValue().getCodigo(), monto.getValue(),
-                        USUARIO_ACTUAL);
+                        sesion.nombre());
                 dlg.close();
                 ClaseUtil.mostrarNotificacion("Crédito aplicado a la factura #" + cbFactura.getValue().getCodigo(),
                         NotificationVariant.LUMO_SUCCESS);
@@ -353,7 +356,7 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
                 return;
             }
             try {
-                devolucionService.anular(d.getCodigo(), motivo.getValue(), USUARIO_ACTUAL);
+                devolucionService.anular(d.getCodigo(), motivo.getValue(), sesion.nombre());
                 dlg.close();
                 ClaseUtil.mostrarNotificacion("Devolución " + d.getNumero() + " anulada", NotificationVariant.LUMO_SUCCESS);
                 cargar();

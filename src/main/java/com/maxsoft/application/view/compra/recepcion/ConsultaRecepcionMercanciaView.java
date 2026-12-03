@@ -53,6 +53,10 @@ import java.util.List;
 @Route(value = "compra/consultaRecepcion")
 @PageTitle("Consulta de Recepciones de Mercancía")
 public class ConsultaRecepcionMercanciaView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ConsultaRecepcionMercanciaView.class);
 
 
@@ -542,7 +546,7 @@ public class ConsultaRecepcionMercanciaView extends VerticalLayout {
             }
 
             try {
-                recepcionService.anularRecepcion(rec.getCodigo(), txtMotivo.getValue().trim(), "Admin");
+                recepcionService.anularRecepcion(rec.getCodigo(), txtMotivo.getValue().trim(), sesion.nombre());
 
                 Notification.show("Recepción de Mercancía anulada con éxito.", 3000, Notification.Position.BOTTOM_END)
                         .addThemeVariants(NotificationVariant.LUMO_SUCCESS);

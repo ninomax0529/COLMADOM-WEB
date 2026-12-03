@@ -55,6 +55,10 @@ import java.util.Objects;
 @PageTitle("Cuenta de Motoristas | MaxSoft ERP")
 @Route(value = "delivery/cuentaMotoristas")
 public class CuentaMotoristasView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CuentaMotoristasView.class);
 
 
@@ -331,8 +335,7 @@ public class CuentaMotoristasView extends VerticalLayout {
         confirmar.setDisableOnClick(true);
         confirmar.addClickListener(e -> {
             try {
-                String usuario = caja.getCajeroApertura() != null && !caja.getCajeroApertura().isBlank()
-                        ? caja.getCajeroApertura() : "ADMIN";
+                String usuario = sesion.nombre();
                 CuentaMotorista mov = liquidacionService.registrarAbonoMotorista(motorista, monto.getValue(),
                         nota.getValue(), usuario);
                 dialog.close();

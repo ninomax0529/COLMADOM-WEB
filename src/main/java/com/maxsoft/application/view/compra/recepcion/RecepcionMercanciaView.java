@@ -71,6 +71,10 @@ import java.util.function.Consumer;
 @PageTitle("Recepción de Mercancía | MaxSoft ERP")
 @Route(value = "compra/recepcion")
 public class RecepcionMercanciaView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RecepcionMercanciaView.class);
 
 
@@ -807,8 +811,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
             rec.setAlmacen(cbAlmacenDestino.getValue());
             rec.setProveedor(cbSuplidor.getValue());
             rec.setCondicionPago(cbCondicionPago.getValue());
-            rec.setNombreUsuario("Admin");
-            rec.setUsuario(new Usuario(1));
+            rec.setNombreUsuario(sesion.nombre());
+            rec.setUsuario(sesion.actual());
             rec.setNombreProveedor(cbSuplidor.getValue().getNombre());
             rec.setComentario(txtComentario.getValue().trim());
 

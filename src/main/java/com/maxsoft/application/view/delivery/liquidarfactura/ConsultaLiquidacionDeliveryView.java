@@ -56,6 +56,10 @@ import java.util.List;
 @PageTitle("Liquidaciones de Delivery | MaxSoft ERP")
 @Route(value = "delivery/consultaLiquidaciones")
 public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ConsultaLiquidacionDeliveryView.class);
 
 
@@ -395,10 +399,7 @@ public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
     }
 
     private String usuarioActual() {
-        return cajaService.obtenerCajaAbierta()
-                .map(CajaTurno::getCajeroApertura)
-                .filter(c -> !c.isBlank())
-                .orElse("ADMIN");
+        return sesion.nombre();
     }
 
     // ============================================================

@@ -63,11 +63,13 @@ import java.util.Objects;
 @jakarta.annotation.security.PermitAll
 @Route(value = "delivery/liquidacionDelivery")
 public class LiquidacionDeliveryView extends VerticalLayout {
+
+    /** Quien está conectado: queda en lo que se registra. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LiquidacionDeliveryView.class);
 
 
-    /** Si no hay caja abierta (no hay cajero), se registra con este usuario. */
-    private static final String USUARIO_POR_DEFECTO = "ADMIN";
     /** Minutos en ruta a partir de los cuales el pedido se marca en rojo. */
     private static final long MINUTOS_ALERTA = 60;
 
@@ -206,13 +208,9 @@ public class LiquidacionDeliveryView extends VerticalLayout {
         gridPedidos.getDataProvider().refreshAll();
     }
 
-    /** Quién liquida: el cajero del turno abierto (antes siempre "ADMIN"). */
+    /** Quien liquida: el usuario conectado. */
     private String usuarioActual() {
-        if (cajaAbierta != null && cajaAbierta.getCajeroApertura() != null
-                && !cajaAbierta.getCajeroApertura().isBlank()) {
-            return cajaAbierta.getCajeroApertura();
-        }
-        return USUARIO_POR_DEFECTO;
+        return sesion.nombre();
     }
 
     // ============================================================
