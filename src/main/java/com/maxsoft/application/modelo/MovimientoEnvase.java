@@ -61,6 +61,18 @@ public class MovimientoEnvase {
         this.factura = factura;
     }
 
+    /** Recepción de mercancía en que el camión del proveedor se llevó los vacíos, si aplica. */
+    @Column(name = "recepcion")
+    private Integer recepcion;
+
+    public Integer getRecepcion() {
+        return recepcion;
+    }
+
+    public void setRecepcion(Integer recepcion) {
+        this.recepcion = recepcion;
+    }
+
     public MovimientoEnvase() {
     }
 

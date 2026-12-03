@@ -83,6 +83,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
     private final EstadoDocumentoService estadoDocumentoService;
+    private final com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
 
     // Estado interno
     private final List<DetalleRecepcionMercancia> detalles = new ArrayList<>();
@@ -126,8 +127,10 @@ public class RecepcionMercanciaView extends VerticalLayout {
             ArticuloEmpaqueService articuloEmpaqueService,
             TipoDocumentoService tipoDocumentoService,
             EstadoDocumentoService estadoDocumentoService,
-            CondicionPagoService condicionPagoService) {
+            CondicionPagoService condicionPagoService,
+            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService) {
 
+        this.envaseService = envaseService;
         this.recepcionService = recepcionService;
         this.ordenCompraService = ordenCompraService;
         this.articuloService = articuloService;
@@ -745,6 +748,47 @@ public class RecepcionMercanciaView extends VerticalLayout {
             }
         }
 
+        // Cerveza / agua: preguntar cuántos vacíos se lleva el camión
+        List<DialogoVaciosProveedor.Fila> filasVacios = filasDeVacios();
+        if (filasVacios.isEmpty()) {
+            ejecutarRecepcion(Map.of());
+        } else {
+            new DialogoVaciosProveedor(filasVacios, this::ejecutarRecepcion).open();
+        }
+    }
+
+    /** Envases que traen llenos las líneas de la recepción (12 cervezas = 1 casco). */
+    private List<DialogoVaciosProveedor.Fila> filasDeVacios() {
+        List<Integer> articulos = detalles.stream()
+                .filter(d -> d.getArticulo() != null)
+                .map(d -> d.getArticulo().getCodigo())
+                .distinct()
+                .toList();
+        Map<Integer, Integer> envasePorArticulo = envaseService.envasesDeArticulos(articulos);
+        if (envasePorArticulo.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, Integer> unidades = new java.util.HashMap<>();
+        for (DetalleRecepcionMercancia d : detalles) {
+            Integer envase = d.getArticulo() != null ? envasePorArticulo.get(d.getArticulo().getCodigo()) : null;
+            if (envase != null && d.getCantidadRecibida() != null) {
+                BigDecimal base = d.getCantidadRecibida().multiply(factor(d));
+                unidades.merge(envase, base.setScale(0, RoundingMode.DOWN).intValue(), Integer::sum);
+            }
+        }
+        List<DialogoVaciosProveedor.Fila> filas = new ArrayList<>();
+        for (com.maxsoft.application.modelo.Envase e : envaseService.activos()) {
+            int llenos = com.maxsoft.application.util.EnvaseUtil.envasesLlevados(
+                    unidades.getOrDefault(e.getCodigo(), 0), e.getUnidadesPorCaja());
+            if (llenos > 0) {
+                filas.add(new DialogoVaciosProveedor.Fila(e, llenos));
+            }
+        }
+        return filas;
+    }
+
+    private void ejecutarRecepcion(Map<Integer, Integer> vaciosEntregados) {
+
         btnGuardar.setEnabled(false);
         // Lo que digitó el usuario en cada línea: si el proceso falla se restaura (el servicio
         // escribe en estas mismas instancias el lote creado, que la transacción revierte).
@@ -786,6 +830,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
             rec.setTotalItbis(itbis);
             rec.setTotal(sub.add(itbis));
             rec.setDetalleRecepcionMercanciaCollection(detalles);
+            rec.getVaciosEntregados().putAll(vaciosEntregados);
 
             List<Integer> articulosRecibidos = detalles.stream()
                     .filter(d -> d.getArticulo() != null)

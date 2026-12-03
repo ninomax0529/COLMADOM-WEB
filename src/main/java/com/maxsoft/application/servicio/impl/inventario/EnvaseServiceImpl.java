@@ -211,6 +211,44 @@ public class EnvaseServiceImpl implements EnvaseService {
 
     @Override
     @Transactional
+    public void entregarVaciosAProveedor(Integer recepcion, Map<Integer, Integer> cantidades, String proveedor,
+            String usuario) {
+        if (cantidades == null) {
+            return;
+        }
+        cantidades.forEach((envase, cantidad) -> {
+            if (cantidad == null || cantidad <= 0) {
+                return;
+            }
+            String nombre = repo.findById(envase).map(Envase::getNombre).orElse("envase");
+            try {
+                MovimientoEnvase m = registrar(envase, TipoMovimientoEnvase.ENTREGADO_PROVEEDOR, -cantidad,
+                        "Recepción #" + recepcion + (proveedor != null ? " · " + proveedor : ""), usuario, null);
+                m.setRecepcion(recepcion);
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Vacíos de " + nombre + ": " + ex.getMessage());
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public void revertirVaciosDeRecepcion(Integer recepcion, String usuario) {
+        Map<Integer, Integer> neto = new java.util.LinkedHashMap<>();
+        for (MovimientoEnvase m : movimientoRepo.deRecepcion(recepcion)) {
+            neto.merge(m.getEnvase().getCodigo(), m.getCantidad(), Integer::sum);
+        }
+        neto.forEach((envase, cantidad) -> {
+            if (cantidad < 0) {
+                MovimientoEnvase m = registrar(envase, TipoMovimientoEnvase.ANULACION_RECEPCION, -cantidad,
+                        "Anulación de la recepción #" + recepcion, usuario, null);
+                m.setRecepcion(recepcion);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
     public MovimientoEnvase contar(Integer envase, int contado, String comentario, String usuario) {
 
         Envase e = repo.bloquear(envase).orElseThrow(() -> new IllegalArgumentException("El envase no existe."));

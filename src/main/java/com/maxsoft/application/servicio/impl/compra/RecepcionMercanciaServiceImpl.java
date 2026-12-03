@@ -56,6 +56,9 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     @org.springframework.beans.factory.annotation.Autowired
     private SalidaInventarioService salidaInventarioService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
+
     public RecepcionMercanciaServiceImpl(RecepcionMercanciaRepo recepcionRepo,
             ArticuloService articuloService,
             OrdenDeCompraService ordenCompraService,
@@ -129,6 +132,9 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
 
         // 5. Orden de compra
         revertirOrdenDeCompra(rec, detalle);
+
+        // Vacíos que se llevó el camión: vuelven a la existencia de envases
+        envaseService.revertirVaciosDeRecepcion(codigo, nombreUsuario);
 
         // 6. Recepción
         rec.setEstadoDocumento(new EstadoDocumento(ESTADO_DOCUMENTO_ANULADO));
@@ -299,6 +305,10 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         EntradaInventario entradaInv = this.entradaInventarioService.crearEntradaPorRecepcion(recepcionDB, detalle);
 
         actualizarOrdenDeCompra(recepcionDB);
+
+        // Vacíos (cascos, garrafones) que se lleva el camión del proveedor
+        envaseService.entregarVaciosAProveedor(recepcionDB.getCodigo(), recepcion.getVaciosEntregados(),
+                recepcionDB.getNombreProveedor(), recepcionDB.getNombreUsuario());
 
         return recepcionDB;
     }

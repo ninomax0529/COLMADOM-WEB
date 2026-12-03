@@ -15,4 +15,8 @@ public interface MovimientoEnvaseRepo extends JpaRepository<MovimientoEnvase, In
     /** Movimientos que originó una factura de venta. */
     @Query("SELECT m FROM MovimientoEnvase m JOIN FETCH m.envase WHERE m.factura = :factura")
     List<MovimientoEnvase> deFactura(@Param("factura") Integer factura);
+
+    /** Movimientos que originó una recepción de mercancía. */
+    @Query("SELECT m FROM MovimientoEnvase m JOIN FETCH m.envase WHERE m.recepcion = :recepcion")
+    List<MovimientoEnvase> deRecepcion(@Param("recepcion") Integer recepcion);
 }

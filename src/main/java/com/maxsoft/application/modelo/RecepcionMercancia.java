@@ -98,6 +98,14 @@ public class RecepcionMercancia implements Serializable {
     private Collection<FacturaDeCompra> facturaDeCompraCollection;
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "recepcionMercancia")
     private Collection<DetalleRecepcionMercancia> detalleRecepcionMercanciaCollection;
+
+    /** Vacíos que se lleva el camión del proveedor (código del envase → cantidad); no se guarda aquí. */
+    @jakarta.persistence.Transient
+    private java.util.Map<Integer, Integer> vaciosEntregados = new java.util.LinkedHashMap<>();
+
+    public java.util.Map<Integer, Integer> getVaciosEntregados() {
+        return vaciosEntregados;
+    }
     @JoinColumn(name = "almacen", referencedColumnName = "codigo")
     @ManyToOne
     private Almacen almacen;

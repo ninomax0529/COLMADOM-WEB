@@ -57,4 +57,16 @@ public interface EnvaseService {
      * @throws IllegalStateException si ya no están en el colmado
      */
     void revertirVaciosDeVenta(Integer factura, String usuario);
+
+    /**
+     * Vacíos que se lleva el camión del proveedor en una recepción (código
+     * del envase → cantidad): salen de la existencia ligados a la recepción.
+     *
+     * @throws IllegalArgumentException si no hay tantos vacíos en el colmado
+     */
+    void entregarVaciosAProveedor(Integer recepcion, Map<Integer, Integer> cantidades, String proveedor,
+            String usuario);
+
+    /** Al anular la recepción vuelven a entrar los vacíos que se llevó el camión. */
+    void revertirVaciosDeRecepcion(Integer recepcion, String usuario);
 }
