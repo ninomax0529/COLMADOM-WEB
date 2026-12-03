@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -27,35 +26,9 @@ public class SeguridadConfig {
         return http.build();
     }
 
-    /**
-     * BCrypt para las claves nuevas; mientras no se migren (fase 2) también
-     * acepta las guardadas en texto plano.
-     */
+    /** BCrypt; las claves viejas en texto plano se cifran al entrar bien. */
     @Bean
     PasswordEncoder codificadorDeClaves() {
-        BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder();
-        return new PasswordEncoder() {
-            @Override
-            public String encode(CharSequence clave) {
-                return bcrypt.encode(clave);
-            }
-
-            @Override
-            public boolean matches(CharSequence clave, String guardada) {
-                if (clave == null || guardada == null || guardada.isEmpty()) {
-                    return false;
-                }
-                if (esBcrypt(guardada)) {
-                    return bcrypt.matches(clave, guardada);
-                }
-                return java.security.MessageDigest.isEqual(
-                        guardada.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        clave.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            }
-        };
-    }
-
-    static boolean esBcrypt(String guardada) {
-        return guardada.startsWith("$2a$") || guardada.startsWith("$2b$") || guardada.startsWith("$2y$");
+        return new ClaveCodificador();
     }
 }

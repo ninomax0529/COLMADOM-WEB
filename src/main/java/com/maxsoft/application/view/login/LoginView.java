@@ -50,7 +50,10 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
         form.setSubmit("Entrar");
         LoginI18n.ErrorMessage error = i18n.getErrorMessage();
         error.setTitle("No se pudo entrar");
-        error.setMessage("Usuario o clave incorrectos, o el usuario está deshabilitado.");
+        error.setMessage("Usuario o clave incorrectos, o el usuario está deshabilitado. Después de "
+                + com.maxsoft.application.seguridad.IntentosDeEntrada.MAXIMO_INTENTOS
+                + " intentos fallidos seguidos el usuario se bloquea "
+                + com.maxsoft.application.seguridad.IntentosDeEntrada.MINUTOS_BLOQUEO + " minutos.");
         error.setUsername("Indique el usuario");
         error.setPassword("Indique la clave");
         return i18n;

@@ -35,6 +35,12 @@ public class BarraUsuario extends HorizontalLayout {
         salir.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
         salir.setTooltipText("Salir del sistema y volver a la pantalla de inicio de sesión");
 
-        add(icono, lblNombre, salir);
+        Button clave = new Button(VaadinIcon.KEY.create(), e -> getUI().ifPresent(ui -> ui.navigate(
+                com.maxsoft.application.view.login.CambiarClaveView.class)));
+        clave.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_ICON);
+        clave.setTooltipText("Cambiar mi clave");
+        clave.setAriaLabel("Cambiar mi clave");
+
+        add(icono, lblNombre, clave, salir);
     }
 }

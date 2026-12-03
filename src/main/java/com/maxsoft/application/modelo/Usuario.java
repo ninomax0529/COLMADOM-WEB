@@ -45,6 +45,15 @@ public class Usuario implements Serializable {
     @Size(max = 80)
     @Column(name = "contrasena")
     private String contrasena;
+    /** Al entrar se le obliga a poner una clave nueva (clave inicial o restablecida). */
+    @Column(name = "debe_cambiar_clave", nullable = false)
+    private boolean debeCambiarClave;
+    /** Intentos fallidos seguidos de inicio de sesión. */
+    @Column(name = "intentos_fallidos", nullable = false)
+    private int intentosFallidos;
+    /** Bloqueado por intentos fallidos hasta esta hora (null = no bloqueado). */
+    @Column(name = "bloqueado_hasta")
+    private java.time.LocalDateTime bloqueadoHasta;
     @Size(max = 50)
     @Column(name = "creado_por")
     private String creadoPor;
@@ -282,6 +291,35 @@ public class Usuario implements Serializable {
 
     public void setContrasena(String contrasena) {
         this.contrasena = contrasena;
+    }
+
+    public boolean isDebeCambiarClave() {
+        return debeCambiarClave;
+    }
+
+    public void setDebeCambiarClave(boolean debeCambiarClave) {
+        this.debeCambiarClave = debeCambiarClave;
+    }
+
+    public int getIntentosFallidos() {
+        return intentosFallidos;
+    }
+
+    public void setIntentosFallidos(int intentosFallidos) {
+        this.intentosFallidos = intentosFallidos;
+    }
+
+    public java.time.LocalDateTime getBloqueadoHasta() {
+        return bloqueadoHasta;
+    }
+
+    public void setBloqueadoHasta(java.time.LocalDateTime bloqueadoHasta) {
+        this.bloqueadoHasta = bloqueadoHasta;
+    }
+
+    /** Bloqueado ahora mismo por intentos fallidos. */
+    public boolean estaBloqueado() {
+        return bloqueadoHasta != null && bloqueadoHasta.isAfter(java.time.LocalDateTime.now());
     }
 
     public boolean getHabilitado() {

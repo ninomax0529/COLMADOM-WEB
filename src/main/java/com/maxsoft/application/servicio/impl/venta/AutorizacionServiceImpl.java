@@ -3,7 +3,7 @@ package com.maxsoft.application.servicio.impl.venta;
 import com.maxsoft.application.modelo.Usuario;
 import com.maxsoft.application.repo.UsuarioRepo;
 import com.maxsoft.application.servicio.interfaces.venta.AutorizacionService;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,13 +11,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class AutorizacionServiceImpl implements AutorizacionService {
 
     private final UsuarioRepo usuarioRepo;
+    /** El mismo del inicio de sesión: BCrypt y, mientras no se migren, texto plano. */
+    private final PasswordEncoder codificador;
 
-    public AutorizacionServiceImpl(UsuarioRepo usuarioRepo) {
+    public AutorizacionServiceImpl(UsuarioRepo usuarioRepo, PasswordEncoder codificador) {
         this.usuarioRepo = usuarioRepo;
+        this.codificador = codificador;
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public String autorizarSupervisor(String usuario, String clave) {
 
         if (usuario == null || usuario.isBlank() || clave == null || clave.isEmpty()) {
@@ -26,7 +29,11 @@ public class AutorizacionServiceImpl implements AutorizacionService {
         Usuario u = usuarioRepo.findFirstByUsuario(usuario.trim())
                 .orElseThrow(() -> new IllegalArgumentException("Usuario o clave incorrectos."));
 
-        if (!claveCorrecta(clave, u.getContrasena())) {
+        if (u.estaBloqueado()) {
+            throw new IllegalArgumentException("El usuario " + u.getUsuario()
+                    + " está bloqueado por intentos fallidos. Espere unos minutos.");
+        }
+        if (!codificador.matches(clave, u.getContrasena())) {
             throw new IllegalArgumentException("Usuario o clave incorrectos.");
         }
         if (!u.getHabilitado()) {
@@ -35,17 +42,10 @@ public class AutorizacionServiceImpl implements AutorizacionService {
         if (!TIPO_SUPERVISOR.equals(u.getTipoUsuario() != null ? u.getTipoUsuario().trim() : null)) {
             throw new IllegalArgumentException("El usuario " + u.getUsuario() + " no puede autorizar (no es supervisor).");
         }
+        // Clave vieja en texto plano: se guarda cifrada
+        if (codificador.upgradeEncoding(u.getContrasena())) {
+            u.setContrasena(codificador.encode(clave));
+        }
         return u.getNombre() != null && !u.getNombre().isBlank() ? u.getNombre() : u.getUsuario();
-    }
-
-    /** Acepta clave cifrada con BCrypt o, mientras no se migren, en texto plano. */
-    private static boolean claveCorrecta(String clave, String guardada) {
-        if (guardada == null) {
-            return false;
-        }
-        if (guardada.startsWith("$2a$") || guardada.startsWith("$2b$") || guardada.startsWith("$2y$")) {
-            return new BCryptPasswordEncoder().matches(clave, guardada);
-        }
-        return guardada.equals(clave);
     }
 }
