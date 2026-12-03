@@ -24,8 +24,12 @@ public class DialogoAperturaCaja extends Dialog {
     private final CajaService cajaService;
     private final Consumer<BigDecimal> onAperturaExitosa;
 
-    public DialogoAperturaCaja(CajaService cajaService, Consumer<BigDecimal> onAperturaExitosa) {
+    /** Quien abre la caja (el usuario conectado). */
+    private final String usuario;
+
+    public DialogoAperturaCaja(CajaService cajaService, String usuario, Consumer<BigDecimal> onAperturaExitosa) {
         this.cajaService = cajaService;
+        this.usuario = java.util.Objects.requireNonNull(usuario, "usuario");
         this.onAperturaExitosa = onAperturaExitosa;
 
         addClassName("dc-dialogo");
@@ -165,7 +169,7 @@ public class DialogoAperturaCaja extends Dialog {
 
         CajaTurno cajaTurno = new CajaTurno();
         cajaTurno.setFechaApertura(LocalDateTime.now());
-        cajaTurno.setCajeroApertura("Admin");
+        cajaTurno.setCajeroApertura(usuario);
         cajaTurno.setMontoApertura(fondo);
         cajaTurno.setEstado("Abierta");
         cajaTurno.setObservaciones("Apertura con monto mayor");

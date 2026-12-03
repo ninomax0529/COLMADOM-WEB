@@ -36,10 +36,6 @@ public class DialogoCierreCaja extends Dialog {
 
     private final Runnable onCierreExitoso;
 
-    public DialogoCierreCaja(CajaService cajaService, Runnable onCierreExitoso) {
-        this(cajaService, "Administrador", onCierreExitoso);
-    }
-
     public DialogoCierreCaja(CajaService cajaService, String usuario, Runnable onCierreExitoso) {
 
         this.onCierreExitoso = onCierreExitoso;

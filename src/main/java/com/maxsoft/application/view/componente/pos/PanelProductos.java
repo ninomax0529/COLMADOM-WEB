@@ -95,6 +95,8 @@ public class PanelProductos extends VerticalLayout {
     // Existencia por artículo (unidad base) que muestran las tarjetas. Se
     // recarga después de cada venta, anulación o devolución.
     private final InventarioService inventarioService;
+    /** Quien está conectado (para las devoluciones). */
+    private final java.util.function.Supplier<String> usuario;
     private Map<Integer, BigDecimal> existencias;
     /** Mostrador frente a su mínimo y a los otros almacenes (aviso "en almacén" de la tarjeta). */
     private Map<Integer, InventarioService.EstadoMostrador> estadosMostrador = Map.of();
@@ -115,11 +117,13 @@ public class PanelProductos extends VerticalLayout {
             Runnable onAbrirMovimientoPos,
             FacturaDeVentaService facturaDeVentaService,
             List<Categoria> categorias,
-            InventarioService inventarioService
+            InventarioService inventarioService,
+            java.util.function.Supplier<String> usuario
     ) {
         setSpacing(true);
 
         this.inventarioService = inventarioService;
+        this.usuario = java.util.Objects.requireNonNull(usuario, "usuario");
         this.existencias = inventarioService.existenciasPorArticulo();
         this.estadosMostrador = leerEstadosMostrador();
 
@@ -694,7 +698,7 @@ public class PanelProductos extends VerticalLayout {
                 DialogoDevolucionVenta dialogoDev = new DialogoDevolucionVenta(
                         factura,
                         this.facturaDeVentaService,
-                        "ADMIN", // Pasar usuario actual
+                        usuario.get(), // el usuario conectado
                         () -> {
                             Notification.show("Devolución completada con éxito", 3000, Notification.Position.TOP_CENTER);
                             refrescarExistencias();

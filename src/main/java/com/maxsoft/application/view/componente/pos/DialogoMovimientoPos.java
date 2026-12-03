@@ -23,7 +23,9 @@ import java.util.Optional;
 
 public class DialogoMovimientoPos extends Dialog {
 
+    /** @param usuarioLogueado quien registra el movimiento (el usuario conectado) */
     public DialogoMovimientoPos(CajaService cajaService, String usuarioLogueado) {
+        java.util.Objects.requireNonNull(usuarioLogueado, "usuarioLogueado");
         // 1. Validar primero si hay una caja abierta antes de mostrar el diálogo
         Optional<CajaTurno> cajaAbiertaOpt = cajaService.obtenerCajaAbierta();
 
@@ -140,7 +142,7 @@ public class DialogoMovimientoPos extends Dialog {
             try {
                 if (CajaService.OPCION_FONDO_EXTRA.equals(tipoOperacion)) {
                     var mov = cajaService.registrarFondoExtra(monto, descripcion.trim(),
-                            usuarioLogueado != null ? usuarioLogueado : "Administrador");
+                            usuarioLogueado);
                     Notification.show("Fondo extra #" + mov.getId() + " registrado: entraron RD$ "
                             + String.format("%,.2f", monto) + " a la caja.", 4000, Notification.Position.MIDDLE)
                             .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
@@ -155,7 +157,7 @@ public class DialogoMovimientoPos extends Dialog {
                         tipoOperacion,
                         monto,
                         descripcion.trim(),
-                        usuarioLogueado != null ? usuarioLogueado : "Administrador"
+                        usuarioLogueado
                 );
 
                 Notification.show("¡Movimiento de POS registrado correctamente!", 3000, Notification.Position.MIDDLE)
@@ -200,10 +202,5 @@ public class DialogoMovimientoPos extends Dialog {
                     4000, Notification.Position.TOP_CENTER)
                     .addThemeVariants(NotificationVariant.LUMO_ERROR);
         }
-    }
-
-    // Sobrecarga del constructor para cuando no se pasa el usuario explícitamente
-    public DialogoMovimientoPos(CajaService cajaService) {
-        this(cajaService, "Administrador");
     }
 }

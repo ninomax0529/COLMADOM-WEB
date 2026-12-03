@@ -90,7 +90,6 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     // ============================================================
     // CONSTANTES
     // ============================================================
-    private static final String USUARIO_POR_DEFECTO = "Administrador";
 
     private static final int ESTADO_FACTURA_DELIVERY = 1;
 
@@ -127,6 +126,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     private final java.util.Set<Integer> avisadosTraslado = new java.util.HashSet<>();
     /** Categorías para los botones de filtro del catálogo. */
     private final CategoriaService categoriaService;
+    /** Quien está conectado: queda en las ventas, la caja y las anulaciones. */
+    private final com.maxsoft.application.seguridad.SesionUsuario sesion;
     /** Autorización de supervisor (p. ej. vender de un lote vencido). */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.servicio.interfaces.venta.AutorizacionService autorizacionService;
@@ -193,8 +194,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             TipoVentaService tipoVentaService,
             EstadoFacturaService estadoFacturaService,
             InventarioService inventarioService,
-            CategoriaService categoriaService
+            CategoriaService categoriaService,
+            com.maxsoft.application.seguridad.SesionUsuario sesion
     ) {
+
+        this.sesion = sesion;
 
         this.impresora = new ImpresoraFacturaPos(reporteService);
         this.cajaService = cajaService;
@@ -292,6 +296,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
      * El cliente trae vacíos (casco, garrafón) sin comprar: entran a la
      * existencia de envases y se le devuelve el depósito de la caja.
      */
+    /** Nombre del usuario conectado, para guardarlo en lo que se registra. */
+    private String usuario() {
+        return sesion.nombre();
+    }
+
     private Button crearBotonVacios() {
 
         Button btn = new Button("Recibir vacíos", VaadinIcon.RECYCLE.create(), event -> {
@@ -300,7 +309,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 return;
             }
             new com.maxsoft.application.view.componente.pos.DialogoRecibirVacios(
-                    envaseService, USUARIO_POR_DEFECTO, this::enfocarBuscador).open();
+                    envaseService, usuario(), this::enfocarBuscador).open();
         });
         btn.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
         btn.setTooltipText("El cliente trae cascos o garrafones vacíos y se le devuelve el depósito");
@@ -503,6 +512,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         DialogoAperturaCaja dialogo
                 = new DialogoAperturaCaja(
                         cajaService,
+                        usuario(),
                         fondo -> {
 
                             marcarCajaAbierta(true);
@@ -721,7 +731,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 this::abrirDialogoMovimientoPos,
                 factService,
                 categoriaService.listarHabilitadas(),
-                inventarioService
+                inventarioService,
+                this::usuario
         );
 
         // El foco del POS (después de cada venta, cada diálogo, cada cambio de
@@ -1534,7 +1545,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
             return factService.procesarVenta(
                     ticketVenta,
-                    USUARIO_POR_DEFECTO
+                    usuario()
             );
 
         } catch (com.maxsoft.application.servicio.interfaces.inventario.LoteVencidoException ex) {
@@ -1657,6 +1668,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         DialogoAperturaCaja dialogo
                 = new DialogoAperturaCaja(
                         cajaService,
+                        usuario(),
                         fondo -> {
 
                             marcarCajaAbierta(true);
@@ -1704,7 +1716,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         DialogoCierreCaja dialogo
                 = new DialogoCierreCaja(
                         cajaService,
-                        USUARIO_POR_DEFECTO,
+                        usuario(),
                         () -> {
 
                             // Caja cerrada: no se puede seguir vendiendo. El
@@ -1728,7 +1740,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         DialogoMovimientoPos dialogo
                 = new DialogoMovimientoPos(
                         cajaService,
-                        USUARIO_POR_DEFECTO
+                        usuario()
                 );
 
         dialogo.addOpenedChangeListener(event -> {
@@ -2477,7 +2489,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
-        new DialogoAnulacionFactura(factService, USUARIO_POR_DEFECTO, () -> {
+        new DialogoAnulacionFactura(factService, usuario(), () -> {
             refrescarExistenciasCatalogo();
             enfocarBuscador();
         }).open();
