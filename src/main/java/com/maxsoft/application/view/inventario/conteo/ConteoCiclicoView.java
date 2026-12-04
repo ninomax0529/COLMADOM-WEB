@@ -47,7 +47,7 @@ import java.util.stream.Collectors;
  * conteo no se deje llevar por ella. Las diferencias se ajustan solas.
  */
 @PageTitle("Conteo cíclico | MaxSoft ERP")
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_CONTEO)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_CONTEO, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @Route(value = "inventario/conteoCiclico")
 public class ConteoCiclicoView extends VerticalLayout {
@@ -116,6 +116,7 @@ public class ConteoCiclicoView extends VerticalLayout {
 
     private HorizontalLayout crearBarra() {
         Button btnGuardar = new Button("Guardar conteo", VaadinIcon.CHECK.create(), e -> confirmarGuardar());
+        btnGuardar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_CONTEO));
         btnGuardar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
         Button btnMas = new Button("Contar más", VaadinIcon.PLUS.create(), e -> cargar(true));

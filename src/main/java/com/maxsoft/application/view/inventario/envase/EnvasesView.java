@@ -39,7 +39,7 @@ import java.util.Map;
  * cuentan los vacíos y se dan de baja los rotos; las ventas y la recepción
  * de mercancía los moverán en las fases siguientes.
  */
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ENVASES)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_ENVASES, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Envases Retornables | MaxSoft ERP")
 @Route(value = "inventario/envases")
@@ -104,6 +104,10 @@ public class EnvasesView extends VerticalLayout {
         btnContar.addClickListener(e -> seleccionado(this::abrirContar));
         btnRotos.addClickListener(e -> seleccionado(this::abrirRotos));
         btnRotos.addThemeVariants(ButtonVariant.LUMO_ERROR);
+        btnEditar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ENVASES));
+        btnContar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ENVASES));
+        btnRotos.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ENVASES));
+        btnNuevo.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ENVASES));
 
         Button btnFiados = new Button("Envases fiados", VaadinIcon.USERS.create(), e -> abrirFiados());
         btnFiados.setTooltipText("Clientes que deben cascos o garrafones");

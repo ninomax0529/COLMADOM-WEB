@@ -49,7 +49,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION, com.maxsoft.application.enums.Permiso.COMPRA_CONSULTAR})
 @jakarta.annotation.security.PermitAll
 @Route(value = "compra/consultaRecepcion")
 @PageTitle("Consulta de Recepciones de Mercancía")
@@ -124,6 +124,7 @@ public class ConsultaRecepcionMercanciaView extends VerticalLayout {
                 EstiloConsulta.panelDetalle(cabeceraDetalle, tarjetasDetalle, gridDetalle));
 
         botonera.getNuevo().addClickListener(e -> UI.getCurrent().navigate(RecepcionMercanciaView.class));
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION));
 
         grid.addItemDoubleClickListener(c -> {
             if (c.getItem() != null) {

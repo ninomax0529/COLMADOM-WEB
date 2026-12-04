@@ -26,7 +26,7 @@ import com.vaadin.flow.router.PageTitle;
 //import org.vaadin.lineawesome.LineAwesomeIconUrl;
 
 @PageTitle("Proveedor")
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES, com.maxsoft.application.enums.Permiso.COMPRA_CONSULTAR})
 @jakarta.annotation.security.PermitAll
 @Route(value = "compra/proveedor")
 
@@ -53,6 +53,7 @@ public class ProveedorView extends VerticalLayout {
         filtro.addFiltro("Cédula", Proveedor::getRnc);
 
 //        add(new H3("Gestión de Clientes"));
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES));
         botonera.getNuevo().addClickListener(e -> {
             // lógica de nuevo
 
@@ -91,6 +92,7 @@ public class ProveedorView extends VerticalLayout {
 
             });
 
+            editar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES));
             return new HorizontalLayout(editar);
         }).setHeader("Acciones");
 

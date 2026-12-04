@@ -60,6 +60,7 @@ public class MonitorDeliveryView extends VerticalLayout {
             Button btnAccion = new Button("Cambiar Estado", VaadinIcon.EXCHANGE.create());
             btnAccion.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY);
             btnAccion.addClickListener(e -> cambiarEstadoPedido(pedido));
+            btnAccion.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_CAMBIAR_ESTADO));
             return btnAccion;
         }).setHeader("Acciones").setAutoWidth(true);
 

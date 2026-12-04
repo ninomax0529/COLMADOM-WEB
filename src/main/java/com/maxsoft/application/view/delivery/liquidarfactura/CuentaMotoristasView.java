@@ -51,7 +51,7 @@ import java.util.Objects;
  * liquidaciones, su historial (faltantes, abonos y reversos) y el cobro de
  * la deuda en efectivo.
  */
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_ABONO_MOTORISTA)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.DELIVERY_ABONO_MOTORISTA, com.maxsoft.application.enums.Permiso.DELIVERY_CONSULTAR})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Cuenta de Motoristas | MaxSoft ERP")
 @Route(value = "delivery/cuentaMotoristas")
@@ -172,6 +172,7 @@ public class CuentaMotoristasView extends VerticalLayout {
             ver.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
             ver.setTooltipText("Ver movimientos");
             Button cobrar = new Button("Cobrar", VaadinIcon.MONEY_DEPOSIT.create(), e -> abrirDialogoAbono(r));
+            cobrar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_ABONO_MOTORISTA));
             cobrar.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
             cobrar.setEnabled(r.saldo().signum() > 0);
             cobrar.setTooltipText(r.saldo().signum() > 0 ? "El motorista paga en efectivo" : "No tiene deuda");
@@ -258,6 +259,7 @@ public class CuentaMotoristasView extends VerticalLayout {
                     EstiloConsulta.tarjetaPendiente(r.saldo().signum() >= 0 ? "Debe" : "A favor", r.saldo().abs()));
             if (r.saldo().signum() > 0) {
                 Button cobrar = new Button("Cobrar deuda", VaadinIcon.MONEY_DEPOSIT.create(), e -> abrirDialogoAbono(r));
+                cobrar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_ABONO_MOTORISTA));
                 cobrar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
                 tarjetasDetalle.add(cobrar);
             }

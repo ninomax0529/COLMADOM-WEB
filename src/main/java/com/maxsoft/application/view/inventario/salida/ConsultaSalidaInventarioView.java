@@ -39,7 +39,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Consulta de Salidas de Inventario | MaxSoft ERP")
 @Route(value = "inventario/consultaSalida")

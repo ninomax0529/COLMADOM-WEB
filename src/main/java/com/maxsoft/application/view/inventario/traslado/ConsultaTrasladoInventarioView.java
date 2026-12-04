@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_TRASLADOS)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_TRASLADOS, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Traslado de Inventario")
 @Route(value = "inventario/consultaTraslado")
@@ -101,6 +101,7 @@ public class ConsultaTrasladoInventarioView extends VerticalLayout {
         tabs.add("Traslado de Inventario", grid);
         tabs.add("Detalle", gridDetalle);
 
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_TRASLADOS));
         botonera.getNuevo().addClickListener(e -> {
             // lógica de nuevo
 

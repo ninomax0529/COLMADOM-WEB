@@ -24,7 +24,7 @@ import java.util.Set;
 public enum Permiso {
 
     // ---------------------------------------------------------------- Venta / POS
-    VENTA_POS(ModuloSistema.VENTA, "Vender en el punto de venta", Tipo.VER, SUPERVISOR, CAJERO),
+    VENTA_POS(ModuloSistema.VENTA, "Vender en el punto de venta", Tipo.ACCION, SUPERVISOR, CAJERO),
     VENTA_MOVIMIENTO_CAJA(ModuloSistema.VENTA, "Movimientos de caja (tarjeta, fondo extra)", Tipo.ACCION,
             SUPERVISOR, CAJERO),
     VENTA_ANULAR(ModuloSistema.VENTA, "Anular factura", Tipo.ACCION, SUPERVISOR),
@@ -47,13 +47,16 @@ public enum Permiso {
     CXP_VER(ModuloSistema.CXP, "Ver facturas de compra y recibos de egreso", Tipo.VER, SUPERVISOR),
     CXP_PAGAR(ModuloSistema.CXP, "Pagar a proveedores", Tipo.ACCION, SUPERVISOR),
     CXP_ANULAR(ModuloSistema.CXP, "Anular facturas de compra y recibos de egreso", Tipo.ACCION, SUPERVISOR),
+    CXP_REGISTRAR_FACTURA(ModuloSistema.CXP, "Registrar facturas de compra", Tipo.ACCION, SUPERVISOR),
 
     // ---------------------------------------------------------------- Compras
-    COMPRA_ORDENES(ModuloSistema.COMPRAS, "Órdenes de compra", Tipo.VER, SUPERVISOR),
+    COMPRA_ORDENES(ModuloSistema.COMPRAS, "Crear y anular órdenes de compra", Tipo.ACCION, SUPERVISOR),
     COMPRA_RECEPCION(ModuloSistema.COMPRAS, "Recibir mercancía", Tipo.ACCION, SUPERVISOR),
     COMPRA_ANULAR_RECEPCION(ModuloSistema.COMPRAS, "Anular recepciones", Tipo.ACCION, SUPERVISOR),
     COMPRA_DEVOLUCION(ModuloSistema.COMPRAS, "Devoluciones a proveedor", Tipo.ACCION, SUPERVISOR),
-    COMPRA_PROVEEDORES(ModuloSistema.COMPRAS, "Proveedores", Tipo.VER, SUPERVISOR),
+    COMPRA_PROVEEDORES(ModuloSistema.COMPRAS, "Crear y editar proveedores", Tipo.ACCION, SUPERVISOR),
+    COMPRA_CONSULTAR(ModuloSistema.COMPRAS, "Consultar órdenes, recepciones, devoluciones y proveedores",
+            Tipo.VER, SUPERVISOR),
 
     // ---------------------------------------------------------------- Inventario
     INV_ARTICULOS_VER(ModuloSistema.INVENTARIO, "Ver artículos y existencias", Tipo.VER, SUPERVISOR),
@@ -66,13 +69,20 @@ public enum Permiso {
     INV_LOTES(ModuloSistema.INVENTARIO, "Lotes y vencimientos", Tipo.ACCION, SUPERVISOR),
     INV_ENVASES(ModuloSistema.INVENTARIO, "Envases retornables", Tipo.ACCION, SUPERVISOR),
     INV_ANALISIS(ModuloSistema.INVENTARIO, "Análisis (ABC, merma, historial de precios)", Tipo.VER, SUPERVISOR),
+    INV_CONSULTAR_MOVIMIENTOS(ModuloSistema.INVENTARIO,
+            "Consultar ajustes, mermas, entradas, salidas, traslados, conteos, lotes y envases", Tipo.VER,
+            SUPERVISOR),
 
     // ---------------------------------------------------------------- Delivery
     DELIVERY_MONITOR(ModuloSistema.DELIVERY, "Monitor y consulta de deliveries", Tipo.VER, SUPERVISOR, CAJERO),
     DELIVERY_LIQUIDAR(ModuloSistema.DELIVERY, "Liquidar delivery", Tipo.ACCION, SUPERVISOR),
     DELIVERY_ANULAR_LIQUIDACION(ModuloSistema.DELIVERY, "Anular liquidaciones", Tipo.ACCION, SUPERVISOR),
     DELIVERY_ABONO_MOTORISTA(ModuloSistema.DELIVERY, "Abonos de motorista", Tipo.ACCION, SUPERVISOR),
-    DELIVERY_CATALOGOS(ModuloSistema.DELIVERY, "Motoristas y vehículos", Tipo.VER, SUPERVISOR),
+    DELIVERY_CATALOGOS(ModuloSistema.DELIVERY, "Crear y editar motoristas y vehículos", Tipo.ACCION, SUPERVISOR),
+    DELIVERY_CAMBIAR_ESTADO(ModuloSistema.DELIVERY, "Cambiar el estado de un delivery", Tipo.ACCION, SUPERVISOR,
+            CAJERO),
+    DELIVERY_CONSULTAR(ModuloSistema.DELIVERY, "Consultar liquidaciones, cuentas de motoristas y vehículos",
+            Tipo.VER, SUPERVISOR),
 
     // ---------------------------------------------------------------- Seguridad (solo Administrador)
     SEGURIDAD_USUARIOS(ModuloSistema.SEGURIDAD, "Usuarios, permisos y bitácora de acceso", Tipo.VER);

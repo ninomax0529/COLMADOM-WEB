@@ -44,7 +44,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_AJUSTES)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_AJUSTES, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Ajuste de Inventario")
 @Route(value = "inventario/consultaAjuste")
@@ -114,6 +114,7 @@ public class ConsultaAjusteInventarioView extends VerticalLayout {
         tabs.add("Ajuste de Inventario", grid);
         tabs.add("Detalle", gridDetalle);
 
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_AJUSTES));
         botonera.getNuevo().addClickListener(e -> {
             // lógica de nuevo
 

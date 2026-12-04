@@ -27,7 +27,7 @@ import com.vaadin.flow.router.PageTitle;
 //import org.vaadin.lineawesome.LineAwesomeIconUrl;
 
 @PageTitle("Gestion Vehiculo")
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_CATALOGOS)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.DELIVERY_CATALOGOS, com.maxsoft.application.enums.Permiso.DELIVERY_CONSULTAR})
 @jakarta.annotation.security.PermitAll
 @Route(value = "delivery/gestionDeVehiculo")
 
@@ -54,6 +54,7 @@ public class VehiculoView extends VerticalLayout {
         filtro.addFiltro("Placa", Vehiculo::getPlaca);
 
 //        add(new H3("Gestión de Clientes"));
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_CATALOGOS));
         botonera.getNuevo().addClickListener(e -> {
             // lógica de nuevo
 
@@ -90,6 +91,7 @@ public class VehiculoView extends VerticalLayout {
 
             });
 
+            editar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_CATALOGOS));
             return new HorizontalLayout(editar);
         }).setHeader("Acciones");
 

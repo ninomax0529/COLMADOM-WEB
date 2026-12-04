@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
  * la pantalla de traslado ya llena con los seleccionados.
  */
 @PageTitle("Por trasladar al mostrador")
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_TRASLADOS)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_TRASLADOS, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @Route(value = "inventario/porTrasladar")
 public class PorTrasladarView extends VerticalLayout {
@@ -62,6 +62,7 @@ public class PorTrasladarView extends VerticalLayout {
 
         btnCrear.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         btnCrear.addClickListener(e -> crearTraslado());
+        btnCrear.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_TRASLADOS));
 
         Button btnActualizar = new Button("Actualizar", VaadinIcon.REFRESH.create(), e -> cargar());
 

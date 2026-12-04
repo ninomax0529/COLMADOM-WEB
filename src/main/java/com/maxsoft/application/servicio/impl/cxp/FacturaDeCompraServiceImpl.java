@@ -52,6 +52,7 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
 
     @Override
     public FacturaDeCompra guardar(FacturaDeCompra obj) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXP_REGISTRAR_FACTURA);
         return repo.save(obj);
     }
 

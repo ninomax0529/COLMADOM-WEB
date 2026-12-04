@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
  * de cada lote, el paso de los vencidos a merma y la verificación del cuadre
  * entre la existencia del artículo y la suma de sus lotes.
  */
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_LOTES)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_LOTES, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Lotes y Vencimientos | MaxSoft ERP")
 @Route(value = "inventario/lotes")
@@ -233,6 +233,7 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
         Button btnRefrescar = new Button("Refrescar", VaadinIcon.REFRESH.create(), e -> cargar());
 
         Button btnMerma = new Button("Vencidos a merma", VaadinIcon.TRASH.create(), e -> mandarVencidosAMerma());
+        btnMerma.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_MERMAS));
         btnMerma.addThemeVariants(ButtonVariant.LUMO_ERROR);
         btnMerma.setTooltipText("Abre el registro de merma con los lotes vencidos del almacén");
 
@@ -337,6 +338,8 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
             vence.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
             vence.setTooltipText("Editar vencimiento");
             vence.setVisible(!LoteService.NUMERO_SIN_LOTE.equals(la.getLote().getNumeroLote()));
+            vence.setVisible(vence.isVisible() && com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_LOTES));
+            devolver.setVisible(devolver.isVisible() && com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION));
             HorizontalLayout acciones = new HorizontalLayout(ver, vence, devolver);
             acciones.setSpacing(false);
             return acciones;
@@ -610,6 +613,7 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
             cargar();
         });
         corregir.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        corregir.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_LOTES));
         dlg.getFooter().add(new Button("Cerrar", e -> dlg.close()), corregir);
         dlg.open();
     }

@@ -49,7 +49,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Salida de Inventario")
 @Route(value = "inventario/salida")
@@ -115,6 +115,7 @@ public class SalidaDeIventarioView extends VerticalLayout {
         tabs.add("Salida de Inventario", grid);
         tabs.add("Detalle", gridDetalle);
 
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS));
         botonera.getNuevo().addClickListener(e -> {
             // lógica de nuevo
 
@@ -348,6 +349,7 @@ public class SalidaDeIventarioView extends VerticalLayout {
             acciones.setSizeFull();
 //            acciones.setSpacing("2px");
 
+            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS));
             acciones.add(btnAnular);
 
             return acciones;

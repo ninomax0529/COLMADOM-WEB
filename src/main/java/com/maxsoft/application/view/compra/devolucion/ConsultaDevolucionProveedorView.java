@@ -42,7 +42,7 @@ import java.util.Map;
  * Consulta de devoluciones a proveedor: totales, detalle por lote,
  * aplicación del crédito a facturas pendientes y anulación.
  */
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION, com.maxsoft.application.enums.Permiso.COMPRA_CONSULTAR})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Devoluciones a Proveedor | MaxSoft ERP")
 @Route(value = "compra/devolucionProveedor")
@@ -100,6 +100,7 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
         Button btnNueva = new Button("Nueva devolución", VaadinIcon.PLUS.create(),
                 e -> UI.getCurrent().navigate(RegistroDevolucionProveedorView.class));
         btnNueva.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        btnNueva.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION));
         Button btnRefrescar = new Button("Refrescar", VaadinIcon.REFRESH.create(), e -> cargar());
 
         HorizontalLayout barra = new HorizontalLayout(btnNueva, cbTipo, txtBuscar, btnRefrescar,
@@ -145,6 +146,7 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
             anular.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_ERROR);
             anular.setTooltipText("Anular");
             anular.setVisible(!d.isAnulada());
+            if (!com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION)) { aplicar.setVisible(false); anular.setVisible(false); }
             HorizontalLayout h = new HorizontalLayout(ver, aplicar, anular);
             h.setAlignItems(Alignment.CENTER);
             return h;

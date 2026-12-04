@@ -42,7 +42,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_MERMAS)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.INV_MERMAS, com.maxsoft.application.enums.Permiso.INV_CONSULTAR_MOVIMIENTOS})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Merma de Inventario")
 @Route(value = "inventario/merma")
@@ -112,6 +112,7 @@ public class MermaView extends VerticalLayout {
         tabs.add("Merma de Inventario", grid);
         tabs.add("Detalle", gridDetalle);
 
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_MERMAS));
         botonera.getNuevo().addClickListener(e -> {
             // lógica de nuevo
 
@@ -139,6 +140,7 @@ public class MermaView extends VerticalLayout {
         btnImprimir.setTooltipText("Comprobante en PDF para la firma del encargado");
         btnAnular.addThemeVariants(ButtonVariant.LUMO_ERROR);
         btnAnular.addClickListener(e -> abrirAnulacion());
+        btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_MERMAS));
         btnAnular.setTooltipText("Devuelve la existencia con una entrada de inventario");
         grid.asSingleSelect().addValueChangeListener(e -> actualizarAcciones());
         actualizarAcciones();

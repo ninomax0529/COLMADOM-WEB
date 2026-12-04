@@ -24,9 +24,10 @@ class MatrizPermisosTest {
     @Test
     void predeterminadaEsLaMatrizDeLaFase5() {
         MatrizPermisos m = MatrizPermisos.predeterminada();
-        // Cajero: vender, mover caja, ver clientes, CxC (ver y cobrar) y monitor de delivery
+        // Cajero: vender, mover caja, ver clientes, CxC (ver y cobrar) y monitor de delivery (con cambiar estado)
         assertEquals(EnumSet.of(Permiso.VENTA_POS, Permiso.VENTA_MOVIMIENTO_CAJA, Permiso.CLIENTE_VER,
-                Permiso.CXC_VER, Permiso.CXC_COBRAR, Permiso.DELIVERY_MONITOR), m.permisosDe(RolUsuario.CAJERO));
+                Permiso.CXC_VER, Permiso.CXC_COBRAR, Permiso.DELIVERY_MONITOR, Permiso.DELIVERY_CAMBIAR_ESTADO),
+                m.permisosDe(RolUsuario.CAJERO));
         // Supervisor: todo menos Seguridad
         for (Permiso p : Permiso.values()) {
             assertEquals(p.getModulo() != ModuloSistema.SEGURIDAD, m.tiene(RolUsuario.SUPERVISOR, p), p.name());

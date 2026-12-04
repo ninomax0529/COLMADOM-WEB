@@ -48,7 +48,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.COMPRA_ORDENES, com.maxsoft.application.enums.Permiso.COMPRA_CONSULTAR})
 @jakarta.annotation.security.PermitAll
 @Route(value = "compra/consultaorden")
 @PageTitle("Consulta de Órdenes de Compra")
@@ -115,6 +115,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                 EstiloConsulta.panelDetalle(cabeceraDetalle, tarjetasDetalle, gridDetalle));
 
         botonera.getNuevo().addClickListener(e -> UI.getCurrent().navigate(OrdenDeCompraView.class));
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES));
 
         grid.addItemDoubleClickListener(c -> {
             if (c.getItem() != null) {
@@ -421,6 +422,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
 
             // Anular: una orden ya recibida (completada) no se anula aquí
             Button btnAnular = new Button(VaadinIcon.BAN.create(), e -> confirmarAnulacion(orden));
+            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES));
             btnAnular.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY_INLINE);
             btnAnular.setEnabled(!esAnulada(orden) && !esCompletada(orden));
             btnAnular.setTooltipText(esCompletada(orden)

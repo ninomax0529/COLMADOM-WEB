@@ -118,6 +118,7 @@ public class FacturaDeCompraView extends VerticalLayout {
         tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.FILE_TEXT_O, "Detalle"),
                 EstiloConsulta.panelDetalle(cabeceraDetalle, tarjetasDetalle, gridDetalle));
 
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CXP_REGISTRAR_FACTURA));
         botonera.getNuevo().addClickListener(e -> {
             // lógica de nuevo
 

@@ -52,7 +52,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.CXP_VER)
+@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.CXP_REGISTRAR_FACTURA})
 @jakarta.annotation.security.PermitAll
 @PageTitle("Registro Factura de Compra")
 @Route(value = "compra/registroFactura")
