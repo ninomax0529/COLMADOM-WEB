@@ -79,6 +79,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
 @JsModule("print-js/dist/print.js")
 @CssImport("print-js/dist/print.css")
 @PageTitle("Punto de Venta V17")
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.VENTA_POS)
 @jakarta.annotation.security.PermitAll
 @Route(value = "puntoDeVentav17")
 @Menu(order = 4, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)
@@ -302,22 +303,23 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     }
 
     /**
-     * Anular, devolver y cerrar caja son de supervisor: si el conectado lo es,
-     * sigue con su nombre; si es cajero, se pide la clave de un supervisor y
-     * la operación queda a nombre de quien autorizó.
+     * Anular, devolver, cerrar caja y mover caja piden su permiso: si el
+     * conectado lo tiene, sigue con su nombre; si no, se pide la clave de
+     * alguien que lo tenga y la operación queda a nombre de quien autorizó.
      */
     private void conSupervisor(com.maxsoft.application.enums.OperacionSupervisor operacion,
             java.util.function.Consumer<String> continuar) {
         String accion = operacion.getDescripcion();
-        if (sesion.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)) {
+        if (com.maxsoft.application.seguridad.AccesoVista.tienePermiso(operacion.getPermiso())) {
             continuar.accept(usuario());
             return;
         }
         new com.maxsoft.application.view.componente.pos.DialogoAutorizacionSupervisor(
                 accion,
-                "Esta operación requiere un supervisor",
+                "Esta operación requiere autorización",
                 java.util.List.of(),
-                "Un supervisor o administrador debe poner su usuario y clave. La operación queda"
+                "Debe poner su usuario y clave alguien con permiso para «"
+                + operacion.getPermiso().getDescripcion() + "». La operación queda"
                 + " registrada a nombre de quien autoriza.",
                 operacion,
                 autorizacionService,
@@ -1768,20 +1770,22 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
     private void abrirDialogoMovimientoPos() {
 
-        DialogoMovimientoPos dialogo
-                = new DialogoMovimientoPos(
-                        cajaService,
-                        usuario()
-                );
+        conSupervisor(com.maxsoft.application.enums.OperacionSupervisor.MOVIMIENTO_CAJA, quien -> {
+            DialogoMovimientoPos dialogo
+                    = new DialogoMovimientoPos(
+                            cajaService,
+                            quien
+                    );
 
-        dialogo.addOpenedChangeListener(event -> {
+            dialogo.addOpenedChangeListener(event -> {
 
-            if (!event.isOpened()) {
-                enfocarBuscador();
-            }
+                if (!event.isOpened()) {
+                    enfocarBuscador();
+                }
+            });
+
+            dialogo.open();
         });
-
-        dialogo.open();
     }
 
     // ============================================================

@@ -22,6 +22,7 @@ import com.vaadin.flow.router.Menu;
 import com.vaadin.flow.router.Route;
 import org.vaadin.lineawesome.LineAwesomeIconUrl;
 
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.VENTA_POS)
 @jakarta.annotation.security.PermitAll
 @Route("cobro")
 @Menu(order = 5, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)

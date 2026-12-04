@@ -1,21 +1,29 @@
 package com.maxsoft.application.enums;
 
 /**
- * Operaciones de supervisor que un cajero puede hacer si un supervisor pone
- * su clave en el momento (en el POS).
+ * Operaciones del POS que, si el conectado no tiene su permiso, se pueden
+ * hacer con la clave de alguien que sí lo tenga, puesta en el momento.
  */
 public enum OperacionSupervisor {
-    ANULAR_FACTURA("Anulación de factura"),
-    DEVOLUCION_VENTA("Devolución de venta"),
-    CIERRE_CAJA("Cierre de caja");
+    ANULAR_FACTURA("Anulación de factura", Permiso.VENTA_ANULAR),
+    DEVOLUCION_VENTA("Devolución de venta", Permiso.VENTA_DEVOLUCION),
+    CIERRE_CAJA("Cierre de caja", Permiso.VENTA_CERRAR_CAJA),
+    MOVIMIENTO_CAJA("Movimiento de caja", Permiso.VENTA_MOVIMIENTO_CAJA);
 
     private final String descripcion;
+    private final Permiso permiso;
 
-    OperacionSupervisor(String descripcion) {
+    OperacionSupervisor(String descripcion, Permiso permiso) {
         this.descripcion = descripcion;
+        this.permiso = permiso;
     }
 
     public String getDescripcion() {
         return descripcion;
+    }
+
+    /** El permiso que la deja hacer sin autorización. */
+    public Permiso getPermiso() {
+        return permiso;
     }
 }

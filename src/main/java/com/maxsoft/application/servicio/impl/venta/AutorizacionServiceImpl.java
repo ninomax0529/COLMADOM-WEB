@@ -2,6 +2,7 @@ package com.maxsoft.application.servicio.impl.venta;
 
 import com.maxsoft.application.enums.EventoAcceso;
 import com.maxsoft.application.enums.OperacionSupervisor;
+import com.maxsoft.application.enums.RolUsuario;
 import com.maxsoft.application.modelo.Usuario;
 import com.maxsoft.application.repo.UsuarioRepo;
 import com.maxsoft.application.seguridad.IntentosDeEntrada;
@@ -25,33 +26,42 @@ public class AutorizacionServiceImpl implements AutorizacionService {
     private final BitacoraAccesoService bitacora;
     private final UsuarioActual usuarioActual;
 
+    private final com.maxsoft.application.servicio.interfaces.seguridad.PermisoRolService permisoRol;
+
     public AutorizacionServiceImpl(UsuarioRepo usuarioRepo, PasswordEncoder codificador, Permisos permisos,
-            IntentosDeEntrada intentos, BitacoraAccesoService bitacora, UsuarioActual usuarioActual) {
+            IntentosDeEntrada intentos, BitacoraAccesoService bitacora, UsuarioActual usuarioActual,
+            com.maxsoft.application.servicio.interfaces.seguridad.PermisoRolService permisoRol) {
         this.usuarioRepo = usuarioRepo;
         this.codificador = codificador;
         this.permisos = permisos;
         this.intentos = intentos;
         this.bitacora = bitacora;
         this.usuarioActual = usuarioActual;
+        this.permisoRol = permisoRol;
     }
 
     @Override
     @Transactional
     public String autorizarSupervisor(String usuario, String clave) {
-        return validar(usuario, clave, "Venta de lote vencido");
+        // Lote vencido: supervisor o administrador
+        return validar(usuario, clave, "Venta de lote vencido", RolUsuario::esSupervisor, "no es supervisor");
     }
 
     @Override
     @Transactional
     public String autorizarSupervisor(String usuario, String clave, OperacionSupervisor operacion) {
         Objects.requireNonNull(operacion, "operacion");
-        String supervisor = validar(usuario, clave, operacion.getDescripcion());
+        // Autoriza quien tenga el permiso de la operación (según la matriz del administrador)
+        String supervisor = validar(usuario, clave, operacion.getDescripcion(),
+                rol -> permisoRol.tiene(rol, operacion.getPermiso()),
+                "sin permiso: " + operacion.getPermiso().getDescripcion());
         permisos.registrarAutorizacion(operacion, supervisor);
         return supervisor;
     }
 
-    /** Valida al supervisor y deja el intento (bueno o malo) en la bitácora. */
-    private String validar(String usuario, String clave, String que) {
+    /** Valida a quien autoriza y deja el intento (bueno o malo) en la bitácora. */
+    private String validar(String usuario, String clave, String que,
+            java.util.function.Predicate<RolUsuario> puedeAutorizar, String motivoSinPermiso) {
         String login = usuario != null ? usuario.trim() : "";
         String detalle = que + " · cajero: " + usuarioActual.login().orElse("?");
 
@@ -84,9 +94,10 @@ public class AutorizacionServiceImpl implements AutorizacionService {
             bitacora.registrar(EventoAcceso.AUTORIZACION_FALLIDA, login, detalle + " · deshabilitado");
             throw new IllegalArgumentException("El usuario " + u.getUsuario() + " está deshabilitado.");
         }
-        if (!u.getRol().esSupervisor()) {
-            bitacora.registrar(EventoAcceso.AUTORIZACION_FALLIDA, login, detalle + " · no es supervisor");
-            throw new IllegalArgumentException("El usuario " + u.getUsuario() + " no puede autorizar (no es supervisor).");
+        if (!puedeAutorizar.test(u.getRol())) {
+            bitacora.registrar(EventoAcceso.AUTORIZACION_FALLIDA, login, detalle + " · " + motivoSinPermiso);
+            throw new IllegalArgumentException("El usuario " + u.getUsuario() + " no puede autorizar ("
+                    + motivoSinPermiso + ").");
         }
         // Clave vieja en texto plano: se guarda cifrada
         if (codificador.upgradeEncoding(u.getContrasena())) {

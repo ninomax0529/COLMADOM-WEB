@@ -29,6 +29,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  */
 
 @PageTitle("Venta")
+@com.maxsoft.application.seguridad.RequierePermiso(modulos = {com.maxsoft.application.enums.ModuloSistema.VENTA, com.maxsoft.application.enums.ModuloSistema.CLIENTES})
 @jakarta.annotation.security.PermitAll
 @Route("mdlVenta")
 @Layout(value = "venta")

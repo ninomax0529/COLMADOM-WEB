@@ -58,11 +58,21 @@ public class Permisos {
     }
 
     /**
-     * Exige supervisor, o una autorización de supervisor vigente para la
-     * operación (la consume).
+     * Exige el permiso (según la matriz que cambia el administrador).
      */
-    public void exigirSupervisor(OperacionSupervisor operacion) {
-        if (usuarioActual.tieneRol(RolUsuario.R_SUPERVISOR)) {
+    public void exigir(com.maxsoft.application.enums.Permiso permiso) {
+        if (!usuarioActual.tienePermiso(permiso)) {
+            log.warn("Acceso negado a {}: sin permiso {}.", usuarioActual.login().orElse("(sin usuario)"), permiso);
+            throw new AccessDeniedException("No tiene permiso para: " + permiso.getDescripcion() + ".");
+        }
+    }
+
+    /**
+     * Exige el permiso de la operación, o una autorización vigente de alguien
+     * que lo tenga (la consume).
+     */
+    public void exigir(OperacionSupervisor operacion) {
+        if (usuarioActual.tienePermiso(operacion.getPermiso())) {
             return;
         }
         RequestAttributes peticion = RequestContextHolder.getRequestAttributes();
@@ -84,9 +94,9 @@ public class Permisos {
                 }
             }
         }
-        log.warn("Acceso negado a {}: {} sin autorización de supervisor.",
+        log.warn("Acceso negado a {}: {} sin permiso ni autorización.",
                 usuarioActual.login().orElse("(sin usuario)"), operacion);
-        throw new AccessDeniedException(operacion.getDescripcion() + " requiere la autorización de un supervisor.");
+        throw new AccessDeniedException(operacion.getDescripcion() + " requiere autorización.");
     }
 
     /**

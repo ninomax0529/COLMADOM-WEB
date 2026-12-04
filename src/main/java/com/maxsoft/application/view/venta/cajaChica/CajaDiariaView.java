@@ -44,7 +44,8 @@ import java.util.Objects;
  * no se editan ni se borran.
  */
 @PageTitle("Caja Diaria")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.VENTA_CAJA_DIARIA)
+@jakarta.annotation.security.PermitAll
 @Route(value = "venta/cajaDiaria")
 public class CajaDiariaView extends VerticalLayout {
 

@@ -96,7 +96,7 @@ public class CajaServiceImpl implements CajaService {
     @Transactional
     public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, List<DesgloseCaja> desglosesEntrada,
             BigDecimal ventasEfectivoColmado, BigDecimal ventasTarjeta, BigDecimal ventasFiado) {
-        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
+        permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
 
         CajaTurno cajaTurnoDb = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
@@ -169,7 +169,7 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     public CajaTurno cerrarCaja(CajaTurno cajaTurnoId) {
-        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
+        permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
 
          return cajaTurnoRepo.save(cajaTurnoId);
     }
@@ -202,6 +202,7 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MovimientosCaja registrarFondoExtra(BigDecimal monto, String motivo, String usuario) {
+        permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.MOVIMIENTO_CAJA);
 
         if (monto == null || monto.signum() <= 0) {
             throw new IllegalArgumentException("Ingrese un monto mayor que cero.");
@@ -296,7 +297,7 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado) {
-        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
+        permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
 

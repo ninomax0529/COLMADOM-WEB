@@ -34,14 +34,14 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Cliente guardar(Cliente obj) {
-        permisos.exigirSupervisor("Crear o editar clientes");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR);
         return guardar(obj, usuarioActual.nombre(obj.getActualizadoPor()), null);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Cliente guardar(Cliente obj, String usuario, String motivoCambioLimite) {
-        permisos.exigirSupervisor("Crear o editar clientes");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR);
 
         BigDecimal nuevo = obj.getLimiteCredito();
         if (nuevo != null && nuevo.signum() < 0) {

@@ -68,7 +68,10 @@ public class MainLayout extends AppLayout {
     private SideNav createNavigation() {
         SideNav nav = new SideNav();
 
-        List<MenuEntry> menuEntries = MenuConfiguration.getMenuEntries();
+        // Solo los módulos que el conectado puede abrir según sus permisos
+        List<MenuEntry> menuEntries = MenuConfiguration.getMenuEntries().stream()
+                .filter(entry -> com.maxsoft.application.seguridad.AccesoVista.puedeAbrir(entry.menuClass()))
+                .toList();
         menuEntries.forEach(entry -> {
             if (entry.icon() != null) {
                 nav.addItem(new SideNavItem(entry.title(), entry.path(), new SvgIcon(entry.icon())));

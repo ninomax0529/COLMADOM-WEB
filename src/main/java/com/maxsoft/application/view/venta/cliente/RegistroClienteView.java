@@ -32,7 +32,8 @@ import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.PageTitle;
 
 @PageTitle("Registro de Clientes")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR)
+@jakarta.annotation.security.PermitAll
 @Route(value = "venta/RegistroCliente")
 public class RegistroClienteView extends VerticalLayout implements HasUrlParameter<String> {
 

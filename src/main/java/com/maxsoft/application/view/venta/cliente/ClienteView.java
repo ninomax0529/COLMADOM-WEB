@@ -25,6 +25,7 @@ import com.vaadin.flow.router.PageTitle;
 
 //@PermitAll
 @PageTitle("Clientes")
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.CLIENTE_VER)
 @jakarta.annotation.security.PermitAll
 @Route(value = "venta/cliente")
 
@@ -59,7 +60,7 @@ public class ClienteView extends VerticalLayout {
 
         });
 
-        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR));
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR));
         configurarGrid();
 
         actualizarLista();
@@ -95,7 +96,7 @@ public class ClienteView extends VerticalLayout {
             });
 
             // Crear/editar clientes (y su límite de crédito) es de supervisor
-            editar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR));
+            editar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR));
             return new HorizontalLayout(editar);
         }).setHeader("Acciones");
 

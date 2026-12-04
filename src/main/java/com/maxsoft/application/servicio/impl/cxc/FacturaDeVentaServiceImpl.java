@@ -78,6 +78,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public FacturaDeVenta procesarVenta(TicketVenta ticketVenta, String nombreUsuario) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.VENTA_POS);
 
         // 1. Validación de Caja
         CajaTurno turnoActual = cajaService.obtenerCajaAbierta()
@@ -292,7 +293,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     public FacturaDeVenta anularVenta(Integer idFactura, String motivoAnulacion,
             String nombreUsuario
     ) {
-        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.ANULAR_FACTURA);
+        permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.ANULAR_FACTURA);
 
         // 1. Validar existencia y estado de la factura
         FacturaDeVenta factura = facttRepo.findById(idFactura)
@@ -369,7 +370,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public FacturaDeVenta procesarDevolucion(SolicitudDevolucionDto solicitud) {
-        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.DEVOLUCION_VENTA);
+        permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.DEVOLUCION_VENTA);
 
         if (solicitud == null || solicitud.getIdFactura() == null) {
             throw new IllegalArgumentException("Indique la factura a devolver.");
