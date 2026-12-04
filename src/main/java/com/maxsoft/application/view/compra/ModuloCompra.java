@@ -31,7 +31,8 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Compra")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(modulos = com.maxsoft.application.enums.ModuloSistema.COMPRAS)
+@jakarta.annotation.security.PermitAll
 @Route("mdlOrden")
 @Layout(value = "compra")
 @Menu(order = 1, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)

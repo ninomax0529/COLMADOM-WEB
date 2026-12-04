@@ -55,7 +55,8 @@ import java.util.Objects;
  * lote; el proveedor la liquida con nota de crédito, cambio por mercancía o
  * reembolso en efectivo.
  */
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Devolución a Proveedor | MaxSoft ERP")
 @Route(value = "compra/registroDevolucionProveedor")
 public class RegistroDevolucionProveedorView extends VerticalLayout implements BeforeEnterObserver {

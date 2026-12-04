@@ -26,7 +26,8 @@ import com.vaadin.flow.router.PageTitle;
 //import org.vaadin.lineawesome.LineAwesomeIconUrl;
 
 @PageTitle("Proveedor")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES)
+@jakarta.annotation.security.PermitAll
 @Route(value = "compra/proveedor")
 
 public class ProveedorView extends VerticalLayout {

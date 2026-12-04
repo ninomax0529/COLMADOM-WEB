@@ -44,7 +44,7 @@ public class ProveedorServiceImpl implements ProveedorService {
 
     @Override
     public Proveedor guardar(Proveedor proveedor) {
-        permisos.exigirSupervisor("Guardar proveedores");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES);
        return repo.save(proveedor);
     }
 

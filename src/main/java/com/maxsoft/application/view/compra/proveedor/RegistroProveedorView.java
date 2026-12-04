@@ -30,7 +30,8 @@ import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.PageTitle;
 
 @PageTitle("Registro de Proveedor")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES)
+@jakarta.annotation.security.PermitAll
 @Route(value = "venta/RegistroProveedor")
 public class RegistroProveedorView extends VerticalLayout implements HasUrlParameter<String> {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RegistroProveedorView.class);

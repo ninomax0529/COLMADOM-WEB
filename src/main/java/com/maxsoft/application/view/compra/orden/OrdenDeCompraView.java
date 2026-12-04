@@ -46,7 +46,8 @@ import java.util.List;
 import java.util.Map;
 
 @PageTitle("Nueva Orden de Compra")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES)
+@jakarta.annotation.security.PermitAll
 @Route(value = "compra/ordenCompra")
 public class OrdenDeCompraView extends VerticalLayout {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OrdenDeCompraView.class);

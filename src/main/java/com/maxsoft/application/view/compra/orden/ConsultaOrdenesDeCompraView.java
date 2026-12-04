@@ -48,7 +48,8 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES)
+@jakarta.annotation.security.PermitAll
 @Route(value = "compra/consultaorden")
 @PageTitle("Consulta de Órdenes de Compra")
 public class ConsultaOrdenesDeCompraView extends VerticalLayout {

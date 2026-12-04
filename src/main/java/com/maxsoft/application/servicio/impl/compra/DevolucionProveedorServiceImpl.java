@@ -88,7 +88,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
     @Transactional(rollbackFor = Exception.class)
     public DevolucionProveedor registrar(DevolucionProveedor dev, List<DetalleDevolucionProveedor> detalles,
             String usuario) {
-        permisos.exigirSupervisor("Devolver a proveedores");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION);
 
         String user = usuario(usuario);
         validarCabecera(dev);
@@ -275,7 +275,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
     @Transactional(rollbackFor = Exception.class)
     public AplicacionCreditoProveedor aplicarCredito(Integer devolucion, Integer facturaCompra, BigDecimal monto,
             String usuario) {
-        permisos.exigirSupervisor("Aplicar crédito de proveedor");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION);
         DevolucionProveedor dev = repo.findById(devolucion)
                 .orElseThrow(() -> new IllegalArgumentException("La devolución #" + devolucion + " no existe."));
         return aplicar(dev, facturaCompra, monto, usuario(usuario));
@@ -350,7 +350,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public DevolucionProveedor anular(Integer devolucion, String motivo, String usuario) {
-        permisos.exigirSupervisor("Anular devoluciones a proveedor");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION);
 
         String user = usuario(usuario);
         DevolucionProveedor dev = repo.findById(devolucion)

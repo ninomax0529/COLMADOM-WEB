@@ -99,7 +99,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public RecepcionMercancia anularRecepcion(Integer codigo, String motivo, String usuario) {
-        permisos.exigirSupervisor("Anular recepciones");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_ANULAR_RECEPCION);
 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");
@@ -272,7 +272,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     @Override
     @Transactional
     public RecepcionMercancia procesarRecepcion(RecepcionMercancia recepcion) {
-        permisos.exigirSupervisor("Recibir mercancía");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION);
 
         // 1. Asignar la relación bidireccional en el detalle
         if (recepcion.getDetalleRecepcionMercanciaCollection() != null) {

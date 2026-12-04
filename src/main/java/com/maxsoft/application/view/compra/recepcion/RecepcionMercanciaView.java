@@ -67,7 +67,8 @@ import java.util.function.Consumer;
  * manual (artículos con F2). Genera la entrada de inventario, el lote de cada
  * artículo que controla lote y la factura de compra.
  */
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Recepción de Mercancía | MaxSoft ERP")
 @Route(value = "compra/recepcion")
 public class RecepcionMercanciaView extends VerticalLayout {
