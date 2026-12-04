@@ -36,7 +36,7 @@ public class DialogoAutorizacionSupervisor extends Dialog {
                 "Vender productos vencidos está prohibido (Ley 358-05). Autorice solo si el"
                 + " producto que tiene el cliente en la mano NO está vencido (p. ej. llegó mercancía nueva"
                 + " que aún no se ha registrado). La autorización queda registrada en la factura.",
-                autorizacionService, alAutorizar);
+                null, autorizacionService, alAutorizar);
     }
 
     /**
@@ -46,8 +46,10 @@ public class DialogoAutorizacionSupervisor extends Dialog {
      * @param subtitulo texto bajo el título
      * @param lineas    detalle (puede estar vacío)
      * @param textoAviso explicación bajo el detalle
+     * @param operacion  si no es null, queda autorizada en el servidor para el cajero (un uso)
      */
     public DialogoAutorizacionSupervisor(String titulo, String subtitulo, List<String> lineas, String textoAviso,
+            com.maxsoft.application.enums.OperacionSupervisor operacion,
             AutorizacionService autorizacionService, Consumer<String> alAutorizar) {
 
         addClassName("dc-dialogo");
@@ -84,7 +86,9 @@ public class DialogoAutorizacionSupervisor extends Dialog {
         cancelar.addClassName("dc-btn-secundario");
         Button autorizar = new Button("Autorizar [Enter]", VaadinIcon.CHECK.create(), e -> {
             try {
-                String supervisor = autorizacionService.autorizarSupervisor(txtUsuario.getValue(), txtClave.getValue());
+                String supervisor = operacion != null
+                        ? autorizacionService.autorizarSupervisor(txtUsuario.getValue(), txtClave.getValue(), operacion)
+                        : autorizacionService.autorizarSupervisor(txtUsuario.getValue(), txtClave.getValue());
                 close();
                 alAutorizar.accept(supervisor);
             } catch (IllegalArgumentException ex) {

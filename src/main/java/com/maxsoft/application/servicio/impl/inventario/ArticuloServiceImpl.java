@@ -26,6 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ArticuloServiceImpl implements ArticuloService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -48,6 +52,7 @@ public class ArticuloServiceImpl implements ArticuloService {
 
     @Override
     public Articulo guardar(Articulo art) {
+        permisos.exigirSupervisor("Guardar artículos");
 
         if (art != null) {
             art.setDescripcion(normalizarNombre(art.getDescripcion()));
@@ -80,6 +85,7 @@ public class ArticuloServiceImpl implements ArticuloService {
 
     @Override
     public void eliminarArticulo(int codigo) {
+        permisos.exigirSupervisor("Eliminar artículos");
 
         repo.deleteById(codigo);
     }
@@ -92,6 +98,7 @@ public class ArticuloServiceImpl implements ArticuloService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Articulo guardarArticuloCompleto(ArticuloRegistroDTO dto) {
+        permisos.exigirSupervisor("Guardar artículos");
 
         // 1. Validaciones
         if (dto == null || dto.getArticulo() == null) {

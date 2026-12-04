@@ -14,6 +14,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class DeliveryServiceImpl implements DeliveryService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     @Autowired
     DeliveryRepo repo;
 
@@ -31,6 +35,7 @@ public class DeliveryServiceImpl implements DeliveryService {
 
     @Override
     public Delivery guardar(Delivery obj) {
+        permisos.exigirSupervisor("Guardar motoristas");
         return repo.save(obj);
     }
 

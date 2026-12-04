@@ -40,6 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DevolucionProveedorServiceImpl implements DevolucionProveedorService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -84,6 +88,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
     @Transactional(rollbackFor = Exception.class)
     public DevolucionProveedor registrar(DevolucionProveedor dev, List<DetalleDevolucionProveedor> detalles,
             String usuario) {
+        permisos.exigirSupervisor("Devolver a proveedores");
 
         String user = usuario(usuario);
         validarCabecera(dev);
@@ -270,6 +275,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
     @Transactional(rollbackFor = Exception.class)
     public AplicacionCreditoProveedor aplicarCredito(Integer devolucion, Integer facturaCompra, BigDecimal monto,
             String usuario) {
+        permisos.exigirSupervisor("Aplicar crédito de proveedor");
         DevolucionProveedor dev = repo.findById(devolucion)
                 .orElseThrow(() -> new IllegalArgumentException("La devolución #" + devolucion + " no existe."));
         return aplicar(dev, facturaCompra, monto, usuario(usuario));
@@ -344,6 +350,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public DevolucionProveedor anular(Integer devolucion, String motivo, String usuario) {
+        permisos.exigirSupervisor("Anular devoluciones a proveedor");
 
         String user = usuario(usuario);
         DevolucionProveedor dev = repo.findById(devolucion)

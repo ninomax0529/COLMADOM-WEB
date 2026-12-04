@@ -16,6 +16,10 @@ import java.util.List;
 @Service
 public class AjusteInventarioServiceImpl implements AjusteInventarioService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     private final AjusteInventarioRepo ajusteRepo;
     private final EntradaDeInventarioService entradaInventarioService;
     private final SalidaInventarioService salidaInventarioService;
@@ -34,6 +38,7 @@ public class AjusteInventarioServiceImpl implements AjusteInventarioService {
     public AjusteInventario procesarAjusteTransaccional(AjusteInventario ajuste,
             List<DetalleAjusteInventario> detalles,
             String usuario) {
+        permisos.exigirSupervisor("Ajustar inventario");
 
         // 1. Validaciones de entrada
         if (detalles == null || detalles.isEmpty()) {
@@ -69,6 +74,7 @@ public class AjusteInventarioServiceImpl implements AjusteInventarioService {
 
     @Override
     public AjusteInventario guardar(AjusteInventario obj) {
+        permisos.exigirSupervisor("Ajustar inventario");
         return ajusteRepo.save(obj);
     }
 

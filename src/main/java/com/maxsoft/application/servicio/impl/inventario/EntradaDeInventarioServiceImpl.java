@@ -24,6 +24,10 @@ import java.util.Map;
 @Service
 public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     private final EntradaDeInventarioRepo entradaRepo;
     private final MovimientoInventarioService movimientoService;
     private final TipoMovimientoService tipoMovimientoService;
@@ -62,6 +66,13 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public EntradaInventario guardar(EntradaInventario obj, String usuario) {
+        // Salida/entrada manual desde la pantalla: es de supervisor
+        permisos.exigirSupervisor("Registrar entradas de inventario");
+        return guardarDocumento(obj, usuario);
+    }
+
+    /** Guarda el documento y mueve el kardex; lo usan también la venta, anulaciones y devoluciones. */
+    private EntradaInventario guardarDocumento(EntradaInventario obj, String usuario) {
 
         // 1. Asignar usuario de respaldo si no viene en el objeto
         if (obj.getNombreUsuario() == null) {
@@ -245,7 +256,7 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
         // 4. Asignar lista de detalles a la cabecera y guardar
         entrada.setDetalleEntradaInventarioCollection(detallesList);
 
-        return guardar(entrada, solicitud.getUsuario());
+        return guardarDocumento(entrada, solicitud.getUsuario());
     }
 
     @Override
@@ -295,7 +306,7 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
         }
 
         entrada.setDetalleEntradaInventarioCollection(detallesEntrada);
-        EntradaInventario guardada = guardar(entrada, entrada.getNombreUsuario());
+        EntradaInventario guardada = guardarDocumento(entrada, entrada.getNombreUsuario());
 
         // El ajuste también guarda el lote en que entró (incluido el automático del día)
         porLinea.forEach((det, detEntrada) -> {
@@ -335,7 +346,7 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
         }
 
         entrada.setDetalleEntradaInventarioCollection(detallesEntrada);
-        return guardar(entrada, entrada.getNombreUsuario());
+        return guardarDocumento(entrada, entrada.getNombreUsuario());
     }
 
     @Override
@@ -411,7 +422,7 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
         }
 
         entrada.setDetalleEntradaInventarioCollection(detallesEntrada);
-        return guardar(entrada, entrada.getNombreUsuario());
+        return guardarDocumento(entrada, entrada.getNombreUsuario());
     }
 
     @Override
@@ -497,7 +508,7 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
         }
 
         entrada.setDetalleEntradaInventarioCollection(detallesEntrada);
-        return guardar(entrada, entrada.getNombreUsuario());
+        return guardarDocumento(entrada, entrada.getNombreUsuario());
     }
 
     /**
@@ -601,7 +612,7 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
             lineas.add(d);
         }
         entrada.setDetalleEntradaInventarioCollection(lineas);
-        return guardar(entrada, user);
+        return guardarDocumento(entrada, user);
     }
 
     @Override
@@ -648,7 +659,7 @@ public class EntradaDeInventarioServiceImpl implements EntradaDeInventarioServic
                     + " no tiene movimientos que devolver.");
         }
         entrada.setDetalleEntradaInventarioCollection(lineas);
-        return guardar(entrada, user);
+        return guardarDocumento(entrada, user);
     }
 
     private EntradaInventario inicializarCabeceraBase(Integer tipoDocumento, String numDocumento, String usuario, String comentario) {

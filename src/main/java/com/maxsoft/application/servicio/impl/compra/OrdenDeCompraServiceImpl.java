@@ -17,6 +17,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     @Autowired
     OrdenDeCompraRepo repo;
     
@@ -42,6 +46,7 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
 
     @Override
     public OrdenDeCompra guardar(OrdenDeCompra orden) {
+        permisos.exigirSupervisor("Guardar órdenes de compra");
        return repo.save(orden);
     }
 
@@ -52,6 +57,7 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
 
     @Override
     public OrdenDeCompra anularOrden(Integer codigoOrden, String motivo) {
+        permisos.exigirSupervisor("Anular órdenes de compra");
         throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
     }
 

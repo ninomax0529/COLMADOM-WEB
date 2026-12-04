@@ -14,11 +14,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class VehiculoServiceImpl implements VehiculoService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     @Autowired
     VehiculoRepo repo;
 
     @Override
     public Vehiculo guardar(Vehiculo obj) {
+        permisos.exigirSupervisor("Guardar vehículos");
         return repo.save(obj);
     }
 

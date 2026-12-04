@@ -17,4 +17,11 @@ public interface AutorizacionService {
      * usuario no puede autorizar
      */
     String autorizarSupervisor(String usuario, String clave);
+
+    /**
+     * Valida al supervisor y deja autorizada la operación para el cajero
+     * conectado (un solo uso, unos minutos).
+     */
+    String autorizarSupervisor(String usuario, String clave,
+            com.maxsoft.application.enums.OperacionSupervisor operacion);
 }

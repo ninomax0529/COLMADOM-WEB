@@ -15,6 +15,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class ProveedorServiceImpl implements ProveedorService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     @Autowired
     ProveedorRepo repo;
 
@@ -40,6 +44,7 @@ public class ProveedorServiceImpl implements ProveedorService {
 
     @Override
     public Proveedor guardar(Proveedor proveedor) {
+        permisos.exigirSupervisor("Guardar proveedores");
        return repo.save(proveedor);
     }
 

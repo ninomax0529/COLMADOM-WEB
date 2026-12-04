@@ -38,6 +38,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -123,6 +127,7 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ResultadoConteo guardar(Integer codigoAlmacen, List<LineaConteo> lineas, String usuario) {
+        permisos.exigirSupervisor("Guardar conteos");
         if (codigoAlmacen == null) {
             throw new IllegalArgumentException("Seleccione el almacén que contó.");
         }

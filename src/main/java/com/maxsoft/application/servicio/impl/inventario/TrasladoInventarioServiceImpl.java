@@ -24,6 +24,10 @@ import java.util.List;
 @Service
 public class TrasladoInventarioServiceImpl implements TrasladoInventarioService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     private final TrasladoInventarioRepo trasladoRepo;
     private final ArticuloAlmacenService articuloAlmacenService;
     EstadoDocumentoService estadoDocumentoService;
@@ -49,6 +53,7 @@ public class TrasladoInventarioServiceImpl implements TrasladoInventarioService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public TrasladoInventario procesarTraslado(TrasladoInventario traslado) {
+        permisos.exigirSupervisor("Trasladar inventario");
 
         // -----------------------------------------------------------------
         // 1. VALIDACIONES DE NEGOCIO PREVIAS

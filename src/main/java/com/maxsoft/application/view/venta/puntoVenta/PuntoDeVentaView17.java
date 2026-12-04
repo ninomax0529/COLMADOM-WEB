@@ -306,7 +306,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
      * sigue con su nombre; si es cajero, se pide la clave de un supervisor y
      * la operación queda a nombre de quien autorizó.
      */
-    private void conSupervisor(String accion, java.util.function.Consumer<String> continuar) {
+    private void conSupervisor(com.maxsoft.application.enums.OperacionSupervisor operacion,
+            java.util.function.Consumer<String> continuar) {
+        String accion = operacion.getDescripcion();
         if (sesion.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)) {
             continuar.accept(usuario());
             return;
@@ -317,6 +319,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 java.util.List.of(),
                 "Un supervisor o administrador debe poner su usuario y clave. La operación queda"
                 + " registrada a nombre de quien autoriza.",
+                operacion,
                 autorizacionService,
                 supervisor -> {
                     log.info("{} autorizado por {} (cajero conectado: {}).", accion, supervisor, usuario());
@@ -765,7 +768,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         this.panelProductos = panel;
         panel.setOnVentasCambiadas(this::refrescarEstadoTurno);
-        panel.setAutorizador(this::conSupervisor);
+        panel.setAutorizador((accion, continuar) -> conSupervisor(
+                com.maxsoft.application.enums.OperacionSupervisor.DEVOLUCION_VENTA, continuar));
 
         panel.actualizarEstadoCaja(cajaAbierta);
 
@@ -1738,7 +1742,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
-        conSupervisor("Cierre de caja", quien -> {
+        conSupervisor(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA, quien -> {
             DialogoCierreCaja dialogo
                     = new DialogoCierreCaja(
                             cajaService,
@@ -2516,7 +2520,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
-        conSupervisor("Anulación de factura", quien -> new DialogoAnulacionFactura(factService, quien, () -> {
+        conSupervisor(com.maxsoft.application.enums.OperacionSupervisor.ANULAR_FACTURA, quien -> new DialogoAnulacionFactura(factService, quien, () -> {
             refrescarExistenciasCatalogo();
             enfocarBuscador();
         }).open());

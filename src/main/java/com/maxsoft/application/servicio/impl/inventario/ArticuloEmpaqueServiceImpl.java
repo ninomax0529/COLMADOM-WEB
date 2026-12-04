@@ -23,6 +23,10 @@ import java.util.Optional;
 @Transactional
 public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -54,6 +58,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
     @Override
     public ArticuloEmpaque guardar(ArticuloEmpaque empaque) {
+        permisos.exigirSupervisor("Guardar presentaciones");
 
         if (empaque.getArticulo() == null || empaque.getUnidadEmpaque() == null) {
             throw new IllegalArgumentException("El artículo y la unidad de empaque son obligatorios.");
@@ -67,6 +72,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
     @Override
     public void guardarLista(List<ArticuloEmpaque> empaques, String usuario) {
+        permisos.exigirSupervisor("Guardar presentaciones");
         for (ArticuloEmpaque emp : empaques) {
             guardar(emp);
         }
@@ -74,6 +80,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
     @Override
     public void eliminar(Integer codigo) {
+        permisos.exigirSupervisor("Eliminar presentaciones");
         repo.deleteById(codigo);
     }
 
@@ -106,6 +113,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
     @Transactional
     @Override
     public void actualizarCodigoBarra(Integer empaqueId, String nuevoCodigo) {
+        permisos.exigirSupervisor("Cambiar códigos de barra");
         if (empaqueId == null || nuevoCodigo == null || nuevoCodigo.trim().isEmpty()) {
             throw new IllegalArgumentException("El ID del empaque o el nuevo código no pueden estar vacíos");
         }

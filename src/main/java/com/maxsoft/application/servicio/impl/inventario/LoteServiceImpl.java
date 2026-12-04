@@ -28,6 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LoteServiceImpl implements LoteService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     private static final DateTimeFormatter FORMATO_LOTE_AUTOMATICO = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -138,6 +142,7 @@ public class LoteServiceImpl implements LoteService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Lote cambiarVencimiento(Integer codigoLote, LocalDate fechaVencimiento, String usuario) {
+        permisos.exigirSupervisor("Cambiar vencimientos");
         Lote lote = codigoLote == null ? null : loteRepo.findById(codigoLote).orElse(null);
         if (lote == null) {
             throw new IllegalArgumentException("El lote no existe.");

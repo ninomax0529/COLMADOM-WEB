@@ -38,6 +38,10 @@ import java.util.List;
 @Service
 public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -95,6 +99,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public RecepcionMercancia anularRecepcion(Integer codigo, String motivo, String usuario) {
+        permisos.exigirSupervisor("Anular recepciones");
 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");
@@ -267,6 +272,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     @Override
     @Transactional
     public RecepcionMercancia procesarRecepcion(RecepcionMercancia recepcion) {
+        permisos.exigirSupervisor("Recibir mercancía");
 
         // 1. Asignar la relación bidireccional en el detalle
         if (recepcion.getDetalleRecepcionMercanciaCollection() != null) {

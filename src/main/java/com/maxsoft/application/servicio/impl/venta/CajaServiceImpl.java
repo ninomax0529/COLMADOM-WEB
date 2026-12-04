@@ -25,6 +25,10 @@ import java.util.Optional;
 @Service
 public class CajaServiceImpl implements CajaService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -92,6 +96,7 @@ public class CajaServiceImpl implements CajaService {
     @Transactional
     public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, List<DesgloseCaja> desglosesEntrada,
             BigDecimal ventasEfectivoColmado, BigDecimal ventasTarjeta, BigDecimal ventasFiado) {
+        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
 
         CajaTurno cajaTurnoDb = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
@@ -164,6 +169,7 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     public CajaTurno cerrarCaja(CajaTurno cajaTurnoId) {
+        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
 
          return cajaTurnoRepo.save(cajaTurnoId);
     }
@@ -290,6 +296,7 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado) {
+        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
 

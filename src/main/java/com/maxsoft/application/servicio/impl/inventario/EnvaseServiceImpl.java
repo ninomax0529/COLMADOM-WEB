@@ -18,6 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EnvaseServiceImpl implements EnvaseService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     private final EnvaseRepo repo;
     private final MovimientoEnvaseRepo movimientoRepo;
     private final com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService;
@@ -209,6 +213,7 @@ public class EnvaseServiceImpl implements EnvaseService {
     @Override
     @Transactional
     public Envase guardar(Envase datos) {
+        permisos.exigirSupervisor("Guardar envases");
 
         String nombre = datos.getNombre() == null ? "" : datos.getNombre().trim();
         if (nombre.isEmpty()) {

@@ -44,6 +44,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SalidaInventarioServiceImpl implements SalidaInventarioService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -83,6 +87,13 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SalidaInventario guardar(SalidaInventario obj, String usuario) {
+        // Salida/entrada manual desde la pantalla: es de supervisor
+        permisos.exigirSupervisor("Registrar salidas de inventario");
+        return guardarDocumento(obj, usuario);
+    }
+
+    /** Guarda el documento y mueve el kardex; lo usan también la venta, anulaciones y devoluciones. */
+    private SalidaInventario guardarDocumento(SalidaInventario obj, String usuario) {
 
         // 1. Guardar la cabecera del documento de salida
         SalidaInventario salidaGuardada = salidaRepo.save(obj);
@@ -234,7 +245,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
 
         salida.setDetalleSalidaInventarioCollection(detalles);
 
-        return guardar(salida, salida.getNombreUsuario());
+        return guardarDocumento(salida, salida.getNombreUsuario());
     }
 
     @Override
@@ -302,7 +313,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
 
         salida.setDetalleSalidaInventarioCollection(detallesSalida);
 
-        SalidaInventario guardada = guardar(salida, nombreUsuario);
+        SalidaInventario guardada = guardarDocumento(salida, nombreUsuario);
 
         // Si salió de un solo lote (FEFO), el ajuste también lo guarda
         porLinea.forEach((det, detSalida) -> {
@@ -433,7 +444,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
 
         salida.setDetalleSalidaInventarioCollection(detallesSalida);
 
-        SalidaInventario guardada = guardar(salida, nombreUsuario);
+        SalidaInventario guardada = guardarDocumento(salida, nombreUsuario);
 
         // La entrada al destino debe repetir los mismos lotes que salieron del origen
         if (detalles != null) {
@@ -541,7 +552,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
 
         salida.setDetalleSalidaInventarioCollection(detallesSalida);
 
-        return guardar(salida, nombreUsuario);
+        return guardarDocumento(salida, nombreUsuario);
 
     }
 
@@ -609,7 +620,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
         }
 
         salida.setDetalleSalidaInventarioCollection(detallesSalida);
-        return guardar(salida, nombreUsuario);
+        return guardarDocumento(salida, nombreUsuario);
     }
 
     @Override
@@ -665,6 +676,6 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
             lineas.add(d);
         }
         salida.setDetalleSalidaInventarioCollection(lineas);
-        return guardar(salida, nombreUsuario);
+        return guardarDocumento(salida, nombreUsuario);
     }
 }

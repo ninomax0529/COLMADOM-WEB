@@ -36,6 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     // Mismos códigos que usa el punto de venta
     private static final int ESTADO_FACTURA_DELIVERY = 1;
     private static final int TIPO_VENTA_CONTADO = 1;
@@ -278,6 +282,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     @Override
     public LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
             BigDecimal efectivoRecibido, String observacion, String usuario) {
+        permisos.exigirSupervisor("Liquidar delivery");
 
         return liquidar(motorista, codigosFactura, Map.of(), efectivoRecibido, BigDecimal.ZERO, null,
                 false, observacion, usuario);
@@ -287,6 +292,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     public LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
             Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
             String observacion, String usuario) {
+        permisos.exigirSupervisor("Liquidar delivery");
 
         return liquidar(motorista, codigosFactura, clientesCredito, efectivoRecibido, BigDecimal.ZERO, null,
                 false, observacion, usuario);
@@ -297,6 +303,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
             BigDecimal transferenciaRecibida, String referenciaTransferencia,
             boolean cargarFaltante, String observacion, String usuario) {
+        permisos.exigirSupervisor("Liquidar delivery");
 
         return liquidar(motorista, codigosFactura, clientesCredito, efectivoRecibido, transferenciaRecibida,
                 referenciaTransferencia, cargarFaltante, observacion, null, usuario);
@@ -309,6 +316,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             BigDecimal transferenciaRecibida, String referenciaTransferencia,
             boolean cargarFaltante, String observacion, Map<Integer, Integer> vaciosEntregados,
             String usuario) {
+        permisos.exigirSupervisor("Liquidar delivery");
 
         Map<Integer, Cliente> credito = clientesCredito != null ? clientesCredito : Map.of();
         BigDecimal transferencia = transferenciaRecibida != null ? transferenciaRecibida : BigDecimal.ZERO;
@@ -536,6 +544,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public LiquidacionDelivery anularLiquidacion(Integer codigoLiquidacion, String motivo, String usuario) {
+        permisos.exigirSupervisor("Anular liquidaciones");
 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");
@@ -687,6 +696,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CuentaMotorista registrarAbonoMotorista(Delivery motorista, BigDecimal monto, String nota, String usuario) {
+        permisos.exigirSupervisor("Registrar abonos de motorista");
 
         if (motorista == null) {
             throw new IllegalArgumentException("Seleccione el motorista.");

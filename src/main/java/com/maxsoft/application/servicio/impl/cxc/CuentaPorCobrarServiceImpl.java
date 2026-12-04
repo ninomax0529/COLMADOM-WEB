@@ -22,6 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -176,6 +180,7 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
     @Transactional(rollbackFor = Exception.class)
     public CuentaPorCobrar registrarAjuste(Integer cliente, BigDecimal monto, boolean esDebito,
             String concepto, String usuario) {
+        permisos.exigirSupervisor("Ajustar la cuenta de un cliente");
 
         BigDecimal valor = nz(monto);
         if (valor.signum() <= 0) {
@@ -267,6 +272,7 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
     @Transactional(rollbackFor = Exception.class)
     public void registrarCambioLimite(Integer cliente, BigDecimal limiteAnterior, BigDecimal limiteNuevo,
             String motivo, String usuario) {
+        permisos.exigirSupervisor("Cambiar el límite de crédito");
 
         if (iguales(limiteAnterior, limiteNuevo)) {
             return;

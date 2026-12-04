@@ -14,9 +14,22 @@ public class AutorizacionServiceImpl implements AutorizacionService {
     /** El mismo del inicio de sesión: BCrypt y, mientras no se migren, texto plano. */
     private final PasswordEncoder codificador;
 
-    public AutorizacionServiceImpl(UsuarioRepo usuarioRepo, PasswordEncoder codificador) {
+    private final com.maxsoft.application.seguridad.Permisos permisos;
+
+    public AutorizacionServiceImpl(UsuarioRepo usuarioRepo, PasswordEncoder codificador,
+            com.maxsoft.application.seguridad.Permisos permisos) {
         this.usuarioRepo = usuarioRepo;
         this.codificador = codificador;
+        this.permisos = permisos;
+    }
+
+    @Override
+    @Transactional
+    public String autorizarSupervisor(String usuario, String clave,
+            com.maxsoft.application.enums.OperacionSupervisor operacion) {
+        String supervisor = autorizarSupervisor(usuario, clave);
+        permisos.registrarAutorizacion(java.util.Objects.requireNonNull(operacion, "operacion"), supervisor);
+        return supervisor;
     }
 
     @Override

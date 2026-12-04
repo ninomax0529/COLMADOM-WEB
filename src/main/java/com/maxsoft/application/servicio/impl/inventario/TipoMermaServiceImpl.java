@@ -14,6 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TipoMermaServiceImpl implements TipoMermaService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     private final TipoMermaRepo tipoMermaRepo;
 
     public TipoMermaServiceImpl(TipoMermaRepo tipoMermaRepo) {
@@ -35,6 +39,7 @@ public class TipoMermaServiceImpl implements TipoMermaService {
     @Override
     @Transactional
     public TipoMerma guardar(TipoMerma tipoMerma) {
+        permisos.exigirSupervisor("Guardar tipos de merma");
         if (tipoMerma == null || tipoMerma.getDescripcion() == null || tipoMerma.getDescripcion().isBlank()) {
             throw new IllegalArgumentException("La descripción del tipo de merma es obligatoria.");
         }

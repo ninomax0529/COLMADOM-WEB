@@ -17,6 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClienteServiceImpl implements ClienteService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -30,12 +34,14 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Cliente guardar(Cliente obj) {
+        permisos.exigirSupervisor("Crear o editar clientes");
         return guardar(obj, usuarioActual.nombre(obj.getActualizadoPor()), null);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Cliente guardar(Cliente obj, String usuario, String motivoCambioLimite) {
+        permisos.exigirSupervisor("Crear o editar clientes");
 
         BigDecimal nuevo = obj.getLimiteCredito();
         if (nuevo != null && nuevo.signum() < 0) {

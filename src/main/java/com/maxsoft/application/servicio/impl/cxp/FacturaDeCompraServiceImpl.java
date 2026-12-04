@@ -33,6 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -151,6 +155,7 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public FacturaDeCompra anularFactura(Integer idFactura, String motivoAnulacion) {
+        permisos.exigirSupervisor("Anular facturas de compra");
 
         FacturaDeCompra factura = repo.findById(idFactura)
                 .orElseThrow(() -> new IllegalArgumentException("La factura de compra #" + idFactura + " no existe."));

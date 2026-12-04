@@ -24,6 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MermaServiceImpl implements MermaService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     @Autowired
     MerrmaRepo repo;
     @Autowired
@@ -57,6 +61,7 @@ public class MermaServiceImpl implements MermaService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public Merma procesarMerma(Merma merma, List<DetalleMerma> detalles, String usuario) {
+        permisos.exigirSupervisor("Registrar mermas");
 
         detalles.forEach(d -> {
             d.setCodigo(null);
@@ -79,6 +84,7 @@ public class MermaServiceImpl implements MermaService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public Merma anular(Integer codigoMerma, String motivo, String usuario) {
+        permisos.exigirSupervisor("Anular mermas");
 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");

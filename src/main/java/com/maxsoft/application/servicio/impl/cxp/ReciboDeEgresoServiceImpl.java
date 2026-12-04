@@ -26,6 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -131,6 +135,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     @Override
     public ReciboDeEgreso registrarPagoProveedor(ReciboDeEgreso recibo, List<DetalleReciboDeEgreso> detalles,
             boolean enEfectivo, String usuario) {
+        permisos.exigirSupervisor("Pagar a proveedores");
 
         String user = usuarioActual.nombre(usuario);
 
@@ -183,6 +188,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
 
     @Override
     public ReciboDeEgreso anularReciboDeEgreso(Integer id) {
+        permisos.exigirSupervisor("Anular recibos de egreso");
         return anularReciboDeEgreso(id, null, usuarioActual.nombre(null));
     }
 
@@ -194,6 +200,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public ReciboDeEgreso anularReciboDeEgreso(Integer id, String motivo, String usuario) {
+        permisos.exigirSupervisor("Anular recibos de egreso");
 
         ReciboDeEgreso recibo = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("El recibo de egreso #" + id + " no existe."));

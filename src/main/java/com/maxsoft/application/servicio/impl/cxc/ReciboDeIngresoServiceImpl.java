@@ -32,6 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -126,6 +130,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public ReciboDeIngreso anularReciboDeIngreso(Integer id, String motivo, String usuario) {
+        permisos.exigirSupervisor("Anular recibos de ingreso");
 
         String user = usuarioActual.nombre(usuario);
         ReciboDeIngreso recibo = repo.findById(id)
@@ -173,6 +178,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public int anularRecibosLiquidacionDelivery(Integer codigoFactura, String motivo, String usuario) {
+        permisos.exigirSupervisor("Anular recibos de delivery");
 
         String user = usuarioActual.nombre(usuario);
         List<ReciboDeIngreso> recibos = repo.findVigentesPorFacturaYConcepto(codigoFactura, CONCEPTO_RECIBO_LIQUIDACION);

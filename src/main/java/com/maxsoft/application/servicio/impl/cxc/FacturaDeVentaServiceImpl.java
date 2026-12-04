@@ -39,6 +39,10 @@ import com.maxsoft.application.repo.FacturaDeventaRepo;
 @Service
 public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
@@ -288,6 +292,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     public FacturaDeVenta anularVenta(Integer idFactura, String motivoAnulacion,
             String nombreUsuario
     ) {
+        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.ANULAR_FACTURA);
 
         // 1. Validar existencia y estado de la factura
         FacturaDeVenta factura = facttRepo.findById(idFactura)
@@ -364,6 +369,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public FacturaDeVenta procesarDevolucion(SolicitudDevolucionDto solicitud) {
+        permisos.exigirSupervisor(com.maxsoft.application.enums.OperacionSupervisor.DEVOLUCION_VENTA);
 
         if (solicitud == null || solicitud.getIdFactura() == null) {
             throw new IllegalArgumentException("Indique la factura a devolver.");
