@@ -26,10 +26,14 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final PasswordEncoder codificador;
     private final UsuarioActual usuarioActual;
 
-    public UsuarioServiceImpl(UsuarioRepo repo, PasswordEncoder codificador, UsuarioActual usuarioActual) {
+    private final com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService bitacora;
+
+    public UsuarioServiceImpl(UsuarioRepo repo, PasswordEncoder codificador, UsuarioActual usuarioActual,
+            com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService bitacora) {
         this.repo = repo;
         this.codificador = codificador;
         this.usuarioActual = usuarioActual;
+        this.bitacora = bitacora;
     }
 
     /** Todo lo de esta pantalla es solo para el administrador. */
@@ -154,6 +158,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         u.setBloqueadoHasta(null);
         u.setFechaActualizacion(new Date());
         log.info("Clave de {} restablecida por {}.", u.getUsuario(), usuarioActual.nombre(null));
+        bitacora.registrar(com.maxsoft.application.enums.EventoAcceso.CLAVE_RESTABLECIDA, u.getUsuario(),
+                "Por " + usuarioActual.login().orElse("?"));
     }
 
     @Override

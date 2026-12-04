@@ -1,0 +1,5 @@
+/* Bitácora de acceso: fallos y bloqueos resaltados en rojo */
+vaadin-grid.bitacora-acceso::part(fila-alerta) {
+    background-color: #fdecea;
+    color: #8e1b1b;
+}

@@ -16,9 +16,13 @@ public class ClaveServiceImpl implements ClaveService {
     private final UsuarioRepo usuarioRepo;
     private final PasswordEncoder codificador;
 
-    public ClaveServiceImpl(UsuarioRepo usuarioRepo, PasswordEncoder codificador) {
+    private final com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService bitacora;
+
+    public ClaveServiceImpl(UsuarioRepo usuarioRepo, PasswordEncoder codificador,
+            com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService bitacora) {
         this.usuarioRepo = usuarioRepo;
         this.codificador = codificador;
+        this.bitacora = bitacora;
     }
 
     @Override
@@ -52,6 +56,7 @@ public class ClaveServiceImpl implements ClaveService {
         u.setDebeCambiarClave(false);
         u.setFechaActualizacion(new java.util.Date());
         log.info("El usuario {} cambió su clave.", u.getUsuario());
+        bitacora.registrar(com.maxsoft.application.enums.EventoAcceso.CAMBIO_CLAVE, u.getUsuario(), null);
     }
 
     @Override

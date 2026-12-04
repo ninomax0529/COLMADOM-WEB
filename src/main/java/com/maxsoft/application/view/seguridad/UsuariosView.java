@@ -44,11 +44,14 @@ public class UsuariosView extends VerticalLayout {
     private final UsuarioService usuarioService;
     private final Grid<Usuario> grid = new Grid<>(Usuario.class, false);
 
-    public UsuariosView(UsuarioService usuarioService) {
+    public UsuariosView(UsuarioService usuarioService,
+            com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService bitacora) {
         this.usuarioService = usuarioService;
 
         setSizeFull();
-        EstiloConsulta.aplicarVista(this, null);
+        com.vaadin.flow.component.tabs.TabSheet tabs = new com.vaadin.flow.component.tabs.TabSheet();
+        tabs.setSizeFull();
+        EstiloConsulta.aplicarVista(this, tabs);
 
         H2 titulo = new H2("Usuarios del sistema");
         titulo.addClassName("fv-titulo");
@@ -63,8 +66,24 @@ public class UsuariosView extends VerticalLayout {
         barra.setWidthFull();
 
         configurarGrid();
-        add(titulo, barra, grid);
-        setFlexGrow(1, grid);
+        VerticalLayout pestanaUsuarios = new VerticalLayout(barra, grid);
+        pestanaUsuarios.setSizeFull();
+        pestanaUsuarios.setPadding(false);
+        pestanaUsuarios.setFlexGrow(1, grid);
+        tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.USERS, "Usuarios"), pestanaUsuarios);
+        // La bitácora se arma al abrir su pestaña (no consulta si no se mira)
+        VerticalLayout pestanaBitacora = new VerticalLayout();
+        pestanaBitacora.setSizeFull();
+        pestanaBitacora.setPadding(false);
+        tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.CLIPBOARD_TEXT, "Bitácora de acceso"), pestanaBitacora);
+        tabs.addSelectedChangeListener(e -> {
+            if (tabs.getSelectedIndex() == 1 && pestanaBitacora.getComponentCount() == 0) {
+                pestanaBitacora.add(new BitacoraAccesoPanel(bitacora));
+            }
+        });
+
+        add(titulo, tabs);
+        setFlexGrow(1, tabs);
         cargar();
     }
 
