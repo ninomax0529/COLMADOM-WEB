@@ -20,9 +20,33 @@ public class UsuarioActual {
     public static final String SISTEMA = "SISTEMA";
 
     private final UsuarioRepo usuarioRepo;
+    private final com.maxsoft.application.servicio.interfaces.seguridad.PermisoRolService permisoRol;
 
-    public UsuarioActual(UsuarioRepo usuarioRepo) {
+    public UsuarioActual(UsuarioRepo usuarioRepo,
+            com.maxsoft.application.servicio.interfaces.seguridad.PermisoRolService permisoRol) {
         this.usuarioRepo = usuarioRepo;
+        this.permisoRol = permisoRol;
+    }
+
+    /**
+     * El rol del conectado según su sesión (el más alto que tenga); vacío sin
+     * sesión. Un cambio de rol aplica al volver a entrar.
+     */
+    public Optional<com.maxsoft.application.enums.RolUsuario> rol() {
+        for (com.maxsoft.application.enums.RolUsuario r : com.maxsoft.application.enums.RolUsuario.values()) {
+            if (tieneRol(r.name())) {
+                return Optional.of(r); // values() va de mayor a menor
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Si el conectado tiene el permiso según la matriz vigente (un cambio del
+     * administrador aplica en el siguiente clic).
+     */
+    public boolean tienePermiso(com.maxsoft.application.enums.Permiso permiso) {
+        return rol().map(r -> permisoRol.tiene(r, permiso)).orElse(false);
     }
 
     /** Login del usuario conectado en esta petición, si hay. */
