@@ -69,4 +69,11 @@ public class SesionUsuario {
         login().ifPresent(l -> bitacora.registrar(com.maxsoft.application.enums.EventoAcceso.SALIDA, l, null));
         authenticationContext.logout();
     }
+
+    /** Cierra la sesión porque nadie usó la pantalla en el tiempo permitido. */
+    public void cerrarPorInactividad(int minutos) {
+        login().ifPresent(l -> bitacora.registrar(com.maxsoft.application.enums.EventoAcceso.SESION_VENCIDA, l,
+                minutos + " minutos sin uso"));
+        authenticationContext.logout();
+    }
 }

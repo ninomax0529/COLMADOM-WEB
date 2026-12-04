@@ -7,6 +7,7 @@ public enum EventoAcceso {
     BLOQUEADO("Bloqueado", true),
     DESHABILITADO("Deshabilitado", true),
     SALIDA("Salió", false),
+    SESION_VENCIDA("Sesión vencida por inactividad", false),
     AUTORIZACION("Autorización de supervisor", false),
     AUTORIZACION_FALLIDA("Autorización fallida", true),
     CAMBIO_CLAVE("Cambió su clave", false),
