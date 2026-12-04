@@ -45,7 +45,9 @@ public class UsuariosView extends VerticalLayout {
     private final Grid<Usuario> grid = new Grid<>(Usuario.class, false);
 
     public UsuariosView(UsuarioService usuarioService,
-            com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService bitacora) {
+            com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService bitacora,
+            com.maxsoft.application.servicio.interfaces.seguridad.PermisoRolService permisoRol,
+            com.maxsoft.application.servicio.interfaces.seguridad.AdministracionPermisosService administracion) {
         this.usuarioService = usuarioService;
 
         setSizeFull();
@@ -60,8 +62,8 @@ public class UsuariosView extends VerticalLayout {
         btnNuevo.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
         HorizontalLayout barra = new HorizontalLayout(btnNuevo, EstiloConsulta.ayuda(
-                "Administrador: todo. Supervisor: lo del cajero más anular, cerrar caja, inventario y autorizar. "
-                + "Cajero: vender y cobrar. Los usuarios no se borran: se deshabilitan."));
+                "Administrador: todo. Lo que puede hacer el Supervisor y el Cajero se ajusta en la pestaña "
+                + "«Permisos». Los usuarios no se borran: se deshabilitan."));
         barra.setAlignItems(Alignment.CENTER);
         barra.setWidthFull();
 
@@ -76,9 +78,17 @@ public class UsuariosView extends VerticalLayout {
         pestanaBitacora.setSizeFull();
         pestanaBitacora.setPadding(false);
         tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.CLIPBOARD_TEXT, "Bitácora de acceso"), pestanaBitacora);
+        VerticalLayout pestanaPermisos = new VerticalLayout();
+        pestanaPermisos.setSizeFull();
+        pestanaPermisos.setPadding(false);
+        tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.LOCK, "Permisos"), pestanaPermisos);
         tabs.addSelectedChangeListener(e -> {
-            if (tabs.getSelectedIndex() == 1 && pestanaBitacora.getComponentCount() == 0) {
+            if (tabs.getSelectedIndex() == 1) {
+                // Se rehace al volver, así muestra los cambios de permisos recién guardados
+                pestanaBitacora.removeAll();
                 pestanaBitacora.add(new BitacoraAccesoPanel(bitacora));
+            } else if (tabs.getSelectedIndex() == 2 && pestanaPermisos.getComponentCount() == 0) {
+                pestanaPermisos.add(new PermisosPanel(permisoRol, administracion, usuarioService));
             }
         });
 

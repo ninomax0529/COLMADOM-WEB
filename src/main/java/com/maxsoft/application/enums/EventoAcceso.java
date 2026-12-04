@@ -11,7 +11,8 @@ public enum EventoAcceso {
     AUTORIZACION("Autorización de supervisor", false),
     AUTORIZACION_FALLIDA("Autorización fallida", true),
     CAMBIO_CLAVE("Cambió su clave", false),
-    CLAVE_RESTABLECIDA("Clave restablecida", false);
+    CLAVE_RESTABLECIDA("Clave restablecida", false),
+    PERMISOS_CAMBIADOS("Cambio de permisos", false);
 
     private final String descripcion;
     /** Se resalta en la pantalla (fallos y bloqueos). */
