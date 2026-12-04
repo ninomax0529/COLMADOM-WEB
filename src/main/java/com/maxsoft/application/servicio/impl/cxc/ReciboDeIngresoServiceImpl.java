@@ -130,7 +130,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public ReciboDeIngreso anularReciboDeIngreso(Integer id, String motivo, String usuario) {
-        permisos.exigirSupervisor("Anular recibos de ingreso");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXC_ANULAR_RECIBO);
 
         String user = usuarioActual.nombre(usuario);
         ReciboDeIngreso recibo = repo.findById(id)
@@ -178,7 +178,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public int anularRecibosLiquidacionDelivery(Integer codigoFactura, String motivo, String usuario) {
-        permisos.exigirSupervisor("Anular recibos de delivery");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_ANULAR_LIQUIDACION);
 
         String user = usuarioActual.nombre(usuario);
         List<ReciboDeIngreso> recibos = repo.findVigentesPorFacturaYConcepto(codigoFactura, CONCEPTO_RECIBO_LIQUIDACION);
@@ -326,6 +326,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Override
     public ReciboDeIngreso registrarCobroCliente(ReciboDeIngreso recibo, List<DetalleReciboDeIngreso> detalles,
             boolean enEfectivo, String usuario) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXC_COBRAR);
 
         // El efectivo entra a la gaveta: hace falta un turno abierto antes de tocar nada
         CajaTurno turno = null;

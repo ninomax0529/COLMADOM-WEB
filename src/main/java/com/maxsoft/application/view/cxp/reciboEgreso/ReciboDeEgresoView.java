@@ -50,7 +50,8 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.CXP_VER)
+@jakarta.annotation.security.PermitAll
 @Route(value = "cxp/reciboDeEgreso")
 @PageTitle("Consulta Recibo de Egreso")
 public class ReciboDeEgresoView extends VerticalLayout {

@@ -28,6 +28,7 @@ import java.util.List;
  * Estado de cuenta del cliente: facturas a crédito, pagos y balance, más el
  * histórico de cambios de su límite de crédito.
  */
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.CXC_VER)
 @jakarta.annotation.security.PermitAll
 @Route(value = "cxc/estadoCuenta")
 @PageTitle("Estado de Cuenta")

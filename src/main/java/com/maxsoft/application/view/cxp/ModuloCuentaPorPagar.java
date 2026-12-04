@@ -31,7 +31,8 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Cuenta por Pagar")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(modulos = com.maxsoft.application.enums.ModuloSistema.CXP)
+@jakarta.annotation.security.PermitAll
 @Route("mdlCxp")
 @Layout(value = "cxp")
 @Menu(order = 5, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)

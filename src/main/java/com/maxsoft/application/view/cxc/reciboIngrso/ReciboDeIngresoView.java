@@ -46,6 +46,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.CXC_VER)
 @jakarta.annotation.security.PermitAll
 @Route(value = "cxc/reciboDeIngreso")
 @PageTitle("Consulta Recibo de Ingreso")
@@ -398,7 +399,7 @@ public class ReciboDeIngresoView extends VerticalLayout {
                     : "Anular recibo");
 
             // Anular es de supervisor
-            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tieneRol(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR));
+            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CXC_ANULAR_RECIBO));
             acciones.add(btnVer, btnAnular);
             return acciones;
         })).setHeader("Acciones").setKey("acciones").setSortable(false);

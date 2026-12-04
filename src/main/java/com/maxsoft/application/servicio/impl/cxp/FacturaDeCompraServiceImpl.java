@@ -155,7 +155,7 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public FacturaDeCompra anularFactura(Integer idFactura, String motivoAnulacion) {
-        permisos.exigirSupervisor("Anular facturas de compra");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXP_ANULAR);
 
         FacturaDeCompra factura = repo.findById(idFactura)
                 .orElseThrow(() -> new IllegalArgumentException("La factura de compra #" + idFactura + " no existe."));

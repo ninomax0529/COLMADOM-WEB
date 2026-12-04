@@ -45,7 +45,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.CXP_PAGAR)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Registro Recibo de Egreso")
 @Route(value = "cxp/registroReciboEgreso")
 public class RegistroReciboDeEgresoView extends VerticalLayout {

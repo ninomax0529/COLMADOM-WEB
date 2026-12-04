@@ -180,7 +180,7 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
     @Transactional(rollbackFor = Exception.class)
     public CuentaPorCobrar registrarAjuste(Integer cliente, BigDecimal monto, boolean esDebito,
             String concepto, String usuario) {
-        permisos.exigirSupervisor("Ajustar la cuenta de un cliente");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXC_AJUSTE);
 
         BigDecimal valor = nz(monto);
         if (valor.signum() <= 0) {
@@ -272,7 +272,7 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
     @Transactional(rollbackFor = Exception.class)
     public void registrarCambioLimite(Integer cliente, BigDecimal limiteAnterior, BigDecimal limiteNuevo,
             String motivo, String usuario) {
-        permisos.exigirSupervisor("Cambiar el límite de crédito");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR);
 
         if (iguales(limiteAnterior, limiteNuevo)) {
             return;

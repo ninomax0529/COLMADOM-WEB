@@ -29,6 +29,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Cuenta por Cobrar")
+@com.maxsoft.application.seguridad.RequierePermiso(modulos = com.maxsoft.application.enums.ModuloSistema.CXC)
 @jakarta.annotation.security.PermitAll
 @Route("mdlCxc")
 @Layout(value = "cxc")

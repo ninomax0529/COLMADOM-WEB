@@ -135,7 +135,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     @Override
     public ReciboDeEgreso registrarPagoProveedor(ReciboDeEgreso recibo, List<DetalleReciboDeEgreso> detalles,
             boolean enEfectivo, String usuario) {
-        permisos.exigirSupervisor("Pagar a proveedores");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXP_PAGAR);
 
         String user = usuarioActual.nombre(usuario);
 
@@ -188,7 +188,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
 
     @Override
     public ReciboDeEgreso anularReciboDeEgreso(Integer id) {
-        permisos.exigirSupervisor("Anular recibos de egreso");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXP_ANULAR);
         return anularReciboDeEgreso(id, null, usuarioActual.nombre(null));
     }
 
@@ -200,7 +200,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public ReciboDeEgreso anularReciboDeEgreso(Integer id, String motivo, String usuario) {
-        permisos.exigirSupervisor("Anular recibos de egreso");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CXP_ANULAR);
 
         ReciboDeEgreso recibo = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("El recibo de egreso #" + id + " no existe."));
