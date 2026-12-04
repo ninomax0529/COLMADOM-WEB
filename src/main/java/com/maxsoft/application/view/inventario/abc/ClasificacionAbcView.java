@@ -277,6 +277,7 @@ public class ClasificacionAbcView extends VerticalLayout implements com.vaadin.f
 
         Button btnAplicar = new Button("Aplicar sugeridos", VaadinIcon.CHECK.create(), e -> confirmarAplicarSugeridos());
         btnAplicar.setTooltipText("Copia el mínimo y el máximo sugeridos a los artículos que se ven en la lista");
+        btnAplicar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR));
 
         HorizontalLayout barra = new HorizontalLayout(cbClase, txtBuscar, chkPorReponer, chkSinMovimiento,
                 btnRecalcular, btnAplicar,

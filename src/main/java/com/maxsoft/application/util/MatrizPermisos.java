@@ -15,6 +15,7 @@ import java.util.Set;
  * <li>Administrador: siempre todos.</li>
  * <li>Permiso no editable (Seguridad): solo el Administrador, aunque haya una
  * fila que diga otra cosa.</li>
+ * <li>Rol de solo lectura (Auditor): nunca un permiso de tipo Acción.</li>
  * <li>Con cambio guardado: vale el cambio; sin él, el predeterminado.</li>
  * </ul>
  */
@@ -41,6 +42,8 @@ public final class MatrizPermisos {
                     permitido = true;
                 } else if (!p.isEditable()) {
                     permitido = false;
+                } else if (rol.soloLectura() && p.getTipo() == Permiso.Tipo.ACCION) {
+                    permitido = false; // el Auditor solo mira, aunque haya una fila que diga otra cosa
                 } else {
                     Boolean cambio = delRol.get(p);
                     permitido = cambio != null ? cambio : p.predeterminados().contains(rol);

@@ -46,6 +46,35 @@ class MatrizPermisosTest {
     }
 
     @Test
+    void auditorVeTodasLasPantallasYNingunaAccion() {
+        MatrizPermisos m = MatrizPermisos.predeterminada();
+        for (Permiso p : Permiso.values()) {
+            boolean esperado = p.getTipo() == Permiso.Tipo.VER && p.getModulo() != ModuloSistema.SEGURIDAD;
+            assertEquals(esperado, m.tiene(RolUsuario.AUDITOR, p), p.name());
+        }
+        assertFalse(m.tiene(RolUsuario.AUDITOR, Permiso.VENTA_POS), "el auditor no vende");
+    }
+
+    @Test
+    void auditorNuncaRecibeAccionesAunqueSeGuarden() {
+        MatrizPermisos m = MatrizPermisos.resolver(Map.of(RolUsuario.AUDITOR,
+                Map.of(Permiso.VENTA_ANULAR, true, Permiso.CXC_COBRAR, true, Permiso.CXC_VER, false)));
+        assertFalse(m.tiene(RolUsuario.AUDITOR, Permiso.VENTA_ANULAR));
+        assertFalse(m.tiene(RolUsuario.AUDITOR, Permiso.CXC_COBRAR));
+        assertFalse(m.tiene(RolUsuario.AUDITOR, Permiso.CXC_VER), "una pantalla sí se le puede quitar");
+    }
+
+    @Test
+    void auditorFueraDeLaEscalera() {
+        for (RolUsuario r : RolUsuario.values()) {
+            assertEquals(r == RolUsuario.AUDITOR, r.incluidos().contains(RolUsuario.AUDITOR), r.name());
+        }
+        assertEquals(java.util.List.of(RolUsuario.AUDITOR), RolUsuario.AUDITOR.incluidos());
+        assertFalse(RolUsuario.AUDITOR.esSupervisor());
+        assertTrue(RolUsuario.AUDITOR.soloLectura());
+    }
+
+    @Test
     void seguridadNuncaSeDaAOtroRol() {
         MatrizPermisos m = MatrizPermisos.resolver(Map.of(RolUsuario.SUPERVISOR,
                 Map.of(Permiso.SEGURIDAD_USUARIOS, true)));

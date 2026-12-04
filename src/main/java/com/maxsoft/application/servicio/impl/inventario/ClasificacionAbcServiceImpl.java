@@ -28,6 +28,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ClasificacionAbcServiceImpl implements ClasificacionAbcService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
+
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ClasificacionAbcServiceImpl.class);
 
     private static final ZoneId ZONA = ZoneId.of("America/Santo_Domingo");
@@ -103,6 +106,7 @@ public class ClasificacionAbcServiceImpl implements ClasificacionAbcService {
 
     @Override
     public int aplicarSugeridos(java.util.Collection<Integer> codigosArticulo) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
         if (codigosArticulo == null || codigosArticulo.isEmpty()) {
             return 0;
         }

@@ -103,6 +103,10 @@ public enum Permiso {
         this.tipo = tipo;
         this.predeterminados = roles.length == 0 ? EnumSet.noneOf(RolUsuario.class)
                 : EnumSet.copyOf(Arrays.asList(roles));
+        // El Auditor ve por defecto todas las pantallas (menos Seguridad); nunca tiene acciones
+        if (tipo == Tipo.VER && modulo != ModuloSistema.SEGURIDAD) {
+            this.predeterminados.add(RolUsuario.AUDITOR);
+        }
     }
 
     public ModuloSistema getModulo() {

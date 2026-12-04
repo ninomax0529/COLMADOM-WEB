@@ -62,8 +62,8 @@ public class UsuariosView extends VerticalLayout {
         btnNuevo.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
         HorizontalLayout barra = new HorizontalLayout(btnNuevo, EstiloConsulta.ayuda(
-                "Administrador: todo. Lo que puede hacer el Supervisor y el Cajero se ajusta en la pestaña "
-                + "«Permisos». Los usuarios no se borran: se deshabilitan."));
+                "Administrador: todo. Auditor: solo mira, no puede hacer operaciones. Lo que puede cada rol se"
+                + " ajusta en la pestaña «Permisos». Los usuarios no se borran: se deshabilitan."));
         barra.setAlignItems(Alignment.CENTER);
         barra.setWidthFull();
 

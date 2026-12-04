@@ -45,8 +45,9 @@ public class PermisosPanel extends VerticalLayout {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PermisosPanel.class);
 
     /** Roles que el administrador puede cambiar, en el orden de las columnas. */
-    private static final List<RolUsuario> EDITABLES = List.of(RolUsuario.SUPERVISOR, RolUsuario.CAJERO);
-    private static final String COLUMNAS = "minmax(200px, 1fr) 120px 120px 120px";
+    private static final List<RolUsuario> EDITABLES = List.of(RolUsuario.SUPERVISOR, RolUsuario.CAJERO,
+            RolUsuario.AUDITOR);
+    private static final String COLUMNAS = "minmax(200px, 1fr) 110px 110px 110px 110px";
 
     private final PermisoRolService permisoRol;
     private final AdministracionPermisosService administracion;
@@ -105,7 +106,8 @@ public class PermisosPanel extends VerticalLayout {
 
         Span ayuda = EstiloConsulta.ayuda("Marque qué puede hacer cada rol. «Pantalla» deja abrirla; «Acción» deja"
                 + " hacer la operación. En el punto de venta, si el cajero no tiene la acción, se le pide la clave"
-                + " de alguien que sí. Los cambios aplican en el siguiente clic de cada usuario.");
+                + " de alguien que sí. El Auditor solo puede tener pantallas. Los cambios aplican en el siguiente"
+                + " clic de cada usuario.");
 
         Div matriz = new Div();
         matriz.setWidthFull();
@@ -146,7 +148,15 @@ public class PermisosPanel extends VerticalLayout {
         d.add(new Span("Permiso"));
         d.add(centrado(new Span(RolUsuario.ADMINISTRADOR.getDescripcion())));
         for (RolUsuario r : EDITABLES) {
-            d.add(centrado(new Span(r.getDescripcion())));
+            Span s = new Span(r.getDescripcion());
+            if (r.soloLectura()) {
+                Span nota = new Span("solo lectura");
+                nota.getStyle().set("display", "block").set("font-size", "var(--lumo-font-size-xxs)")
+                        .set("font-weight", "400").set("color", "var(--lumo-secondary-text-color)");
+                d.add(centrado(new Div(s, nota)));
+            } else {
+                d.add(centrado(s));
+            }
         }
         d.getStyle().set("position", "sticky").set("top", "0").set("z-index", "1")
                 .set("background", "var(--lumo-base-color)").set("font-weight", "600")
@@ -190,6 +200,9 @@ public class PermisosPanel extends VerticalLayout {
             if (!p.isEditable()) {
                 cb.setEnabled(false);
                 cb.setTooltipText("Solo el Administrador");
+            } else if (r.soloLectura() && p.getTipo() == Permiso.Tipo.ACCION) {
+                cb.setEnabled(false);
+                cb.setTooltipText("El " + r.getDescripcion() + " es de solo lectura: no puede tener acciones");
             } else {
                 cb.addValueChangeListener(e -> {
                     if (e.isFromClient()) {

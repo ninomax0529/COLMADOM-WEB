@@ -72,7 +72,9 @@ public class AdministracionPermisosServiceImpl implements AdministracionPermisos
                 if (!p.isEditable()) {
                     continue;
                 }
-                boolean quiere = e.getValue().contains(p);
+                // Un rol de solo lectura nunca recibe acciones
+                boolean quiere = e.getValue().contains(p)
+                        && !(rol.soloLectura() && p.getTipo() == Permiso.Tipo.ACCION);
                 boolean predeterminado = p.predeterminados().contains(rol);
                 PermisoRol fila = filas.get(p);
                 if (quiere == predeterminado) {
