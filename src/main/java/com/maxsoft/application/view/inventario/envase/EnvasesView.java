@@ -39,7 +39,8 @@ import java.util.Map;
  * cuentan los vacíos y se dan de baja los rotos; las ventas y la recepción
  * de mercancía los moverán en las fases siguientes.
  */
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ENVASES)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Envases Retornables | MaxSoft ERP")
 @Route(value = "inventario/envases")
 public class EnvasesView extends VerticalLayout {

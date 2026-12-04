@@ -58,7 +58,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
     @Override
     public ArticuloEmpaque guardar(ArticuloEmpaque empaque) {
-        permisos.exigirSupervisor("Guardar presentaciones");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
 
         if (empaque.getArticulo() == null || empaque.getUnidadEmpaque() == null) {
             throw new IllegalArgumentException("El artículo y la unidad de empaque son obligatorios.");
@@ -72,7 +72,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
     @Override
     public void guardarLista(List<ArticuloEmpaque> empaques, String usuario) {
-        permisos.exigirSupervisor("Guardar presentaciones");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
         for (ArticuloEmpaque emp : empaques) {
             guardar(emp);
         }
@@ -80,7 +80,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
 
     @Override
     public void eliminar(Integer codigo) {
-        permisos.exigirSupervisor("Eliminar presentaciones");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
         repo.deleteById(codigo);
     }
 
@@ -113,7 +113,7 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
     @Transactional
     @Override
     public void actualizarCodigoBarra(Integer empaqueId, String nuevoCodigo) {
-        permisos.exigirSupervisor("Cambiar códigos de barra");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
         if (empaqueId == null || nuevoCodigo == null || nuevoCodigo.trim().isEmpty()) {
             throw new IllegalArgumentException("El ID del empaque o el nuevo código no pueden estar vacíos");
         }

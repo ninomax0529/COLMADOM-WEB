@@ -54,7 +54,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_TRASLADOS)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Traslado de Inventario | MaxSoft ERP")
 @Route(value = "inventario/registroTraslado")
 public class TrasladoInventarioView extends VerticalLayout implements HasUrlParameter<String> {

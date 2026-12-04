@@ -17,7 +17,8 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.router.Route;
 
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_VER)
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/popuArticulo1")
 public class PopuView extends VerticalLayout {
     

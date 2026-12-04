@@ -41,7 +41,8 @@ import java.util.Map;
  * en riesgo de convertirse en merma (lotes vencidos o que vencen pronto).
  * Las mermas anuladas no cuentan.
  */
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ANALISIS)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Análisis de Merma | MaxSoft ERP")
 @Route(value = "inventario/analisisMerma")
 public class AnalisisMermaView extends VerticalLayout {

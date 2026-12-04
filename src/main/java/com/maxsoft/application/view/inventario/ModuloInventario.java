@@ -48,7 +48,8 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Inventario")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(modulos = com.maxsoft.application.enums.ModuloSistema.INVENTARIO)
+@jakarta.annotation.security.PermitAll
 @Route("mdlInv")
 //@JsModule("./gestion-colmado/themes/views/inventario-view.css")
 @Layout(value = "inventario")

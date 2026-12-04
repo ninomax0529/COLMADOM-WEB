@@ -53,7 +53,7 @@ public class TrasladoInventarioServiceImpl implements TrasladoInventarioService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public TrasladoInventario procesarTraslado(TrasladoInventario traslado) {
-        permisos.exigirSupervisor("Trasladar inventario");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_TRASLADOS);
 
         // -----------------------------------------------------------------
         // 1. VALIDACIONES DE NEGOCIO PREVIAS

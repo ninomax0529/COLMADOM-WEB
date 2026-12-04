@@ -142,7 +142,7 @@ public class LoteServiceImpl implements LoteService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Lote cambiarVencimiento(Integer codigoLote, LocalDate fechaVencimiento, String usuario) {
-        permisos.exigirSupervisor("Cambiar vencimientos");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_LOTES);
         Lote lote = codigoLote == null ? null : loteRepo.findById(codigoLote).orElse(null);
         if (lote == null) {
             throw new IllegalArgumentException("El lote no existe.");

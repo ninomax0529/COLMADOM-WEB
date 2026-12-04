@@ -38,7 +38,7 @@ public class AjusteInventarioServiceImpl implements AjusteInventarioService {
     public AjusteInventario procesarAjusteTransaccional(AjusteInventario ajuste,
             List<DetalleAjusteInventario> detalles,
             String usuario) {
-        permisos.exigirSupervisor("Ajustar inventario");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_AJUSTES);
 
         // 1. Validaciones de entrada
         if (detalles == null || detalles.isEmpty()) {
@@ -74,7 +74,7 @@ public class AjusteInventarioServiceImpl implements AjusteInventarioService {
 
     @Override
     public AjusteInventario guardar(AjusteInventario obj) {
-        permisos.exigirSupervisor("Ajustar inventario");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_AJUSTES);
         return ajusteRepo.save(obj);
     }
 

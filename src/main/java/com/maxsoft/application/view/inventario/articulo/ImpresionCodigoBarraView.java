@@ -62,7 +62,8 @@ import java.util.Objects;
  * se generan en PDF al tamaño exacto (rollo o carta) con el código de barras
  * de la presentación; si no tiene uno, con su código interno.
  */
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_VER)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Impresión de Códigos de Barra")
 @Route(value = "inventario/codigoBarra")
 public class ImpresionCodigoBarraView extends VerticalLayout {

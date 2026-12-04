@@ -88,7 +88,7 @@ public class SalidaInventarioServiceImpl implements SalidaInventarioService {
     @Transactional(rollbackFor = Exception.class)
     public SalidaInventario guardar(SalidaInventario obj, String usuario) {
         // Salida/entrada manual desde la pantalla: es de supervisor
-        permisos.exigirSupervisor("Registrar salidas de inventario");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS);
         return guardarDocumento(obj, usuario);
     }
 

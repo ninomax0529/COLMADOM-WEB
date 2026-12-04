@@ -61,7 +61,7 @@ public class MermaServiceImpl implements MermaService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public Merma procesarMerma(Merma merma, List<DetalleMerma> detalles, String usuario) {
-        permisos.exigirSupervisor("Registrar mermas");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_MERMAS);
 
         detalles.forEach(d -> {
             d.setCodigo(null);
@@ -84,7 +84,7 @@ public class MermaServiceImpl implements MermaService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public Merma anular(Integer codigoMerma, String motivo, String usuario) {
-        permisos.exigirSupervisor("Anular mermas");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_MERMAS);
 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");

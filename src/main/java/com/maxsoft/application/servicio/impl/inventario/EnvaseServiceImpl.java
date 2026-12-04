@@ -213,7 +213,7 @@ public class EnvaseServiceImpl implements EnvaseService {
     @Override
     @Transactional
     public Envase guardar(Envase datos) {
-        permisos.exigirSupervisor("Guardar envases");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ENVASES);
 
         String nombre = datos.getNombre() == null ? "" : datos.getNombre().trim();
         if (nombre.isEmpty()) {

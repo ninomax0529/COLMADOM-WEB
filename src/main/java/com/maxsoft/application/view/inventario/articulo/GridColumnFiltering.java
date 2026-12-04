@@ -34,7 +34,8 @@ import java.util.List;
 import java.util.function.Consumer;
 
 //@Route("grid-column-filtering")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_VER)
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/articulos")
 public final class GridColumnFiltering extends Div {
 

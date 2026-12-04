@@ -127,7 +127,7 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ResultadoConteo guardar(Integer codigoAlmacen, List<LineaConteo> lineas, String usuario) {
-        permisos.exigirSupervisor("Guardar conteos");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_CONTEO);
         if (codigoAlmacen == null) {
             throw new IllegalArgumentException("Seleccione el almacén que contó.");
         }

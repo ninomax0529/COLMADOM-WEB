@@ -41,7 +41,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_VER)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Asignación de Artículos por Almacén")
 @Route(value = "inventario/articuloalmacen")
 public class ArticuloAlmacenView extends VerticalLayout {

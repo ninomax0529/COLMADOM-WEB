@@ -42,7 +42,8 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_MERMAS)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Merma de Inventario")
 @Route(value = "inventario/merma")
 public class MermaView extends VerticalLayout {

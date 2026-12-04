@@ -45,7 +45,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Registro Salida de Inventario")
 @Route(value = "inventario/registroSalida")
 public class RegistroSalidaDeIventarioView extends VerticalLayout {

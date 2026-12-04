@@ -39,7 +39,7 @@ public class TipoMermaServiceImpl implements TipoMermaService {
     @Override
     @Transactional
     public TipoMerma guardar(TipoMerma tipoMerma) {
-        permisos.exigirSupervisor("Guardar tipos de merma");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_MERMAS);
         if (tipoMerma == null || tipoMerma.getDescripcion() == null || tipoMerma.getDescripcion().isBlank()) {
             throw new IllegalArgumentException("La descripción del tipo de merma es obligatoria.");
         }

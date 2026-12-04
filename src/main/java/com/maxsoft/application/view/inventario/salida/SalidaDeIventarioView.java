@@ -49,7 +49,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Salida de Inventario")
 @Route(value = "inventario/salida")
 

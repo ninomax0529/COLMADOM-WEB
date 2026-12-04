@@ -52,7 +52,7 @@ public class ArticuloServiceImpl implements ArticuloService {
 
     @Override
     public Articulo guardar(Articulo art) {
-        permisos.exigirSupervisor("Guardar artículos");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
 
         if (art != null) {
             art.setDescripcion(normalizarNombre(art.getDescripcion()));
@@ -85,7 +85,7 @@ public class ArticuloServiceImpl implements ArticuloService {
 
     @Override
     public void eliminarArticulo(int codigo) {
-        permisos.exigirSupervisor("Eliminar artículos");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
 
         repo.deleteById(codigo);
     }
@@ -98,7 +98,7 @@ public class ArticuloServiceImpl implements ArticuloService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Articulo guardarArticuloCompleto(ArticuloRegistroDTO dto) {
-        permisos.exigirSupervisor("Guardar artículos");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR);
 
         // 1. Validaciones
         if (dto == null || dto.getArticulo() == null) {

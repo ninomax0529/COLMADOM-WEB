@@ -45,7 +45,8 @@ import java.util.stream.Collectors;
  * botón "Recalcular ahora" lo adelanta.
  */
 @PageTitle("Clasificación ABC | MaxSoft ERP")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.INV_ANALISIS)
+@jakarta.annotation.security.PermitAll
 @Route(value = "inventario/clasificacionAbc")
 public class ClasificacionAbcView extends VerticalLayout implements com.vaadin.flow.router.BeforeEnterObserver {
 
