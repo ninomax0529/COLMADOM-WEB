@@ -24,7 +24,8 @@ import com.vaadin.flow.router.PageTitle;
 //import org.vaadin.lineawesome.LineAwesomeIconUrl;
 
 @PageTitle("Gestion Delivery")
-@jakarta.annotation.security.RolesAllowed(com.maxsoft.application.enums.RolUsuario.R_SUPERVISOR)
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_CATALOGOS)
+@jakarta.annotation.security.PermitAll
 @Route(value = "delivery/gestionDelivery")
 
 public class DeliveryView extends VerticalLayout {

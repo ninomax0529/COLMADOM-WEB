@@ -35,7 +35,7 @@ public class DeliveryServiceImpl implements DeliveryService {
 
     @Override
     public Delivery guardar(Delivery obj) {
-        permisos.exigirSupervisor("Guardar motoristas");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_CATALOGOS);
         return repo.save(obj);
     }
 

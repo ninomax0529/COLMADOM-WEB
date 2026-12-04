@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @PageTitle("Monitor de Deliveries")
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_MONITOR)
 @jakarta.annotation.security.PermitAll
 @Route(value = "delivery/monitorDelivery")
 //@Menu(order = 6, icon = LineAwesomeIconUrl.MAP_MARKED_ALT_SOLID)

@@ -33,6 +33,7 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
  * @author maximilianoalmonte
  */
 @PageTitle("Delivery")
+@com.maxsoft.application.seguridad.RequierePermiso(modulos = com.maxsoft.application.enums.ModuloSistema.DELIVERY)
 @jakarta.annotation.security.PermitAll
 @Route("mdlDelivery")
 @Layout(value = "delivery")

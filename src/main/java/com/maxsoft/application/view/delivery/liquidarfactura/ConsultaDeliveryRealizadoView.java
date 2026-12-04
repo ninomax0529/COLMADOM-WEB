@@ -50,7 +50,8 @@ import java.util.List;
  * LIQUIDADO o ANULADO). Doble clic (o el ojo) sobre un delivery muestra la
  * factura en la pestaña "Detalle".
  */
-@PermitAll
+@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_MONITOR)
+@jakarta.annotation.security.PermitAll
 @PageTitle("Deliveries Realizados | MaxSoft ERP")
 @Route(value = "delivery/consultaDelivery")
 public class ConsultaDeliveryRealizadoView extends VerticalLayout {

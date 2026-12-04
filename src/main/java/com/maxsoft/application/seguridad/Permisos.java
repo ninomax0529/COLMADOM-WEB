@@ -1,7 +1,6 @@
 package com.maxsoft.application.seguridad;
 
 import com.maxsoft.application.enums.OperacionSupervisor;
-import com.maxsoft.application.enums.RolUsuario;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,18 +42,6 @@ public class Permisos {
 
         private static final long serialVersionUID = 1L;
         private final Map<OperacionSupervisor, Instant> hasta = new EnumMap<>(OperacionSupervisor.class);
-    }
-
-    /**
-     * Exige supervisor o administrador.
-     *
-     * @param que lo que se intenta hacer, para el mensaje
-     */
-    public void exigirSupervisor(String que) {
-        if (!usuarioActual.tieneRol(RolUsuario.R_SUPERVISOR)) {
-            log.warn("Acceso negado a {}: {} no es supervisor.", usuarioActual.login().orElse("(sin usuario)"), que);
-            throw new AccessDeniedException(que + " requiere un supervisor o administrador.");
-        }
     }
 
     /**

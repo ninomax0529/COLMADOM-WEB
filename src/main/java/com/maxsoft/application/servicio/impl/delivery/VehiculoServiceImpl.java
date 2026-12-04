@@ -23,7 +23,7 @@ public class VehiculoServiceImpl implements VehiculoService {
 
     @Override
     public Vehiculo guardar(Vehiculo obj) {
-        permisos.exigirSupervisor("Guardar vehículos");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_CATALOGOS);
         return repo.save(obj);
     }
 

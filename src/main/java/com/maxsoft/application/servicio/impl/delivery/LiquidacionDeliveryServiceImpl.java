@@ -282,7 +282,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     @Override
     public LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
             BigDecimal efectivoRecibido, String observacion, String usuario) {
-        permisos.exigirSupervisor("Liquidar delivery");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_LIQUIDAR);
 
         return liquidar(motorista, codigosFactura, Map.of(), efectivoRecibido, BigDecimal.ZERO, null,
                 false, observacion, usuario);
@@ -292,7 +292,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     public LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
             Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
             String observacion, String usuario) {
-        permisos.exigirSupervisor("Liquidar delivery");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_LIQUIDAR);
 
         return liquidar(motorista, codigosFactura, clientesCredito, efectivoRecibido, BigDecimal.ZERO, null,
                 false, observacion, usuario);
@@ -303,7 +303,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
             BigDecimal transferenciaRecibida, String referenciaTransferencia,
             boolean cargarFaltante, String observacion, String usuario) {
-        permisos.exigirSupervisor("Liquidar delivery");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_LIQUIDAR);
 
         return liquidar(motorista, codigosFactura, clientesCredito, efectivoRecibido, transferenciaRecibida,
                 referenciaTransferencia, cargarFaltante, observacion, null, usuario);
@@ -316,7 +316,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             BigDecimal transferenciaRecibida, String referenciaTransferencia,
             boolean cargarFaltante, String observacion, Map<Integer, Integer> vaciosEntregados,
             String usuario) {
-        permisos.exigirSupervisor("Liquidar delivery");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_LIQUIDAR);
 
         Map<Integer, Cliente> credito = clientesCredito != null ? clientesCredito : Map.of();
         BigDecimal transferencia = transferenciaRecibida != null ? transferenciaRecibida : BigDecimal.ZERO;
@@ -544,7 +544,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public LiquidacionDelivery anularLiquidacion(Integer codigoLiquidacion, String motivo, String usuario) {
-        permisos.exigirSupervisor("Anular liquidaciones");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_ANULAR_LIQUIDACION);
 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");
@@ -696,7 +696,7 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CuentaMotorista registrarAbonoMotorista(Delivery motorista, BigDecimal monto, String nota, String usuario) {
-        permisos.exigirSupervisor("Registrar abonos de motorista");
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_ABONO_MOTORISTA);
 
         if (motorista == null) {
             throw new IllegalArgumentException("Seleccione el motorista.");
