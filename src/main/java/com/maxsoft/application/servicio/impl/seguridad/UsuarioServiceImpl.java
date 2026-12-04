@@ -104,8 +104,6 @@ public class UsuarioServiceImpl implements UsuarioService {
         u.setNombre(n);
         u.setUsuario(l);
         u.setRol(Objects.requireNonNull(rol, "rol"));
-        // Compatibilidad: tipo_usuario "1" marcaba al supervisor
-        u.setTipoUsuario(rol.esSupervisor() ? "1" : "2");
         u.setContrasena(codificador.encode(claveInicial));
         u.setDebeCambiarClave(true);
         u.setHabilitado(true);
@@ -125,7 +123,6 @@ public class UsuarioServiceImpl implements UsuarioService {
         protegerUltimoAdministrador(u, rol, u.getHabilitado());
         u.setNombre(nombreValido(nombre));
         u.setRol(rol);
-        u.setTipoUsuario(rol.esSupervisor() ? "1" : "2");
         u.setFechaActualizacion(new Date());
         return u;
     }

@@ -5,12 +5,9 @@ package com.maxsoft.application.servicio.interfaces.venta;
  */
 public interface AutorizacionService {
 
-    /** tipo_usuario de los usuarios que pueden autorizar (administrador). */
-    String TIPO_SUPERVISOR = "1";
-
     /**
-     * Valida usuario y clave de un supervisor (usuario habilitado y de tipo
-     * administrador).
+     * Valida usuario y clave de un supervisor (usuario habilitado con rol
+     * Supervisor o Administrador).
      *
      * @return el nombre del supervisor, para dejarlo registrado
      * @throws IllegalArgumentException usuario o clave incorrectos, o el

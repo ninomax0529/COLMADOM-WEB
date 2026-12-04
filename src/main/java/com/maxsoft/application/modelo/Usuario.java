@@ -36,9 +36,6 @@ public class Usuario implements Serializable {
     @Size(max = 100)
     @Column(name = "nombre")
     private String nombre;
-    @Size(max = 100)
-    @Column(name = "tipo_usuario")
-    private String tipoUsuario;
     /** Rol: Administrador, Supervisor o Cajero. */
     @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
     @Column(name = "rol", nullable = false, length = 20)
@@ -91,13 +88,9 @@ public class Usuario implements Serializable {
     @OneToMany(mappedBy = "usuarioRecibe")
     private Collection<TrasladoInventario> trasladoInventarioCollection1;
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "usuario")
-    private Collection<UsuarioRol> usuarioRolCollection;
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "usuario")
     private Collection<AjusteInventario> ajusteInventarioCollection;
     @OneToMany(mappedBy = "usuario")
     private Collection<Merma> mermaCollection;
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "usuario")
-    private Collection<Rol> rolCollection;
     @OneToMany(mappedBy = "usuario")
     private Collection<SalidaInventario> salidaInventarioCollection;
     @OneToMany(mappedBy = "usuario")
@@ -125,14 +118,6 @@ public class Usuario implements Serializable {
         this.codigo = codigo;
     }
 
-
-    public String getTipoUsuario() {
-        return tipoUsuario;
-    }
-
-    public void setTipoUsuario(String tipoUsuario) {
-        this.tipoUsuario = tipoUsuario;
-    }
 
 
     public Date getFechaCreacion() {
@@ -192,14 +177,6 @@ public class Usuario implements Serializable {
         this.trasladoInventarioCollection1 = trasladoInventarioCollection1;
     }
 
-    public Collection<UsuarioRol> getUsuarioRolCollection() {
-        return usuarioRolCollection;
-    }
-
-    public void setUsuarioRolCollection(Collection<UsuarioRol> usuarioRolCollection) {
-        this.usuarioRolCollection = usuarioRolCollection;
-    }
-
     public Collection<AjusteInventario> getAjusteInventarioCollection() {
         return ajusteInventarioCollection;
     }
@@ -214,14 +191,6 @@ public class Usuario implements Serializable {
 
     public void setMermaCollection(Collection<Merma> mermaCollection) {
         this.mermaCollection = mermaCollection;
-    }
-
-    public Collection<Rol> getRolCollection() {
-        return rolCollection;
-    }
-
-    public void setRolCollection(Collection<Rol> rolCollection) {
-        this.rolCollection = rolCollection;
     }
 
     public Collection<SalidaInventario> getSalidaInventarioCollection() {
