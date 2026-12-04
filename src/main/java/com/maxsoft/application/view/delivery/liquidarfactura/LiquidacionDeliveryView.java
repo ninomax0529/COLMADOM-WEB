@@ -135,6 +135,7 @@ public class LiquidacionDeliveryView extends VerticalLayout {
         Button btnRefrescar = new Button("Refrescar", VaadinIcon.REFRESH.create(), e -> refrescarTodo());
 
         btnCobrarDeuda.addClickListener(e -> abrirDialogoAbono());
+        btnCobrarDeuda.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_ABONO_MOTORISTA));
         btnCuenta.addClickListener(e -> abrirCuentaMotorista());
 
         HorizontalLayout barra = new HorizontalLayout(motoristaCombo, btnRefrescar, btnCuenta, btnCobrarDeuda,

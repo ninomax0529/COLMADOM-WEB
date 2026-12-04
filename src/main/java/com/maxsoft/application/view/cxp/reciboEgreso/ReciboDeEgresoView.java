@@ -121,6 +121,7 @@ public class ReciboDeEgresoView extends VerticalLayout {
                 EstiloConsulta.panelDetalle(cabeceraDetalle, tarjetasDetalle, gridDetalle));
 
         botonera.getNuevo().addClickListener(e -> UI.getCurrent().navigate(RegistroReciboDeEgresoView.class));
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CXP_PAGAR));
 
         grid.addItemDoubleClickListener(c -> {
             if (c.getItem() != null) {
@@ -391,6 +392,7 @@ public class ReciboDeEgresoView extends VerticalLayout {
             btnAnular.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY_INLINE);
             btnAnular.setTooltipText("Anular recibo");
             btnAnular.setEnabled(!esAnulado(recibo));
+            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CXP_ANULAR));
 
             acciones.add(btnVer, btnAnular);
             return acciones;

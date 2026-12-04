@@ -100,6 +100,9 @@ public class ArticuloView extends VerticalLayout {
             UI.getCurrent().navigate(RegistrarArticuloViewV4.class, key);
 
         });
+        // Crear y editar artículos es de quien tenga el permiso
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista
+                .tienePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR));
 
     }
 
@@ -136,6 +139,8 @@ public class ArticuloView extends VerticalLayout {
 
             });
 
+            editar.setVisible(com.maxsoft.application.seguridad.AccesoVista
+                    .tienePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR));
             return new HorizontalLayout(editar);
         }).setHeader("Acciones");
 

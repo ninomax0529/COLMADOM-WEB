@@ -93,6 +93,7 @@ public class ArticuloAlmacenView extends VerticalLayout {
 
         btnNuevo.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         btnNuevo.addClickListener(e -> abrirFormularioModal(new ArticuloAlmacen()));
+        btnNuevo.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR));
 
     }
 

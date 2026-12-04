@@ -63,6 +63,16 @@ Todo el código está en `src/main/java/com/maxsoft/application`:
 - Vistas vigentes con sufijo de versión: el POS es `venta/puntoVenta/PuntoDeVentaView17` (ruta `puntoDeVentav17`, en el menú) y el formulario de artículo es `inventario/articulo/RegistrarArticuloViewV4` (lo abre `ArticuloView`). Las versiones anteriores se borraron (están en el historial de git).
 - El POS (`PuntoDeVentaView17`) delega en `view/componente/pos/`: `GridTicketPos` (grid de líneas), `ImpresoraFacturaPos` (impresión kiosk del PDF), `DialogoAnulacionFactura`, `ScriptsNavegadorPos` (JS de atajos Alt y foco del buscador; los `@ClientCallable` que llama siguen en la vista) y los demás diálogos/paneles. La lógica de líneas va en `LineaPosUtil`, no en la vista.
 
+## Seguridad y permisos
+
+- Inicio de sesión con Spring Security (`seguridad/`). Tres roles fijos en `enums/RolUsuario` (ADMINISTRADOR ⊃ SUPERVISOR ⊃ CAJERO), guardados en `usuario.rol`.
+- Lo que puede hacer cada rol lo decide el administrador en **Usuarios → Permisos** (`view/seguridad/PermisosPanel`). El catálogo es `enums/Permiso` (módulo `ModuloSistema`, tipo VER/ACCION y roles predeterminados). La tabla `permiso_rol` solo guarda lo que difiere del predeterminado. El Administrador tiene siempre todo y el módulo SEGURIDAD es solo suyo. Los nombres del enum se guardan en la base: no renombrarlos. Un permiso nuevo va al final de su módulo.
+- **Pantalla nueva:** anotarla con `@RequierePermiso(Permiso.X)` (o `@RequierePermiso(modulos = ModuloSistema.X)` en el layout de un módulo) junto con `@PermitAll`. `ControlDePermisos` la revisa al navegar y los menús la esconden con `AccesoVista.puedeAbrir`. No usar `@RolesAllowed(R_SUPERVISOR)`.
+- **Botón de una acción:** `boton.setVisible(AccesoVista.tienePermiso(Permiso.X))`.
+- **Servicio:** primera línea del método `permisos.exigir(Permiso.X)` (campo `@Autowired Permisos permisos`). Es la protección real; esconder el botón es solo comodidad. No ponerlo en métodos que también llaman la venta o el kardex por dentro.
+- **Operaciones del POS que se autorizan con clave** (anular, devolución, cerrar caja, movimiento de caja): `OperacionSupervisor` trae su permiso; la vista usa `conSupervisor(...)` y el servicio `permisos.exigir(operacion)`.
+- Los eventos de acceso, autorizaciones y cambios de permisos quedan en `bitacora_acceso` (`BitacoraAccesoService`). Despliegue seguro: `docs/despliegue-seguro.md`.
+
 ## Convenciones
 
 - Logs con SLF4J: `private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(X.class);`. No usar `System.out` ni `printStackTrace`.

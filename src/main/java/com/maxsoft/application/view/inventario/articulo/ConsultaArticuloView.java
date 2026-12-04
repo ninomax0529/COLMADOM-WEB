@@ -67,6 +67,7 @@ public class ConsultaArticuloView extends VerticalLayout {
 
         grid.addComponentColumn(articulo -> {
             Button editar = new Button("Editar", event -> agregar(articulo));
+            editar.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ENTRADAS_SALIDAS));
 
             return new HorizontalLayout(editar);
         }).setHeader("Agregar");

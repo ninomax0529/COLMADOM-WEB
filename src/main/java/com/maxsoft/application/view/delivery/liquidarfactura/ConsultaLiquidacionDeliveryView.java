@@ -212,6 +212,7 @@ public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
             anular.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_ERROR);
             anular.setTooltipText(l.anulada() ? "Ya está anulada" : "Anular liquidación");
             anular.setEnabled(!l.anulada());
+            anular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_ANULAR_LIQUIDACION));
             HorizontalLayout acciones = new HorizontalLayout(ver, imprimir, anular);
             acciones.setSpacing(false);
             return acciones;

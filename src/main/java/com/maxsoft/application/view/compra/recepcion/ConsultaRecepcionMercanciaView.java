@@ -438,6 +438,7 @@ public class ConsultaRecepcionMercanciaView extends VerticalLayout {
             btnAnular.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY_INLINE);
             btnAnular.setTooltipText("Anular recepción");
             btnAnular.setEnabled(!esAnulada(rec));
+            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ANULAR_RECEPCION));
 
             acciones.add(btnVer, btnAnular);
             return acciones;

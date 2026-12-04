@@ -121,6 +121,7 @@ public class ReciboDeIngresoView extends VerticalLayout {
                 EstiloConsulta.panelDetalle(cabeceraDetalle, tarjetasDetalle, gridDetalle));
 
         botonera.getNuevo().addClickListener(e -> UI.getCurrent().navigate(RegistroReciboDeIngresoView.class));
+        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CXC_COBRAR));
 
         grid.addItemDoubleClickListener(c -> {
             if (c.getItem() != null) {

@@ -67,6 +67,7 @@ public class GestionArticulosView extends VerticalLayout {
         TextField cantidadField = new TextField("Cantidad");
         TextField precioField = new TextField("Precio");
         Button guardarButton = new Button("Guardar", event -> guardarArticulo());
+        guardarButton.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR));
         
         binder = new Binder<>(Articulo.class);
         binder.bind(nombreField, Articulo::getNombre, Articulo::setNombre);
