@@ -65,7 +65,8 @@ Todo el código está en `src/main/java/com/maxsoft/application`:
 
 ## Seguridad y permisos
 
-- Inicio de sesión con Spring Security (`seguridad/`). Tres roles fijos en `enums/RolUsuario` (ADMINISTRADOR ⊃ SUPERVISOR ⊃ CAJERO), guardados en `usuario.rol`.
+- Inicio de sesión con Spring Security (`seguridad/`). Roles fijos en `enums/RolUsuario`, guardados en `usuario.rol`: la escalera ADMINISTRADOR ⊃ SUPERVISOR ⊃ CAJERO y, fuera de ella, AUDITOR (`soloLectura()`: nunca tiene permisos de tipo ACCION, lo impone `MatrizPermisos`; por defecto ve todas las pantallas y la bitácora, sin POS).
+- Toda escritura debe ir con un permiso de tipo ACCION y toda consulta debe poder abrirse con uno de tipo VER (p. ej. `@RequierePermiso({Permiso.INV_MERMAS, Permiso.INV_CONSULTAR_MOVIMIENTOS})`), si no el Auditor queda sin ver o, peor, con un botón que escribe.
 - Lo que puede hacer cada rol lo decide el administrador en **Usuarios → Permisos** (`view/seguridad/PermisosPanel`). El catálogo es `enums/Permiso` (módulo `ModuloSistema`, tipo VER/ACCION y roles predeterminados). La tabla `permiso_rol` solo guarda lo que difiere del predeterminado. El Administrador tiene siempre todo y el módulo SEGURIDAD es solo suyo. Los nombres del enum se guardan en la base: no renombrarlos. Un permiso nuevo va al final de su módulo.
 - **Pantalla nueva:** anotarla con `@RequierePermiso(Permiso.X)` (o `@RequierePermiso(modulos = ModuloSistema.X)` en el layout de un módulo) junto con `@PermitAll`. `ControlDePermisos` la revisa al navegar y los menús la esconden con `AccesoVista.puedeAbrir`. No usar `@RolesAllowed(R_SUPERVISOR)`.
 - **Botón de una acción:** `boton.setVisible(AccesoVista.tienePermiso(Permiso.X))`.

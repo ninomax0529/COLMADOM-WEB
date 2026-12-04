@@ -1,7 +1,6 @@
 package com.maxsoft.application.servicio.impl.seguridad;
 
 import com.maxsoft.application.enums.EventoAcceso;
-import com.maxsoft.application.enums.RolUsuario;
 import com.maxsoft.application.modelo.BitacoraAcceso;
 import com.maxsoft.application.repo.BitacoraAccesoRepo;
 import com.maxsoft.application.repo.UsuarioRepo;
@@ -87,8 +86,8 @@ public class BitacoraAccesoServiceImpl implements BitacoraAccesoService {
     @Override
     @Transactional(readOnly = true)
     public List<BitacoraAcceso> buscar(LocalDate desde, LocalDate hasta, String usuario, EventoAcceso evento) {
-        if (!usuarioActual.tieneRol(RolUsuario.R_ADMINISTRADOR)) {
-            throw new AccessDeniedException("Solo un administrador puede ver la bitácora de acceso.");
+        if (!usuarioActual.tienePermiso(com.maxsoft.application.enums.Permiso.SEGURIDAD_BITACORA)) {
+            throw new AccessDeniedException("No tiene permiso para ver la bitácora de acceso.");
         }
         LocalDate d = desde != null ? desde : LocalDate.now().minusDays(7);
         LocalDate h = hasta != null ? hasta : LocalDate.now();

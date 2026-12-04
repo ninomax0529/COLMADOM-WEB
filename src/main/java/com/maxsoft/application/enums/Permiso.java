@@ -1,5 +1,6 @@
 package com.maxsoft.application.enums;
 
+import static com.maxsoft.application.enums.RolUsuario.AUDITOR;
 import static com.maxsoft.application.enums.RolUsuario.CAJERO;
 import static com.maxsoft.application.enums.RolUsuario.SUPERVISOR;
 
@@ -85,7 +86,8 @@ public enum Permiso {
             Tipo.VER, SUPERVISOR),
 
     // ---------------------------------------------------------------- Seguridad (solo Administrador)
-    SEGURIDAD_USUARIOS(ModuloSistema.SEGURIDAD, "Usuarios, permisos y bitácora de acceso", Tipo.VER);
+    SEGURIDAD_USUARIOS(ModuloSistema.SEGURIDAD, "Usuarios, permisos y bitácora de acceso", Tipo.VER),
+    SEGURIDAD_BITACORA(ModuloSistema.SEGURIDAD, "Ver la bitácora de acceso", Tipo.VER, AUDITOR);
 
     /** Abre una pantalla o deja hacer una acción. */
     public enum Tipo {
@@ -126,9 +128,12 @@ public enum Permiso {
         return EnumSet.copyOf(predeterminados);
     }
 
-    /** Si el administrador lo puede asignar a otros roles (los de Seguridad no). */
+    /**
+     * Si el administrador lo puede asignar a otros roles. Los de Seguridad no,
+     * salvo ver la bitácora (que es solo mirar).
+     */
     public boolean isEditable() {
-        return modulo != ModuloSistema.SEGURIDAD;
+        return modulo != ModuloSistema.SEGURIDAD || this == SEGURIDAD_BITACORA;
     }
 
     /** Los permisos de un módulo, en el orden del catálogo. */

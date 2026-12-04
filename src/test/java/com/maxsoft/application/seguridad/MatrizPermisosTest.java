@@ -49,7 +49,8 @@ class MatrizPermisosTest {
     void auditorVeTodasLasPantallasYNingunaAccion() {
         MatrizPermisos m = MatrizPermisos.predeterminada();
         for (Permiso p : Permiso.values()) {
-            boolean esperado = p.getTipo() == Permiso.Tipo.VER && p.getModulo() != ModuloSistema.SEGURIDAD;
+            boolean esperado = p.getTipo() == Permiso.Tipo.VER
+                    && (p.getModulo() != ModuloSistema.SEGURIDAD || p == Permiso.SEGURIDAD_BITACORA);
             assertEquals(esperado, m.tiene(RolUsuario.AUDITOR, p), p.name());
         }
         assertFalse(m.tiene(RolUsuario.AUDITOR, Permiso.VENTA_POS), "el auditor no vende");
@@ -80,6 +81,13 @@ class MatrizPermisosTest {
                 Map.of(Permiso.SEGURIDAD_USUARIOS, true)));
         assertFalse(m.tiene(RolUsuario.SUPERVISOR, Permiso.SEGURIDAD_USUARIOS));
         assertFalse(Permiso.SEGURIDAD_USUARIOS.isEditable());
+        // La bitácora sí se puede asignar (solo mirar); por defecto Administrador y Auditor
+        assertTrue(Permiso.SEGURIDAD_BITACORA.isEditable());
+        MatrizPermisos pred = MatrizPermisos.predeterminada();
+        assertTrue(pred.tiene(RolUsuario.AUDITOR, Permiso.SEGURIDAD_BITACORA));
+        assertFalse(pred.tiene(RolUsuario.SUPERVISOR, Permiso.SEGURIDAD_BITACORA));
+        assertTrue(MatrizPermisos.resolver(Map.of(RolUsuario.SUPERVISOR, Map.of(Permiso.SEGURIDAD_BITACORA, true)))
+                .tiene(RolUsuario.SUPERVISOR, Permiso.SEGURIDAD_BITACORA));
     }
 
     @Test
