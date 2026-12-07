@@ -107,6 +107,16 @@ public class ArticuloServiceImpl implements ArticuloService {
         if (dto.getEmpaques() == null || dto.getEmpaques().isEmpty()) {
             throw new IllegalArgumentException("Debe incluir al menos un empaque/presentación para el artículo.");
         }
+        // Código de barras vacío = sin código (el índice es único: dos '' chocan)
+        for (ArticuloEmpaque emp : dto.getEmpaques()) {
+            emp.setCodigoBarra(com.maxsoft.application.util.PresentacionUtil.normalizarCodigo(emp.getCodigoBarra()));
+            if (emp.getEstado() == null) {
+                emp.setEstado(Boolean.TRUE);
+            }
+        }
+        com.maxsoft.application.util.PresentacionUtil.errorDelConjunto(dto.getEmpaques()).ifPresent(m -> {
+            throw new IllegalArgumentException(m);
+        });
 
         // 2. Extraer el Empaque Base
         ArticuloEmpaque empaqueBase = dto.getEmpaques().stream()
@@ -230,6 +240,26 @@ public class ArticuloServiceImpl implements ArticuloService {
 
         // Precios como estaban en la BD, para registrar en el historial los que cambien
         java.util.Map<Integer, BigDecimal> preciosAntes = historialPrecioService.preciosActuales(articulo.getCodigo());
+
+        // Presentaciones quitadas en la ficha: solo se borran si son de este artículo y nunca se usaron
+        // (las usadas se desactivan en la pantalla, no se borran)
+        for (Integer cod : dto.getEmpaquesABorrar()) {
+            ArticuloEmpaque emp = articuloEmpaqueRepo.findById(cod).orElse(null);
+            if (emp == null) {
+                continue;
+            }
+            if (emp.getArticulo() == null || articulo.getCodigo() == null
+                    || !articulo.getCodigo().equals(emp.getArticulo().getCodigo())) {
+                throw new IllegalArgumentException("La presentación " + cod + " no es de este artículo.");
+            }
+            if (articuloEmpaqueRepo.enUso(cod) > 0) {
+                throw new IllegalArgumentException("La presentación «" + emp.getDescripcionEmpaque()
+                        + "» ya tiene movimientos: desactívela en vez de borrarla.");
+            }
+            articuloEmpaqueRepo.delete(emp);
+            log.info("Presentación {} del artículo {} borrada por {}", cod, articulo.getCodigo(),
+                    usuarioActual.nombre(null));
+        }
 
         // 5. UN SOLO SAVE: JPA/Hibernate persistirá el artículo y en cascada guardará ambas colecciones
         Articulo guardado = repo.save(articulo);

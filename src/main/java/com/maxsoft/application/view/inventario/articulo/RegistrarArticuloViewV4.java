@@ -129,6 +129,8 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     // TAB 3: Grid de Multi-Empaques (ArticuloEmpaque)
     private final Grid<ArticuloEmpaque> gridEmpaques = new Grid<>(ArticuloEmpaque.class, false);
     private final List<ArticuloEmpaque> listaEmpaques = new ArrayList<>();
+    /** Presentaciones guardadas que se quitaron y nunca se usaron: se borran al guardar el artículo. */
+    private final List<Integer> empaquesABorrar = new ArrayList<>();
     private final Button btnAgregarEmpaque = new Button("Agregar Presentación/Empaque", new Icon(VaadinIcon.PLUS));
 
     // Layout principal y navegación por pestañas
@@ -791,6 +793,10 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         gridEmpaques.addColumn(e -> Boolean.TRUE.equals(e.getSeCompraEn()) ? "Sí" : "No").setHeader("Se Compra En");
         gridEmpaques.addColumn(e -> Boolean.TRUE.equals(e.getSeVendeEn()) ? "Sí" : "No").setHeader("Se Vende En");
         gridEmpaques.addColumn(e -> Boolean.TRUE.equals(e.getEsEmpaqueBase()) ? "Sí" : "No").setHeader("Es Base");
+        gridEmpaques.addComponentColumn(e -> com.maxsoft.application.util.PresentacionUtil.activa(e)
+                ? com.maxsoft.application.view.componente.EstiloConsulta.chip("ACTIVA", "fv-chip-pagada")
+                : com.maxsoft.application.view.componente.EstiloConsulta.chip("INACTIVA", "fv-chip-anulada"))
+                .setHeader("Estado").setAutoWidth(true);
 
         gridEmpaques.addColumn(new ComponentRenderer<>(empaque -> {
 
@@ -800,15 +806,17 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             });
 
             btnEditar.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+            btnEditar.setTooltipText("Editar");
 
-            Button btnBorrar = new Button(new Icon(VaadinIcon.TRASH), e -> {
-                listaEmpaques.remove(empaque);
+            boolean activa = com.maxsoft.application.util.PresentacionUtil.activa(empaque);
+            Button btnQuitar = new Button(new Icon(activa ? VaadinIcon.TRASH : VaadinIcon.ROTATE_LEFT),
+                    e -> quitarOReactivarEmpaque(empaque));
+            btnQuitar.addThemeVariants(activa ? ButtonVariant.LUMO_ERROR : ButtonVariant.LUMO_SUCCESS,
+                    ButtonVariant.LUMO_TERTIARY);
+            btnQuitar.setTooltipText(activa ? "Quitar (o desactivar si ya tiene movimientos)" : "Reactivar");
+            btnQuitar.setVisible(!Boolean.TRUE.equals(empaque.getEsEmpaqueBase()));
 
-//                gridEmpaques.setItems(listaEmpaques);
-            });
-            btnBorrar.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY);
-
-            return new HorizontalLayout(btnEditar, btnBorrar);
+            return new HorizontalLayout(btnEditar, btnQuitar);
         })).setHeader("Acciones");
 
         btnAgregarEmpaque.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -827,6 +835,46 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         };
 
         gridEmpaques.setDataProvider(dataProvider);
+    }
+
+    /**
+     * Papelera de una presentación. Nueva (sin guardar): se quita. Guardada y
+     * sin movimientos: se borra al guardar el artículo. Con movimientos (ventas,
+     * compras, kardex…): no se puede borrar, se desactiva y deja de salir en el
+     * POS y en compras. Una inactiva se reactiva. La base no se quita.
+     */
+    private void quitarOReactivarEmpaque(ArticuloEmpaque empaque) {
+        String nombre = empaque.getDescripcionEmpaque() != null && !empaque.getDescripcionEmpaque().isBlank()
+                ? empaque.getDescripcionEmpaque() : empaque.getNombreEmpaque();
+        if (!com.maxsoft.application.util.PresentacionUtil.activa(empaque)) {
+            empaque.setEstado(Boolean.TRUE);
+            dataProvider.refreshAll();
+            ClaseUtil.mostrarNotificacion("«" + nombre + "» se reactivará al guardar el artículo.",
+                    NotificationVariant.LUMO_SUCCESS);
+            return;
+        }
+        if (empaque.getCodigo() == null) {
+            listaEmpaques.remove(empaque);
+            dataProvider.refreshAll();
+            return;
+        }
+        boolean usada = articuloEmpaqueService.enUso(empaque.getCodigo());
+        String pregunta = usada
+                ? "«" + nombre + "» ya tiene ventas, compras o movimientos de inventario, así que no se puede borrar."
+                + " ¿Desactivarla? Dejará de salir en el punto de venta y en compras; el historial se conserva"
+                + " y la puede reactivar luego."
+                : "¿Quitar «" + nombre + "»? Nunca se usó: se borrará al guardar el artículo.";
+        new com.maxsoft.application.view.dialogo.ConfirmDialog(pregunta, () -> {
+            if (usada) {
+                empaque.setEstado(Boolean.FALSE);
+            } else {
+                listaEmpaques.remove(empaque);
+                empaquesABorrar.add(empaque.getCodigo());
+            }
+            dataProvider.refreshAll();
+            ClaseUtil.mostrarNotificacion("Se aplicará al guardar el artículo.", NotificationVariant.LUMO_CONTRAST);
+        }, () -> {
+        }).open();
     }
 
     private void abrirModalEmpaque(ArticuloEmpaque empaqueEditar) {
@@ -904,16 +952,32 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         Button btnGuardarModal = new Button(esEdicion ? "Guardar" : "Agregar", e -> {
             Unidad unidadSeleccionada = cbUnidad.getValue();
             BigDecimal factor = txtFactor.getValue();
-            String barcode = txtBarcode.getValue() != null ? txtBarcode.getValue().trim() : "";
+            String codigoNormalizado = com.maxsoft.application.util.PresentacionUtil.normalizarCodigo(txtBarcode.getValue());
+            String barcode = codigoNormalizado != null ? codigoNormalizado : "";
 
-            if (txtDescEmpaque.getValue().isEmpty()) {
-
-                Notification.show("La descripcion del empaque esta vacia", 3000, Notification.Position.MIDDLE);
+            if (txtDescEmpaque.getValue().isBlank()) {
+                ClaseUtil.mostrarNotificacion("Escriba la descripción de la presentación (p. ej. «Caja x 24»).",
+                        NotificationVariant.LUMO_WARNING);
                 return;
             }
 
             if (unidadSeleccionada == null || factor == null) {
-                Notification.show("Ingrese los datos requeridos", 3000, Notification.Position.MIDDLE);
+                ClaseUtil.mostrarNotificacion("Elija la unidad y ponga cuántas unidades trae.",
+                        NotificationVariant.LUMO_WARNING);
+                return;
+            }
+
+            // Factor, base, uso y precio (las mismas reglas que revisa el servicio al guardar)
+            boolean seraBase = factor.compareTo(BigDecimal.ONE) == 0 || chkBase.getValue();
+            java.util.Optional<String> error = com.maxsoft.application.util.PresentacionUtil.error(factor, seraBase,
+                    chkCompra.getValue(), chkVenta.getValue(), txtPrecioVentaEmp.getValue());
+            if (error.isPresent()) {
+                ClaseUtil.mostrarNotificacion(error.get(), NotificationVariant.LUMO_WARNING);
+                return;
+            }
+            if (esEdicion && Boolean.TRUE.equals(empaqueEditar.getEsEmpaqueBase()) && !seraBase) {
+                ClaseUtil.mostrarNotificacion("Esta es la presentación base (unidad suelta): su factor debe seguir"
+                        + " siendo 1.", NotificationVariant.LUMO_WARNING);
                 return;
             }
 
@@ -968,7 +1032,10 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             emp.setNombreArticulo(articuloActual.getDescripcion());
             emp.setUnidadEmpaque(unidadSeleccionada);
             emp.setFactorConversion(factor);
-            emp.setCodigoBarra(barcode);
+            emp.setCodigoBarra(codigoNormalizado); // vacío = sin código (null), no ''
+            if (emp.getEstado() == null) {
+                emp.setEstado(Boolean.TRUE);
+            }
             emp.setPrecioCompra(txtPrecioCompraEmp.getValue());
             emp.setPrecioVenta(txtPrecioVentaEmp.getValue());
             emp.setEsEmpaqueBase(esBase);
@@ -984,6 +1051,9 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             // 2. Le avisas al dataProvider que la lista cambió
             dataProvider.refreshAll();
             dialog.close();
+            com.maxsoft.application.util.PresentacionUtil.advertencia(emp.getPrecioCompra(), emp.getPrecioVenta(),
+                    Boolean.TRUE.equals(emp.getSeVendeEn()))
+                    .ifPresent(m -> ClaseUtil.mostrarNotificacion("Ojo: " + m, NotificationVariant.LUMO_WARNING));
         });
         btnGuardarModal.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
@@ -1066,11 +1136,12 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         mostrarClasificacionAbc();
 
         listaEmpaques.clear();
+        empaquesABorrar.clear();
         listaArticuloAlmacen.clear();
 
         if (articulo.getCodigo() != null) {
 
-            listaEmpaques.addAll(articuloEmpaqueService.getPorArticulo(articuloActual.getCodigo()));
+            listaEmpaques.addAll(articuloEmpaqueService.getPorArticuloTodas(articuloActual.getCodigo()));
 
             listaArticuloAlmacen.addAll(articuloAlmacenService.buscarPorArticulo(articuloActual.getCodigo()).get());
         }
@@ -1169,6 +1240,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                         listaArticuloAlmacen,
                         listaEmpaques
                 );
+                dto.setEmpaquesABorrar(new ArrayList<>(empaquesABorrar));
 
                 // Ejecución transaccional atómica desde la capa de servicios
                 boolean eraEdicion = articuloActual.getCodigo() != null;

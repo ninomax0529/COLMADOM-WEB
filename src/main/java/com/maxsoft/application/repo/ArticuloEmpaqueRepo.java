@@ -34,6 +34,22 @@ public interface ArticuloEmpaqueRepo extends JpaRepository<ArticuloEmpaque, Inte
 
     List<ArticuloEmpaque> findByArticuloCodigoAndEstadoTrue(Integer codArticulo);
 
+    /** 1 si la presentación aparece en algún documento o en el kardex (no se puede borrar). */
+    @Query(value = """
+            SELECT EXISTS(SELECT 1 FROM detalle_factura_de_venta WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_factura_de_compra WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_ordende_de_compra WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_recepcion_mercancia WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_devolucion_proveedor WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_entrada_inventario WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_salida_inventario WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_ajuste_inventario WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_traslado_inventario WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM detalle_merma WHERE articulo_empaque = :c)
+                OR EXISTS(SELECT 1 FROM movimiento_inventario WHERE articulo_empaque = :c)
+            """, nativeQuery = true)
+    long enUso(@Param("c") Integer codigo);
+
     /**
      * Presentaciones que ofrece el POS (buscador, escáner y catálogo): las
      * marcadas "se vende en" de artículos de venta y habilitados.
@@ -44,6 +60,7 @@ public interface ArticuloEmpaqueRepo extends JpaRepository<ArticuloEmpaque, Inte
             WHERE ae.se_vende_en = 1
               AND a.para_venta = 1
               AND a.habilitado = 1
+              AND ae.estado = 1
             """, nativeQuery = true)
     public List<ArticuloEmpaque> getArticuloEmpaqueParaVenta();
 

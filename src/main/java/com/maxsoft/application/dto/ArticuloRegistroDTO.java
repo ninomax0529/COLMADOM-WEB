@@ -34,4 +34,12 @@ public class ArticuloRegistroDTO implements Serializable {
 
     public List<ArticuloEmpaque> getEmpaques() { return empaques; }
     public void setEmpaques(List<ArticuloEmpaque> empaques) { this.empaques = empaques; }
+
+    /** Presentaciones guardadas que se quitaron en la ficha y nunca se usaron: se borran al guardar. */
+    private List<Integer> empaquesABorrar = new java.util.ArrayList<>();
+
+    public List<Integer> getEmpaquesABorrar() { return empaquesABorrar; }
+    public void setEmpaquesABorrar(List<Integer> empaquesABorrar) {
+        this.empaquesABorrar = empaquesABorrar != null ? empaquesABorrar : new java.util.ArrayList<>();
+    }
 }

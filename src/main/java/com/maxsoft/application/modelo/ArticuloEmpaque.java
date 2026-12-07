@@ -69,7 +69,8 @@ public class ArticuloEmpaque implements Serializable {
     @Column(name = "es_empaque_base")
     private Boolean esEmpaqueBase;
     @Column(name = "estado")
-    private Boolean estado;
+    /** Activa (true) o inactiva (false): una inactiva no sale en el POS ni en compras. */
+    private Boolean estado = Boolean.TRUE;
     @Column(name = "fecha_creacion")
     @Temporal(TemporalType.TIMESTAMP)
     private Date fechaCreacion;

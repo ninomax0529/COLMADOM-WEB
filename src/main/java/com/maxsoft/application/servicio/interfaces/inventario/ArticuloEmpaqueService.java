@@ -19,7 +19,14 @@ public interface ArticuloEmpaqueService {
      */
     java.util.Map<Integer, Long> vecesVendidoUltimosDias(int dias);
 
+    /** Las presentaciones activas del artículo (las que se pueden comprar, vender o mover). */
     List<ArticuloEmpaque> getPorArticulo(Integer codArticulo);
+
+    /** Todas, también las inactivas (para la ficha del artículo). */
+    List<ArticuloEmpaque> getPorArticuloTodas(Integer codArticulo);
+
+    /** Si la presentación ya se usó en algún documento o en el kardex (no se puede borrar). */
+    boolean enUso(Integer codigo);
 
     Optional<ArticuloEmpaque> getPorCodigoBarra(String codigoBarra);
 

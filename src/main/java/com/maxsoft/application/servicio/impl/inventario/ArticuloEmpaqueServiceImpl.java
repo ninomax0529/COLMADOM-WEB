@@ -41,7 +41,19 @@ public class ArticuloEmpaqueServiceImpl implements ArticuloEmpaqueService {
     @Override
     @Transactional(readOnly = true)
     public List<ArticuloEmpaque> getPorArticulo(Integer codArticulo) {
+        return repo.findByArticuloCodigoAndEstadoTrue(codArticulo);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ArticuloEmpaque> getPorArticuloTodas(Integer codArticulo) {
         return repo.findByArticuloCodigo(codArticulo);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean enUso(Integer codigo) {
+        return codigo != null && repo.enUso(codigo) > 0;
     }
 
     @Override
