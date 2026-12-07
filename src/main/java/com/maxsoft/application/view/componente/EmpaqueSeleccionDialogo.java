@@ -82,30 +82,47 @@ public class EmpaqueSeleccionDialogo extends Dialog {
                                   List<ArticuloEmpaque> empaques,
                                   Consumer<ArticuloEmpaque> onSeleccionarListener) {
 
-        setHeaderTitle("Seleccionar Empaque / Presentación");
-        setWidth("550px");
-        setHeight("400px");
+        setHeaderTitle("Elegir presentación");
+        // Se ajusta a la pantalla (antes 550 × 400 px fijos, cortaba la lista)
+        setWidth("min(760px, 95vw)");
+        setMaxHeight("90vh");
 
         Span lblArticulo = new Span("Artículo: " + (articulo != null ? articulo.getDescripcion() : ""));
         lblArticulo.getStyle().set("font-weight", "bold");
+        Span lblAyuda = new Span("↑ ↓ para moverse · Enter para elegir · Esc para cancelar");
+        lblAyuda.getStyle().set("font-size", "var(--lumo-font-size-s)").set("color", "var(--lumo-secondary-text-color)");
 
-        // Configurar Grid de empaques
-        grid.addColumn(ae -> ae.getUnidadEmpaque()!= null ? ae.getUnidadEmpaque().getDescripcion(): "Sin descripción")
-                .setHeader("Empaque")
-                .setAutoWidth(true);
-
-        // Unidades base que trae cada empaque (antes mostraba el objeto Unidad)
+        grid.addColumn(ae -> ae.getDescripcionEmpaque() != null && !ae.getDescripcionEmpaque().isBlank()
+                ? ae.getDescripcionEmpaque()
+                : (ae.getUnidadEmpaque() != null ? ae.getUnidadEmpaque().getDescripcion() : "Sin descripción"))
+                .setHeader("Presentación").setAutoWidth(true).setFlexGrow(1);
         grid.addColumn(ae -> ae.getFactorConversion() != null
-                ? ae.getFactorConversion().stripTrailingZeros().toPlainString() : "1")
-                .setHeader("Cant. x Empaque")
-                .setAutoWidth(true);
-
-        grid.addColumn(ArticuloEmpaque::getPrecioCompra)
-                .setHeader("Precio Compra")
-                .setAutoWidth(true);
+                ? com.maxsoft.application.util.PresentacionUtil.factorTexto(ae.getFactorConversion()) : "1")
+                .setHeader("Trae").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        grid.addColumn(ae -> ae.getCodigoBarra() != null ? ae.getCodigoBarra() : "—")
+                .setHeader("Código de barras").setAutoWidth(true);
+        grid.addColumn(ae -> com.maxsoft.application.util.PresentacionUtil.moneda(ae.getPrecioCompra()))
+                .setHeader("Precio compra").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        grid.addColumn(ae -> com.maxsoft.application.util.PresentacionUtil.moneda(ae.getPrecioVenta()))
+                .setHeader("Precio venta").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
 
         // Cargar datos
         grid.setItems(empaques);
+        grid.setAllRowsVisible(true);
+
+        // Teclado: la primera fila viene elegida y la selección sigue a las flechas
+        if (!empaques.isEmpty()) {
+            grid.select(empaques.get(0));
+        }
+        grid.addCellFocusListener(e -> e.getItem().ifPresent(grid::select));
+        addOpenedChangeListener(e -> {
+            if (e.isOpened()) {
+                grid.focus();
+            }
+        });
 
         // Selección por doble clic
         grid.addItemDoubleClickListener(e -> {
@@ -116,7 +133,7 @@ public class EmpaqueSeleccionDialogo extends Dialog {
         });
 
         // Botones
-        Button btnAceptar = new Button("Seleccionar", e -> {
+        Button btnAceptar = new Button("Elegir", e -> {
             ArticuloEmpaque seleccionado = grid.asSingleSelect().getValue();
             if (seleccionado != null) {
                 onSeleccionarListener.accept(seleccionado);
@@ -124,15 +141,18 @@ public class EmpaqueSeleccionDialogo extends Dialog {
             }
         });
         btnAceptar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        btnAceptar.addClickShortcut(com.vaadin.flow.component.Key.ENTER).listenOn(this);
 
+        // Esc ya cierra el diálogo (comportamiento de Vaadin)
         Button btnCancelar = new Button("Cancelar", e -> close());
 
         HorizontalLayout footer = new HorizontalLayout(btnCancelar, btnAceptar);
         footer.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
         footer.setWidthFull();
 
-        VerticalLayout layout = new VerticalLayout(lblArticulo, grid);
-        layout.setSizeFull();
+        VerticalLayout layout = new VerticalLayout(lblArticulo, grid, lblAyuda);
+        layout.setPadding(false);
+        layout.setWidthFull();
 
         add(layout);
         getFooter().add(footer);

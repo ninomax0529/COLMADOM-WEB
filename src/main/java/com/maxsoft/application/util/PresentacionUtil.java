@@ -156,7 +156,16 @@ public final class PresentacionUtil {
         return new ResumenPrecios(String.join(" · ", partes), alerta);
     }
 
-    private static String moneda(BigDecimal v) {
+    /** «24» en vez de «24.00»; vacío si no hay factor. */
+    public static String factorTexto(BigDecimal factor) {
+        return factor == null ? "" : factor.stripTrailingZeros().toPlainString();
+    }
+
+    /** «RD$ 1,250.00»; «—» si no hay precio. */
+    public static String moneda(BigDecimal v) {
+        if (v == null) {
+            return "—";
+        }
         java.text.DecimalFormat f = new java.text.DecimalFormat("#,##0.00",
                 java.text.DecimalFormatSymbols.getInstance(java.util.Locale.US));
         return "RD$ " + f.format(v);

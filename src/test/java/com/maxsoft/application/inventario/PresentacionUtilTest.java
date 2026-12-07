@@ -104,6 +104,15 @@ class PresentacionUtilTest {
     }
 
     @Test
+    void formatoDeTabla() {
+        assertEquals("24", PresentacionUtil.factorTexto(new BigDecimal("24.00")));
+        assertEquals("100", PresentacionUtil.factorTexto(new BigDecimal("100.00")));
+        assertEquals("0.5", PresentacionUtil.factorTexto(new BigDecimal("0.50")));
+        assertEquals("RD$ 1,250.00", PresentacionUtil.moneda(new BigDecimal("1250")));
+        assertEquals("—", PresentacionUtil.moneda(null));
+    }
+
+    @Test
     void avisoDeVentaBajoCosto() {
         assertTrue(PresentacionUtil.advertencia(new BigDecimal("50"), new BigDecimal("40"), true).isPresent());
         assertTrue(PresentacionUtil.advertencia(new BigDecimal("50"), new BigDecimal("40"), false).isEmpty());

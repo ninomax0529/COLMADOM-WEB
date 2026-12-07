@@ -781,18 +781,42 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     private void configurarGridEmpaques() {
 
         gridEmpaques.setWidthFull();
-        gridEmpaques.setHeight("300px");
+        // Crece con las filas (antes fija en 300 px)
+        gridEmpaques.setAllRowsVisible(true);
 
+        gridEmpaques.addColumn(e -> e.getDescripcionEmpaque() != null && !e.getDescripcionEmpaque().isBlank()
+                ? e.getDescripcionEmpaque()
+                : (e.getUnidadEmpaque() != null ? e.getUnidadEmpaque().getDescripcion() : ""))
+                .setHeader("Presentación").setAutoWidth(true).setFlexGrow(1);
         gridEmpaques.addColumn(e -> e.getUnidadEmpaque() != null ? e.getUnidadEmpaque().getDescripcion() : "")
-                .setHeader("Empaque / Presentación");
-
-        gridEmpaques.addColumn(ArticuloEmpaque::getFactorConversion).setHeader("Factor Conv. (Unidades)").setAutoWidth(true);;
-        gridEmpaques.addColumn(ArticuloEmpaque::getCodigoBarra).setHeader("Código de Barra");
-        gridEmpaques.addColumn(ArticuloEmpaque::getPrecioCompra).setHeader("Precio Compra");
-        gridEmpaques.addColumn(ArticuloEmpaque::getPrecioVenta).setHeader("Precio Venta");
-        gridEmpaques.addColumn(e -> Boolean.TRUE.equals(e.getSeCompraEn()) ? "Sí" : "No").setHeader("Se Compra En");
-        gridEmpaques.addColumn(e -> Boolean.TRUE.equals(e.getSeVendeEn()) ? "Sí" : "No").setHeader("Se Vende En");
-        gridEmpaques.addColumn(e -> Boolean.TRUE.equals(e.getEsEmpaqueBase()) ? "Sí" : "No").setHeader("Es Base");
+                .setHeader("Unidad").setAutoWidth(true);
+        gridEmpaques.addColumn(e -> com.maxsoft.application.util.PresentacionUtil.factorTexto(e.getFactorConversion()))
+                .setHeader("Trae").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        gridEmpaques.addColumn(e -> e.getCodigoBarra() != null ? e.getCodigoBarra() : "—")
+                .setHeader("Código de barras").setAutoWidth(true);
+        gridEmpaques.addColumn(e -> com.maxsoft.application.util.PresentacionUtil.moneda(e.getPrecioCompra()))
+                .setHeader("Precio compra").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        gridEmpaques.addColumn(e -> com.maxsoft.application.util.PresentacionUtil.moneda(e.getPrecioVenta()))
+                .setHeader("Precio venta").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        // Base / Compra / Venta como etiquetas en una sola columna
+        gridEmpaques.addComponentColumn(e -> {
+            HorizontalLayout usos = new HorizontalLayout();
+            usos.setSpacing(false);
+            usos.getStyle().set("gap", "var(--lumo-space-xs)").set("flex-wrap", "wrap");
+            if (Boolean.TRUE.equals(e.getEsEmpaqueBase())) {
+                usos.add(com.maxsoft.application.view.componente.EstiloConsulta.chip("BASE", "fv-chip-credito"));
+            }
+            if (Boolean.TRUE.equals(e.getSeCompraEn())) {
+                usos.add(com.maxsoft.application.view.componente.EstiloConsulta.chip("COMPRA", "fv-chip-pendiente"));
+            }
+            if (Boolean.TRUE.equals(e.getSeVendeEn())) {
+                usos.add(com.maxsoft.application.view.componente.EstiloConsulta.chip("VENTA", "fv-chip-contado"));
+            }
+            return usos;
+        }).setHeader("Uso").setAutoWidth(true);
         gridEmpaques.addComponentColumn(e -> com.maxsoft.application.util.PresentacionUtil.activa(e)
                 ? com.maxsoft.application.view.componente.EstiloConsulta.chip("ACTIVA", "fv-chip-pagada")
                 : com.maxsoft.application.view.componente.EstiloConsulta.chip("INACTIVA", "fv-chip-anulada"))
