@@ -31,10 +31,32 @@ public class DialogoSeleccionCliente extends Dialog {
 
     /** Ya se confirmó: un segundo Enter o clic no debe crear otra factura. */
     private boolean procesando = false;
+    private Button processBtn;
+    private ComboBox<Cliente> clientCombo;
+    private Runnable actualizarFichaCredito = () -> { };
 
     @FunctionalInterface
     public interface AccionConfirmarFiado {
-        void ejecutar(Cliente clienteSeleccionado, boolean esDelivery, Delivery motorista, String direccion, String telefono);
+        /**
+         * El diálogo queda abierto mientras se guarda: la vista lo cierra si la
+         * factura se guardó, o llama a {@link #reintentar()} si no.
+         */
+        void ejecutar(Cliente clienteSeleccionado, boolean esDelivery, Delivery motorista, String direccion);
+    }
+
+    /**
+     * La venta no se guardó (sin existencia, otra caja ya usó el crédito, se
+     * canceló lo de los vacíos…): se puede corregir y confirmar otra vez sin
+     * volver a buscar el cliente.
+     */
+    public void reintentar() {
+        procesando = false;
+        actualizarFichaCredito.run(); // rehabilita el botón si el crédito alcanza
+        if (processBtn.isEnabled()) {
+            processBtn.focus();
+        } else {
+            clientCombo.focus();
+        }
     }
 
     public DialogoSeleccionCliente(
@@ -55,7 +77,7 @@ public class DialogoSeleccionCliente extends Dialog {
 
         BigDecimal subtotalProductos = ticket.getTotalAmount() != null ? ticket.getTotalAmount() : BigDecimal.ZERO;
 
-        ComboBox<Cliente> clientCombo = new ComboBox<>("Seleccionar Cliente (Fiado)");
+        clientCombo = new ComboBox<>("Seleccionar Cliente (Fiado)");
         // Se busca por nombre, apodo, cédula o celular; la lista muestra lo que debe
         clientCombo.setItems(this::coincideCliente, listaClientes);
         clientCombo.setItemLabelGenerator(DialogoSeleccionCliente::etiquetaCliente);
@@ -87,21 +109,13 @@ public class DialogoSeleccionCliente extends Dialog {
             direccionField.setValue(ticket.getNombrePersonalizado());
         }
 
-        TextField telefonoField = new TextField("Teléfono de Contacto");
-        telefonoField.setPlaceholder("809-000-0000");
-        telefonoField.setWidthFull();
-
         ComboBox<Delivery> cbDelivery = new ComboBox<>("Asignar Motorista (Delivery)");
         cbDelivery.setItems(listaDeliveries);
         cbDelivery.setItemLabelGenerator(d -> d.getNombre() != null ? d.getNombre() : "");
         cbDelivery.setWidthFull();
 
-        BigDecimalField costoEnvioField = new BigDecimalField("Costo de Delivery (RD$)");
-        costoEnvioField.setValue(BigDecimal.ZERO);
-        costoEnvioField.setWidthFull();
-
-        // Se agregan TODOS los campos correspondientes al layout de delivery
-        deliveryLayout.add(direccionField, telefonoField, cbDelivery, costoEnvioField);
+        // Sin costo de envío (el colmado no cobra el delivery) ni teléfono (no se guardaba)
+        deliveryLayout.add(direccionField, cbDelivery);
 
         final boolean[] esDeliveryState = {false};
 
@@ -144,7 +158,7 @@ public class DialogoSeleccionCliente extends Dialog {
                 .set("color", "var(--lumo-error-text-color)");
 
         Button cancelBtn = new Button("Cancelar [Esc]", e -> close());
-        Button processBtn = new Button("Confirmar Fiado [Enter]", VaadinIcon.CHECK.create());
+        processBtn = new Button("Confirmar Fiado [Enter]", VaadinIcon.CHECK.create());
         processBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
 
         // Ficha de crédito del cliente elegido: debe, límite y cómo queda
@@ -159,23 +173,19 @@ public class DialogoSeleccionCliente extends Dialog {
                 .set("font-size", "0.9rem");
 
         Runnable actualizarFicha = () -> {
-            BigDecimal envio = costoEnvioField.getValue() != null ? costoEnvioField.getValue() : BigDecimal.ZERO;
-            BigDecimal totalFinal = subtotalProductos.add(envio);
-            totalFiadoLabel.setText((envio.signum() > 0 ? "Total a Fiar (Incl. Envío): RD$ " : "Total a Fiar: RD$ ")
-                    + MONEDA_FORMAT.format(totalFinal));
-
-            boolean puedeFiar = mostrarFichaCredito(fichaCredito, clientCombo.getValue(), totalFinal);
-            processBtn.setEnabled(puedeFiar);
+            boolean puedeFiar = mostrarFichaCredito(fichaCredito, clientCombo.getValue(), subtotalProductos);
+            processBtn.setEnabled(puedeFiar && !procesando);
         };
+        actualizarFichaCredito = actualizarFicha;
 
         clientCombo.addValueChangeListener(e -> actualizarFicha.run());
-        costoEnvioField.addValueChangeListener(e -> actualizarFicha.run());
 
         layout.add(clientCombo, fichaCredito, tipoEntregaLayout, deliveryLayout, totalFiadoLabel);
         add(layout);
 
         // Se usa addClickShortcut en lugar de listener manual de Enter para evitar capturar el Enter dentro de los ComboBoxes
-        processBtn.addClickShortcut(Key.ENTER);
+        // Solo dentro de este diálogo: el Enter del diálogo de vacíos (que se abre encima) no debe confirmar aquí
+        processBtn.addClickShortcut(Key.ENTER).listenOn(this);
 
         processBtn.addClickListener(e -> {
             if (procesando) {
@@ -215,19 +225,18 @@ public class DialogoSeleccionCliente extends Dialog {
             procesando = true;
             processBtn.setEnabled(false);
 
-            // 1. Cerrar el diálogo inmediatamente
-            close();
-
-            // 2. Notificar al callback de la vista principal
+            // El diálogo sigue abierto: la vista lo cierra si la factura se guarda,
+            // o llama a reintentar() si no (así no hay que buscar el cliente otra vez)
             if (onConfirmar != null) {
                 onConfirmar.ejecutar(
                         clienteSeleccionado,
                         esDelivery,
                         cbDelivery.getValue(),
                         // La escrita o el nombre del ticket; null → la del cliente
-                        ticket.direccionEntrega(direccionField.getValue()),
-                        telefonoField.getValue()
+                        ticket.direccionEntrega(direccionField.getValue())
                 );
+            } else {
+                close();
             }
         });
 

@@ -1271,8 +1271,15 @@ public class PuntoDeVentaView17 extends HorizontalLayout
      *                null en contado
      */
     private void conVacios(TicketVenta ticket, Cliente cliente, java.util.function.Consumer<TicketVenta> cobro) {
+        conVacios(ticket, cliente, cobro, this::enfocarBuscador);
+    }
+
+    /** @param alCancelar si se cancela el diálogo de vacíos o falla el depósito */
+    private void conVacios(TicketVenta ticket, Cliente cliente, java.util.function.Consumer<TicketVenta> cobro,
+            Runnable alCancelar) {
 
         if (ticket == null) {
+            alCancelar.run();
             return;
         }
         Map<Integer, Integer> envasePorArticulo;
@@ -1331,11 +1338,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 log.error("Error agregando el depósito de envases", ex);
                 ClaseUtil.mostrarNotificacion("No se pudo agregar el depósito de envases.",
                         NotificationVariant.LUMO_ERROR);
-                enfocarBuscador();
+                alCancelar.run();
                 return;
             }
             cobro.accept(ticket);
-        }, this::enfocarBuscador).open();
+        }, alCancelar).open();
     }
 
     /** Guarda los vacíos traídos en el ticket y agrega una línea de depósito por envase que falte. */
@@ -1510,10 +1517,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         }
 
         /*
-         * El diálogo llama a "guardar" y luego a "cerrar ticket" sin mirar el
-         * resultado. Si el guardado fallaba, la venta se descartaba igual y el
-         * cajero perdía todo lo escaneado. Ahora solo se cierra el ticket
-         * cuando la factura realmente se guardó.
+         * Solo se cierra el ticket cuando la factura realmente se guardó. Si
+         * falla, "guardar" devuelve false y el diálogo queda abierto.
          */
         final boolean[] ventaGuardada = {false};
 
@@ -1539,6 +1544,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                                         factura.getCodigo()
                                 );
                             }
+                            // false: el diálogo queda abierto para reintentar
+                            return factura != null;
                         },
                         () -> {
 
@@ -2166,8 +2173,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         libretaClientes.clear();
 
+        // A PUBLICO GENERAL no se le fía: la deuda quedaría sin dueño
         libretaClientes.addAll(
-                clienteService.getLista()
+                clienteService.getLista().stream()
+                        .filter(c -> !com.maxsoft.application.servicio.impl.cxc.CuentaPorCobrarServiceImpl.esClienteGenerico(c))
+                        .toList()
         );
 
         dialogoActivo
@@ -2179,14 +2189,12 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                                 clienteSeleccionado,
                                 esDelivery,
                                 motorista,
-                                direccion,
-                                telefono) -> procesarClienteVenta(
+                                direccion) -> procesarClienteVenta(
                                 ticket,
                                 clienteSeleccionado,
                                 esDelivery,
                                 motorista,
-                                direccion,
-                                telefono
+                                direccion
                         )
                 );
 
@@ -2208,18 +2216,28 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             Cliente clienteSeleccionado,
             boolean esDelivery,
             Delivery motorista,
-            String direccion,
-            String telefono) {
+            String direccion) {
 
         if (ticket == null
                 || clienteSeleccionado == null) {
 
+            reintentarFiado();
             return;
         }
 
-        // Vacíos: con el cliente ya elegido se le puede fiar el envase
+        // Vacíos: con el cliente ya elegido se le puede fiar el envase.
+        // Si se cancela lo de los vacíos, el diálogo de fiado vuelve a quedar listo.
         conVacios(ticket, clienteSeleccionado, t -> procesarClienteVentaConVacios(
-                t, clienteSeleccionado, esDelivery, motorista, direccion, telefono));
+                t, clienteSeleccionado, esDelivery, motorista, direccion), this::reintentarFiado);
+    }
+
+    /** La venta fiada no se guardó: el diálogo (aún abierto) queda listo para corregir y confirmar. */
+    private void reintentarFiado() {
+        if (dialogoActivo != null && dialogoActivo.isOpened()) {
+            dialogoActivo.reintentar();
+        } else {
+            enfocarBuscador();
+        }
     }
 
     private void procesarClienteVentaConVacios(
@@ -2227,8 +2245,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             Cliente clienteSeleccionado,
             boolean esDelivery,
             Delivery motorista,
-            String direccion,
-            String telefono) {
+            String direccion) {
 
         if (esDelivery) {
 
@@ -2286,16 +2303,16 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         FacturaDeVenta factura
                 = guardar(ticket);
 
-        cerrarDialogoCliente();
-
         if (factura == null) {
 
-            // No se guardó: la venta se queda abierta para corregir y
-            // reintentar (antes se descartaba igual y se perdía).
-            enfocarBuscador();
+            // No se guardó: la venta y el diálogo de fiado quedan abiertos
+            // (con el cliente ya elegido) para corregir y reintentar.
+            reintentarFiado();
 
             return;
         }
+
+        cerrarDialogoCliente();
 
         mostrarUltimaVenta(factura, ticket);
 

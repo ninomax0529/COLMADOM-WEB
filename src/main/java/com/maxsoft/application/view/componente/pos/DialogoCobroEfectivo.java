@@ -22,7 +22,6 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.BigDecimalField;
-import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
 
@@ -43,7 +42,8 @@ public class DialogoCobroEfectivo extends Dialog {
 
     @FunctionalInterface
     public interface AccionGuardarVenta {
-        void ejecutar(TicketVenta ticket);
+        /** true si la factura se guardó; false deja el diálogo abierto para corregir y reintentar. */
+        boolean ejecutar(TicketVenta ticket);
     }
 
     public DialogoCobroEfectivo(
@@ -62,7 +62,7 @@ public class DialogoCobroEfectivo extends Dialog {
         VerticalLayout dialogLayout = new VerticalLayout();
         dialogLayout.setSpacing(true);
 
-        Double subtotalProductos = ticket.getTotalAmount().doubleValue();
+        BigDecimal total = ticket.getTotalAmount().setScale(2, java.math.RoundingMode.HALF_UP);
 
         // Contenedor para selección rápida de tipo de entrega
         HorizontalLayout tipoEntregaLayout = new HorizontalLayout();
@@ -92,22 +92,15 @@ public class DialogoCobroEfectivo extends Dialog {
             direccionField.setValue(ticket.getNombrePersonalizado());
         }
 
-        TextField telefonoField = new TextField("Teléfono de Contacto");
-        telefonoField.setPlaceholder("809-000-0000");
-        telefonoField.setWidthFull();
-
         ComboBox<Delivery> cbDelivery = new ComboBox<>("Asignar Motorista (Delivery)");
         cbDelivery.setItems(deliveryService.getHabilitados());
         cbDelivery.setWidthFull();
 
-        BigDecimalField costoEnvioField = new BigDecimalField("Costo de Delivery (RD$)");
-        costoEnvioField.setValue(BigDecimal.ZERO);
-        costoEnvioField.setWidthFull();
-
         deliveryLayout.add(direccionField, cbDelivery);
 
-        // Campos de pago
-        NumberField cashGivenField = new NumberField("Efectivo Recibido (RD$)");
+        // Campos de pago (BigDecimal: dinero nunca en double)
+        BigDecimalField cashGivenField = new BigDecimalField("Efectivo recibido (RD$)");
+        cashGivenField.setPlaceholder("Vacío = pago exacto");
         cashGivenField.setWidthFull();
         cashGivenField.setValueChangeMode(ValueChangeMode.EAGER);
 
@@ -146,43 +139,23 @@ public class DialogoCobroEfectivo extends Dialog {
 
         tipoEntregaLayout.add(btnLocal, btnDelivery);
 
-        Span totalToPayLabel = new Span("Total a Pagar: RD$ " + MONEDA_FORMAT.format(subtotalProductos));
+        Span totalToPayLabel = new Span("Total a pagar: RD$ " + MONEDA_FORMAT.format(total));
         totalToPayLabel.getStyle().set("font-size", "1.2rem").set("font-weight", "bold");
 
-        Span changeDueLabel = new Span("Devuelta: RD$ 0.00");
+        Span changeDueLabel = new Span();
         changeDueLabel.getStyle()
                 .set("font-size", "1.4rem")
-                .set("font-weight", "bold")
-                .set("color", "var(--lumo-success-text-color)");
+                .set("font-weight", "bold");
 
-        // Lógica de cálculo de total con envío
-        costoEnvioField.addValueChangeListener(e -> {
-            BigDecimal envio = e.getValue() != null ? e.getValue() : BigDecimal.ZERO;
-            double totalFinal = subtotalProductos + envio.doubleValue();
-            totalToPayLabel.setText("Total a Pagar (Incl. Envío): RD$ " + MONEDA_FORMAT.format(totalFinal));
-
-            Double cashGiven = cashGivenField.getValue();
-            if (cashGiven != null && cashGiven >= totalFinal) {
-                Double change = cashGiven - totalFinal;
-                changeDueLabel.setText("Devuelta: RD$ " + MONEDA_FORMAT.format(change));
-            } else {
-                changeDueLabel.setText("Devuelta: Insuficiente");
-            }
-        });
-
-        // Lógica de cálculo de devuelta
-        cashGivenField.addValueChangeListener(event -> {
-            Double cashGiven = event.getValue();
-            BigDecimal envio = costoEnvioField.getValue() != null ? costoEnvioField.getValue() : BigDecimal.ZERO;
-            double totalFinal = subtotalProductos + envio.doubleValue();
-
-            if (cashGiven != null && cashGiven >= totalFinal) {
-                Double change = cashGiven - totalFinal;
-                changeDueLabel.setText("Devuelta: RD$ " + MONEDA_FORMAT.format(change));
-            } else {
-                changeDueLabel.setText("Devuelta: Insuficiente");
-            }
-        });
+        // Devuelta: vacío = pago exacto; si no alcanza, cuánto falta (en rojo)
+        Runnable actualizarDevuelta = () -> {
+            String texto = textoDevuelta(cashGivenField.getValue(), total);
+            changeDueLabel.setText(texto);
+            changeDueLabel.getStyle().set("color", texto.startsWith("Faltan")
+                    ? "var(--lumo-error-text-color)" : "var(--lumo-success-text-color)");
+        };
+        actualizarDevuelta.run();
+        cashGivenField.addValueChangeListener(event -> actualizarDevuelta.run());
 
         // Billetes rápidos: un toque pone con cuánto paga el cliente
         Div billetesRapidos = new Div();
@@ -202,7 +175,7 @@ public class DialogoCobroEfectivo extends Dialog {
             b.getStyle().set("flex", "1 1 0").set("min-width", "4.5em").set("margin", "0").set("font-weight", "600");
             b.setTooltipText("El cliente paga con RD$ " + MONEDA_FORMAT.format(monto));
             b.addClickListener(e -> {
-                cashGivenField.setValue(monto.doubleValue());
+                cashGivenField.setValue(monto);
                 // El foco vuelve al campo: Enter completa la venta
                 cashGivenField.focus();
             });
@@ -276,6 +249,8 @@ public class DialogoCobroEfectivo extends Dialog {
 
             } else {
 
+                // Un intento anterior en modo delivery pudo dejar el motorista puesto
+                ticket.setDelivery(null);
                 ticket.setEstadoFactura(estadoFacturaService.getEstadoFactura(2)); // Pagada
                 ticket.setCliente(clienteGenerico);
 
@@ -294,12 +269,17 @@ public class DialogoCobroEfectivo extends Dialog {
 
             // Para mostrar la devuelta en el POS después de cerrar este diálogo
             // (en delivery no se cobra ahora: lo cobra el motorista)
-            Double recibido = cashGivenField.getValue();
-            ticket.setEfectivoRecibido(!esDeliveryState[0] && recibido != null
-                    ? BigDecimal.valueOf(recibido) : null);
+            BigDecimal recibido = cashGivenField.getValue();
+            ticket.setEfectivoRecibido(!esDeliveryState[0] && recibido != null ? recibido : null);
 
-            if (onGuardar != null) {
-                onGuardar.ejecutar(ticket);
+            boolean guardada = onGuardar == null || onGuardar.ejecutar(ticket);
+            if (!guardada) {
+                // No se guardó (sin existencia, lote vencido…): el aviso ya salió.
+                // El diálogo queda abierto para corregir y volver a cobrar.
+                procesando = false;
+                confirmButton.setEnabled(true);
+                cashGivenField.focus();
+                return;
             }
             if (onCerrarTicketActual != null) {
                 onCerrarTicketActual.run();
@@ -325,12 +305,28 @@ public class DialogoCobroEfectivo extends Dialog {
      * se toma como pago exacto. Se compara a 2 decimales para que el double
      * del campo no rechace un pago exacto por centésimas sueltas.
      */
-    public static boolean efectivoInsuficiente(Double efectivo, BigDecimal total) {
+    public static boolean efectivoInsuficiente(BigDecimal efectivo, BigDecimal total) {
         if (efectivo == null || total == null) {
             return false;
         }
-        BigDecimal recibido = BigDecimal.valueOf(efectivo).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal recibido = efectivo.setScale(2, java.math.RoundingMode.HALF_UP);
         return recibido.compareTo(total.setScale(2, java.math.RoundingMode.HALF_UP)) < 0;
+    }
+
+    /**
+     * «Devuelta: RD$ 65.00», «Pago exacto» si el campo está vacío, o
+     * «Faltan RD$ 35.00» si no alcanza.
+     */
+    public static String textoDevuelta(BigDecimal recibido, BigDecimal total) {
+        if (recibido == null || total == null) {
+            return "Pago exacto";
+        }
+        BigDecimal dif = recibido.setScale(2, java.math.RoundingMode.HALF_UP)
+                .subtract(total.setScale(2, java.math.RoundingMode.HALF_UP));
+        if (dif.signum() < 0) {
+            return "Faltan RD$ " + MONEDA_FORMAT.format(dif.negate());
+        }
+        return "Devuelta: RD$ " + MONEDA_FORMAT.format(dif);
     }
 
     /** Múltiplos a los que se redondea el total (ej. 435 → 450, 500, 1000). */

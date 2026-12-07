@@ -837,6 +837,8 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             Map<Integer, ComboBox<Cliente>> combos, Map<Integer, ResumenCreditoDTO> cache, Runnable alCambiar) {
 
         List<Cliente> clientes = clienteService.getLista().stream()
+                // A PUBLICO GENERAL no se le fía
+                .filter(c -> !com.maxsoft.application.servicio.impl.cxc.CuentaPorCobrarServiceImpl.esClienteGenerico(c))
                 .sorted(Comparator.comparing(c -> c.getNombre() != null ? c.getNombre() : ""))
                 .toList();
 

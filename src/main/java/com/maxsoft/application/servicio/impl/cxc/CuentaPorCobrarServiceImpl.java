@@ -234,6 +234,11 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
             throw new IllegalStateException("El cliente " + cliente.getNombre()
                     + " está deshabilitado y no se le puede fiar.");
         }
+        // El cliente de contado no es nadie a quien cobrarle: la deuda quedaría sin dueño
+        if (esClienteGenerico(cliente)) {
+            throw new IllegalStateException("A " + cliente.getNombre()
+                    + " no se le puede fiar: elija el cliente que va a deber.");
+        }
 
         BigDecimal limite = clienteRepo.leerLimiteCredito(clienteId);
         if (limite == null) {
@@ -322,6 +327,13 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
         CuentaPorCobrar guardado = repo.save(mov);
         clienteRepo.actualizarBalance(clienteId, balanceNuevo);
         return guardado;
+    }
+
+    /** PUBLICO GENERAL, el cliente de las ventas de contado (se busca por nombre, igual que en ClienteService). */
+    public static boolean esClienteGenerico(Cliente c) {
+        return c != null && c.getNombre() != null
+                && com.maxsoft.application.servicio.impl.venta.ClienteServiceImpl.NOMBRE_CLIENTE_GENERICO
+                        .equalsIgnoreCase(c.getNombre().trim());
     }
 
     private BigDecimal bloquear(Integer clienteId) {

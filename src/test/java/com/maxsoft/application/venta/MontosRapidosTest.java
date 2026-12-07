@@ -43,18 +43,31 @@ class MontosRapidosTest {
         assertTrue(montos("0").isEmpty());
     }
 
+    private static java.math.BigDecimal bd(String v) {
+        return new java.math.BigDecimal(v);
+    }
+
     @Test
     void efectivoMenorQueElTotalEsInsuficiente() {
-        assertTrue(DialogoCobroEfectivo.efectivoInsuficiente(200.0, new java.math.BigDecimal("435")));
-        assertTrue(DialogoCobroEfectivo.efectivoInsuficiente(87.49, new java.math.BigDecimal("87.50")));
+        assertTrue(DialogoCobroEfectivo.efectivoInsuficiente(bd("200"), bd("435")));
+        assertTrue(DialogoCobroEfectivo.efectivoInsuficiente(bd("87.49"), bd("87.50")));
     }
 
     @Test
     void efectivoExactoMayorOVacioEsValido() {
-        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(null, new java.math.BigDecimal("435")));
-        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(435.0, new java.math.BigDecimal("435.00")));
-        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(500.0, new java.math.BigDecimal("435")));
-        // El double 0.1+0.2 no debe rechazar un pago exacto de 0.30
-        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(0.1 + 0.2, new java.math.BigDecimal("0.30")));
+        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(null, bd("435")));
+        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(bd("435"), bd("435.00")));
+        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(bd("500"), bd("435")));
+        // Centésimas sueltas del total no rechazan un pago exacto
+        assertFalse(DialogoCobroEfectivo.efectivoInsuficiente(bd("0.30"), bd("0.304")));
+    }
+
+    @Test
+    void textoDeLaDevuelta() {
+        assertEquals("Pago exacto", DialogoCobroEfectivo.textoDevuelta(null, bd("435")));
+        assertEquals("Devuelta: RD$ 65.00", DialogoCobroEfectivo.textoDevuelta(bd("500"), bd("435")));
+        assertEquals("Devuelta: RD$ 0.00", DialogoCobroEfectivo.textoDevuelta(bd("435"), bd("435.00")));
+        assertEquals("Faltan RD$ 35.00", DialogoCobroEfectivo.textoDevuelta(bd("400"), bd("435")));
+        assertEquals("Devuelta: RD$ 1,565.00", DialogoCobroEfectivo.textoDevuelta(bd("2000"), bd("435")));
     }
 }
