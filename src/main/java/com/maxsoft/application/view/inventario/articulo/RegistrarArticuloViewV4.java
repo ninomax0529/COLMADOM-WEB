@@ -881,25 +881,59 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
 
         Dialog dialog = new Dialog();
         boolean esEdicion = empaqueEditar != null;
-        dialog.setHeaderTitle(esEdicion ? "Editar Empaque / Presentación" : "Agregar Nuevo Empaque / Presentación");
-        dialog.setWidth("500px");
+        dialog.setHeaderTitle(esEdicion ? "Editar presentación" : "Agregar presentación");
+        dialog.setWidth("min(560px, 95vw)");
 
-        ComboBox<Unidad> cbUnidad = new ComboBox<>("Unidad Empaque");
+        ComboBox<Unidad> cbUnidad = new ComboBox<>("Unidad");
         cbUnidad.setItems(unidadService.getLista());
         cbUnidad.setItemLabelGenerator(Unidad::getDescripcion);
         cbUnidad.setRequired(true);
 
-        BigDecimalField txtFactor = new BigDecimalField("Factor Conversión (Equivalencia en Uds)");
+        BigDecimalField txtFactor = new BigDecimalField("Unidades que trae");
+        txtFactor.setHelperText("1 = unidad suelta");
         txtFactor.setValue(BigDecimal.ONE);
 
-        TextField txtDescEmpaque = new TextField("Descripcion Empaque");
-        TextField txtBarcode = new TextField("Código de Barras");
-        BigDecimalField txtPrecioCompraEmp = new BigDecimalField("Precio Compra Presentación");
-        BigDecimalField txtPrecioVentaEmp = new BigDecimalField("Precio Venta Presentación");
+        TextField txtDescEmpaque = new TextField("Descripción");
+        txtDescEmpaque.setPlaceholder("Se llena sola, p. ej. «Caja x 24»");
+        TextField txtBarcode = new TextField("Código de barras");
+        BigDecimalField txtPrecioCompraEmp = new BigDecimalField("Precio de compra");
+        BigDecimalField txtPrecioVentaEmp = new BigDecimalField("Precio de venta");
+        txtPrecioCompraEmp.setPrefixComponent(new com.vaadin.flow.component.html.Span("RD$"));
+        txtPrecioVentaEmp.setPrefixComponent(new com.vaadin.flow.component.html.Span("RD$"));
 
-        Checkbox chkBase = new Checkbox("Es Empaque Base");
-        Checkbox chkCompra = new Checkbox("Empaque para Compras", true);
-        Checkbox chkVenta = new Checkbox("Empaque para Ventas", true);
+        Checkbox chkBase = new Checkbox("Es la presentación base (unidad suelta)");
+        Checkbox chkCompra = new Checkbox("Se compra así", true);
+        Checkbox chkVenta = new Checkbox("Se vende así", true);
+
+        // Resumen en vivo: precio por unidad, comparación con la suelta y ganancia
+        com.vaadin.flow.component.html.Span lblResumen = new com.vaadin.flow.component.html.Span();
+        lblResumen.getStyle().set("font-size", "var(--lumo-font-size-s)").set("padding", "var(--lumo-space-xs) 0");
+        BigDecimal precioUnidadBase = listaEmpaques.stream()
+                .filter(x -> x != empaqueEditar && Boolean.TRUE.equals(x.getEsEmpaqueBase()))
+                .map(ArticuloEmpaque::getPrecioVenta).filter(java.util.Objects::nonNull)
+                .findFirst().orElse(txtPrecioVenta.getValue());
+        Runnable actualizarResumen = () -> {
+            com.maxsoft.application.util.PresentacionUtil.ResumenPrecios r
+                    = com.maxsoft.application.util.PresentacionUtil.resumenPrecios(txtFactor.getValue(),
+                            txtPrecioCompraEmp.getValue(),
+                            chkVenta.getValue() ? txtPrecioVentaEmp.getValue() : null, precioUnidadBase);
+            lblResumen.setText(r.texto());
+            lblResumen.getStyle().set("color", r.alerta() ? "var(--lumo-error-text-color)"
+                    : "var(--lumo-secondary-text-color)");
+            lblResumen.setVisible(!r.texto().isEmpty());
+        };
+
+        // Descripción automática: se propone «Unidad x factor» mientras el usuario no escriba otra
+        String[] ultimaSugerida = {null};
+        Runnable sugerirDescripcion = () -> {
+            String sug = com.maxsoft.application.util.PresentacionUtil.descripcionSugerida(
+                    cbUnidad.getValue() != null ? cbUnidad.getValue().getDescripcion() : null, txtFactor.getValue());
+            String actual = txtDescEmpaque.getValue();
+            if (sug != null && (actual == null || actual.isBlank() || actual.equals(ultimaSugerida[0]))) {
+                txtDescEmpaque.setValue(sug);
+            }
+            ultimaSugerida[0] = sug;
+        };
 
         if (esEdicion) {
 
@@ -916,6 +950,9 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             chkBase.setValue(Boolean.TRUE.equals(empaqueEditar.getEsEmpaqueBase()));
             chkCompra.setValue(Boolean.TRUE.equals(empaqueEditar.getSeCompraEn()));
             chkVenta.setValue(Boolean.TRUE.equals(empaqueEditar.getSeVendeEn()));
+            // Si la descripción guardada es la automática, se sigue actualizando sola
+            ultimaSugerida[0] = com.maxsoft.application.util.PresentacionUtil.descripcionSugerida(
+                    cbUnidad.getValue() != null ? cbUnidad.getValue().getDescripcion() : null, txtFactor.getValue());
         }
 
         // CONTROL EMPAQUE BASE: Si factor es 1, forzar Checkbox Base
@@ -941,11 +978,23 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                     txtPrecioCompraEmp.setValue(txtPrecioCompra.getValue().multiply(e.getValue()));
                 }
             }
+            sugerirDescripcion.run();
+            actualizarResumen.run();
         });
+        cbUnidad.addValueChangeListener(e -> sugerirDescripcion.run());
+        txtPrecioCompraEmp.addValueChangeListener(e -> actualizarResumen.run());
+        txtPrecioVentaEmp.addValueChangeListener(e -> actualizarResumen.run());
+        chkVenta.addValueChangeListener(e -> actualizarResumen.run());
+        txtPrecioCompraEmp.setValueChangeMode(com.vaadin.flow.data.value.ValueChangeMode.LAZY);
+        txtPrecioVentaEmp.setValueChangeMode(com.vaadin.flow.data.value.ValueChangeMode.LAZY);
+        actualizarResumen.run();
 
         FormLayout form = new FormLayout(
-                txtDescEmpaque,
-                cbUnidad, txtFactor, txtBarcode, txtPrecioCompraEmp, txtPrecioVentaEmp, chkBase, chkCompra, chkVenta);
+                cbUnidad, txtFactor, txtDescEmpaque, txtBarcode, txtPrecioCompraEmp, txtPrecioVentaEmp,
+                lblResumen, chkBase, chkCompra, chkVenta);
+        form.setColspan(txtDescEmpaque, 2);
+        form.setColspan(lblResumen, 2);
+        form.setColspan(chkBase, 2);
 
         form.setResponsiveSteps(new FormLayout.ResponsiveStep("0", 1), new FormLayout.ResponsiveStep("300px", 2));
 
@@ -955,16 +1004,21 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             String codigoNormalizado = com.maxsoft.application.util.PresentacionUtil.normalizarCodigo(txtBarcode.getValue());
             String barcode = codigoNormalizado != null ? codigoNormalizado : "";
 
-            if (txtDescEmpaque.getValue().isBlank()) {
-                ClaseUtil.mostrarNotificacion("Escriba la descripción de la presentación (p. ej. «Caja x 24»).",
-                        NotificationVariant.LUMO_WARNING);
-                return;
-            }
-
             if (unidadSeleccionada == null || factor == null) {
                 ClaseUtil.mostrarNotificacion("Elija la unidad y ponga cuántas unidades trae.",
                         NotificationVariant.LUMO_WARNING);
                 return;
+            }
+
+            if (txtDescEmpaque.getValue().isBlank()) {
+                String sug = com.maxsoft.application.util.PresentacionUtil.descripcionSugerida(
+                        unidadSeleccionada.getDescripcion(), factor);
+                if (sug == null) {
+                    ClaseUtil.mostrarNotificacion("Escriba la descripción de la presentación (p. ej. «Caja x 24»).",
+                            NotificationVariant.LUMO_WARNING);
+                    return;
+                }
+                txtDescEmpaque.setValue(sug);
             }
 
             // Factor, base, uso y precio (las mismas reglas que revisa el servicio al guardar)
@@ -988,13 +1042,20 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                     continue;
                 }
 
-                if (empExistente.getUnidadEmpaque() != null && empExistente.getUnidadEmpaque().equals(unidadSeleccionada)) {
-                    Notification.show("Ya existe un empaque registrado para la unidad '" + unidadSeleccionada.getDescripcion() + "'", 3000, Notification.Position.MIDDLE);
+                // Misma unidad con distinto factor sí se permite («Paca x 12» y «Paca x 24»)
+                if (com.maxsoft.application.util.PresentacionUtil.mismaPresentacion(empExistente,
+                        unidadSeleccionada.getCodigo(), factor)) {
+                    ClaseUtil.mostrarNotificacion("Ya existe «" + empExistente.getDescripcionEmpaque() + "» con la misma"
+                            + " unidad y las mismas unidades"
+                            + (com.maxsoft.application.util.PresentacionUtil.activa(empExistente) ? "."
+                            : " (está inactiva: reactívela en vez de crear otra)."),
+                            NotificationVariant.LUMO_WARNING);
                     return;
                 }
 
                 if (!barcode.isEmpty() && empExistente.getCodigoBarra() != null && empExistente.getCodigoBarra().equalsIgnoreCase(barcode)) {
-                    Notification.show("El código de barras '" + barcode + "' ya está asignado a otro empaque", 3000, Notification.Position.MIDDLE);
+                    ClaseUtil.mostrarNotificacion("El código de barras " + barcode + " ya lo tiene «"
+                            + empExistente.getDescripcionEmpaque() + "» de este artículo.", NotificationVariant.LUMO_WARNING);
                     return;
                 }
             }
@@ -1007,9 +1068,9 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                         || !java.util.Objects.equals(o.getArticulo().getCodigo(), articuloActual.getCodigo()))
                         .orElse(null);
                 if (enOtro != null) {
-                    Notification.show("El código de barras '" + barcode + "' ya lo tiene "
+                    ClaseUtil.mostrarNotificacion("El código de barras " + barcode + " ya lo tiene "
                             + enOtro.getNombreArticulo() + ". Cada presentación necesita su propio código.",
-                            4000, Notification.Position.MIDDLE);
+                            NotificationVariant.LUMO_ERROR);
                     return;
                 }
             }
@@ -1056,12 +1117,18 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                     .ifPresent(m -> ClaseUtil.mostrarNotificacion("Ojo: " + m, NotificationVariant.LUMO_WARNING));
         });
         btnGuardarModal.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        btnGuardarModal.addClickShortcut(com.vaadin.flow.component.Key.ENTER).listenOn(dialog);
 
         Button btnCancelarModal = new Button("Cancelar", e -> dialog.close());
 
         dialog.add(form);
         dialog.getFooter().add(btnCancelarModal, btnGuardarModal);
         dialog.open();
+        if (esEdicion) {
+            txtPrecioVentaEmp.focus();
+        } else {
+            cbUnidad.focus();
+        }
     }
 
     // ==========================================

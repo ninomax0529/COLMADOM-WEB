@@ -66,6 +66,44 @@ class PresentacionUtilTest {
     }
 
     @Test
+    void descripcionSugerida() {
+        assertEquals("Caja x 24", PresentacionUtil.descripcionSugerida("Caja", new BigDecimal("24.00")));
+        assertEquals("Unidad", PresentacionUtil.descripcionSugerida("Unidad", new BigDecimal("1.00")));
+        assertEquals("Libra x 0.5", PresentacionUtil.descripcionSugerida("Libra", new BigDecimal("0.50")));
+        assertNull(PresentacionUtil.descripcionSugerida(null, BigDecimal.TEN));
+        assertNull(PresentacionUtil.descripcionSugerida("Caja", BigDecimal.ZERO));
+    }
+
+    @Test
+    void mismaUnidadDistintoFactorSePermite() {
+        com.maxsoft.application.modelo.Unidad paca = new com.maxsoft.application.modelo.Unidad();
+        paca.setCodigo(7);
+        ArticuloEmpaque paca12 = emp("Paca x 12", "12", false, true, true, "300", true);
+        paca12.setUnidadEmpaque(paca);
+        assertTrue(PresentacionUtil.mismaPresentacion(paca12, 7, new BigDecimal("12.00")));
+        assertTrue(!PresentacionUtil.mismaPresentacion(paca12, 7, new BigDecimal("24")));
+        assertTrue(!PresentacionUtil.mismaPresentacion(paca12, 8, new BigDecimal("12")));
+    }
+
+    @Test
+    void resumenDePrecios() {
+        PresentacionUtil.ResumenPrecios r = PresentacionUtil.resumenPrecios(new BigDecimal("24"),
+                new BigDecimal("500"), new BigDecimal("600"), new BigDecimal("30"));
+        assertEquals("RD$ 25.00 c/u · 16.7 % más barato que la unidad (RD$ 30.00) · ganancia RD$ 100.00 (16.7 % del precio)",
+                r.texto());
+        assertTrue(!r.alerta());
+        // Por unidad más cara que la suelta
+        assertTrue(PresentacionUtil.resumenPrecios(new BigDecimal("24"), null, new BigDecimal("800"),
+                new BigDecimal("30")).alerta());
+        // Pérdida
+        PresentacionUtil.ResumenPrecios p = PresentacionUtil.resumenPrecios(BigDecimal.ONE, new BigDecimal("50"),
+                new BigDecimal("40"), null);
+        assertEquals("PÉRDIDA de RD$ 10.00", p.texto());
+        assertTrue(p.alerta());
+        assertEquals("", PresentacionUtil.resumenPrecios(BigDecimal.ONE, null, null, null).texto());
+    }
+
+    @Test
     void avisoDeVentaBajoCosto() {
         assertTrue(PresentacionUtil.advertencia(new BigDecimal("50"), new BigDecimal("40"), true).isPresent());
         assertTrue(PresentacionUtil.advertencia(new BigDecimal("50"), new BigDecimal("40"), false).isEmpty());

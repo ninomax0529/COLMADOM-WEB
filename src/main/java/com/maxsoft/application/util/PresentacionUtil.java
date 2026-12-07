@@ -93,6 +93,80 @@ public final class PresentacionUtil {
         return Optional.empty();
     }
 
+    /** Descripción propuesta: «Caja x 24»; con factor 1, solo la unidad. Null si falta algo. */
+    public static String descripcionSugerida(String unidad, BigDecimal factor) {
+        if (unidad == null || unidad.isBlank() || factor == null || factor.signum() <= 0) {
+            return null;
+        }
+        if (factor.compareTo(BigDecimal.ONE) == 0) {
+            return unidad.trim();
+        }
+        return unidad.trim() + " x " + factor.stripTrailingZeros().toPlainString();
+    }
+
+    /**
+     * Misma presentación: igual unidad e igual factor. Se permiten dos con la
+     * misma unidad y distinto factor («Paca x 12» y «Paca x 24»).
+     */
+    public static boolean mismaPresentacion(ArticuloEmpaque e, Integer codigoUnidad, BigDecimal factor) {
+        return e != null && e.getUnidadEmpaque() != null && codigoUnidad != null && factor != null
+                && codigoUnidad.equals(e.getUnidadEmpaque().getCodigo())
+                && e.getFactorConversion() != null && e.getFactorConversion().compareTo(factor) == 0;
+    }
+
+    /** Resumen de precios para mostrar en vivo; {@code alerta} si algo no cuadra. */
+    public record ResumenPrecios(String texto, boolean alerta) {
+    }
+
+    /**
+     * «RD$ 25.00 c/u · 17 % más barato que la unidad (RD$ 30.00) · ganancia
+     * RD$ 100.00 (16.7 % del precio)». Alerta si por unidad sale más cara que
+     * la suelta o si se vende con pérdida.
+     */
+    public static ResumenPrecios resumenPrecios(BigDecimal factor, BigDecimal precioCompra, BigDecimal precioVenta,
+            BigDecimal precioUnidadBase) {
+        java.util.List<String> partes = new java.util.ArrayList<>();
+        boolean alerta = false;
+        boolean hayVenta = precioVenta != null && precioVenta.signum() > 0;
+        if (hayVenta && factor != null && factor.compareTo(BigDecimal.ONE) > 0) {
+            BigDecimal porUnidad = precioVenta.divide(factor, 2, java.math.RoundingMode.HALF_UP);
+            partes.add(moneda(porUnidad) + " c/u");
+            if (precioUnidadBase != null && precioUnidadBase.signum() > 0) {
+                int cmp = porUnidad.compareTo(precioUnidadBase);
+                if (cmp < 0) {
+                    partes.add(porcentaje(precioUnidadBase.subtract(porUnidad), precioUnidadBase)
+                            + " más barato que la unidad (" + moneda(precioUnidadBase) + ")");
+                } else if (cmp > 0) {
+                    partes.add("sale MÁS CARO por unidad que la suelta (" + moneda(precioUnidadBase) + ")");
+                    alerta = true;
+                } else {
+                    partes.add("igual que la unidad suelta");
+                }
+            }
+        }
+        if (hayVenta && precioCompra != null && precioCompra.signum() > 0) {
+            BigDecimal ganancia = precioVenta.subtract(precioCompra);
+            if (ganancia.signum() < 0) {
+                partes.add("PÉRDIDA de " + moneda(ganancia.negate()));
+                alerta = true;
+            } else {
+                partes.add("ganancia " + moneda(ganancia) + " (" + porcentaje(ganancia, precioVenta) + " del precio)");
+            }
+        }
+        return new ResumenPrecios(String.join(" · ", partes), alerta);
+    }
+
+    private static String moneda(BigDecimal v) {
+        java.text.DecimalFormat f = new java.text.DecimalFormat("#,##0.00",
+                java.text.DecimalFormatSymbols.getInstance(java.util.Locale.US));
+        return "RD$ " + f.format(v);
+    }
+
+    private static String porcentaje(BigDecimal parte, BigDecimal total) {
+        BigDecimal p = parte.multiply(new BigDecimal("100")).divide(total, 1, java.math.RoundingMode.HALF_UP);
+        return p.stripTrailingZeros().toPlainString() + " %";
+    }
+
     private static String nombre(ArticuloEmpaque e) {
         if (e.getDescripcionEmpaque() != null && !e.getDescripcionEmpaque().isBlank()) {
             return e.getDescripcionEmpaque();
