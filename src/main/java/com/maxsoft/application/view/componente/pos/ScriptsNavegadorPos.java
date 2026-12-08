@@ -33,8 +33,8 @@ public final class ScriptsNavegadorPos {
      * <li>Alt+1 ... Alt+9: cambiar de venta</li>
      * </ul>
      *
-     * También cancela la acción del navegador para F2, F3, F4 y F6 (F3 abría
-     * el "Buscar" del navegador), sin detener el evento: los atajos de Vaadin
+     * También cancela la acción del navegador para F1 a F4 y F6 a F10 (F1 abría
+     * la ayuda y F3 el "Buscar" del navegador), sin detener el evento: los atajos de Vaadin
      * de esas teclas se siguen disparando.
      *
      * Se detectan por la tecla FÍSICA (event.code) y en fase de captura, antes
@@ -88,8 +88,10 @@ public final class ScriptsNavegadorPos {
                     // del POS: se cancela la acción del navegador (F3 abre
                     // "Buscar" en la página, F6 va a la barra de direcciones)
                     // pero el evento sigue su camino, así que los atajos de
-                    // Vaadin se disparan igual.
-                    if (['F2', 'F3', 'F4', 'F6'].includes(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                    // Vaadin se disparan igual. F1 y F7 a F10 son los billetes
+                    // rápidos del cobro (F1 abre la ayuda del navegador en otra
+                    // pestaña, F7 la navegación con cursor y F10 el menú).
+                    if (['F1', 'F2', 'F3', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10'].includes(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
                         e.preventDefault();
                         return;
                     }

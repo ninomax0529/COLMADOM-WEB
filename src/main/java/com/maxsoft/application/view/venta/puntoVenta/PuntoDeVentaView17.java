@@ -1525,7 +1525,6 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         DialogoCobroEfectivo dialogo
                 = new DialogoCobroEfectivo(
                         ticket,
-                        deliveryService,
                         estadoFacturaService,
                         clienteService,
                         tipoVentaService,
@@ -1554,7 +1553,10 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                                 cerrarTicketFacturado(ticket);
                             }
                         },
-                        this::enfocarBuscador
+                        this::enfocarBuscador,
+                        // Alt+D: el delivery tiene su propio diálogo. Los vacíos ya
+                        // se preguntaron antes del cobro (igual que para delivery).
+                        () -> abrirDialogoDelivery(ticket)
                 );
 
         dialogo.open();
