@@ -35,6 +35,32 @@ public class DialogoSeleccionCliente extends Dialog {
     private ComboBox<Cliente> clientCombo;
     private Runnable actualizarFichaCredito = () -> { };
 
+    /** El cliente elegido se pasa del límite y un supervisor lo puede autorizar. */
+    private boolean sobreLimite = false;
+
+    /** Cómo quedó la ficha del cliente elegido. */
+    private enum EstadoCredito { ALCANZA, SOBRE_LIMITE, NO_SE_LE_FIA }
+
+    /** Datos y acciones del POS que el diálogo necesita (servicios y la clave de supervisor). */
+    public interface Apoyo {
+
+        /** Fecha de la deuda más vieja sin saldar del cliente (null si no debe). */
+        java.util.Date deudaDesde(Cliente cliente);
+
+        /**
+         * Pide permiso para fiar por encima del límite (la clave de un
+         * supervisor si el conectado no lo tiene) y, si se da, ejecuta
+         * {@code continuar}. Si se cancela no hace nada.
+         */
+        void autorizarSobreLimite(Cliente cliente, BigDecimal exceso, Runnable continuar);
+
+        /** true si el conectado puede crear clientes desde aquí. */
+        boolean puedeCrearCliente();
+
+        /** Abre el alta rápida y entrega el cliente creado. */
+        void crearCliente(java.util.function.Consumer<Cliente> alCrear);
+    }
+
     @FunctionalInterface
     public interface AccionConfirmarFiado {
         /**
@@ -63,10 +89,11 @@ public class DialogoSeleccionCliente extends Dialog {
             TicketVenta ticket,
             List<Cliente> listaClientes,
             List<Delivery> listaDeliveries,
+            Apoyo apoyo,
             AccionConfirmarFiado onConfirmar
     ) {
         setHeaderTitle("Registrar Venta Fiada - " + ticket.getId());
-        setWidth("450px");
+        setWidth("min(480px, 95vw)");
         setCloseOnEsc(true);
         setCloseOnOutsideClick(false);
 
@@ -82,6 +109,21 @@ public class DialogoSeleccionCliente extends Dialog {
         clientCombo.setItems(this::coincideCliente, listaClientes);
         clientCombo.setItemLabelGenerator(DialogoSeleccionCliente::etiquetaCliente);
         clientCombo.setWidthFull();
+
+        // Cliente que no está en la libreta: se crea aquí mismo y queda elegido
+        Button btnNuevo = new Button("+ Nuevo", e -> apoyo.crearCliente(nuevo -> {
+            listaClientes.add(nuevo);
+            clientCombo.setItems(this::coincideCliente, listaClientes);
+            clientCombo.setValue(nuevo);
+            processBtn.focus();
+        }));
+        btnNuevo.setTooltipText("Crear un cliente que no está en la lista");
+        btnNuevo.setVisible(apoyo.puedeCrearCliente());
+        HorizontalLayout filaCliente = new HorizontalLayout(clientCombo, btnNuevo);
+        filaCliente.setWidthFull();
+        filaCliente.setPadding(false);
+        filaCliente.setAlignItems(FlexComponent.Alignment.BASELINE);
+        filaCliente.setFlexGrow(1, clientCombo);
 
         HorizontalLayout tipoEntregaLayout = new HorizontalLayout();
         tipoEntregaLayout.setWidthFull();
@@ -173,14 +215,18 @@ public class DialogoSeleccionCliente extends Dialog {
                 .set("font-size", "0.9rem");
 
         Runnable actualizarFicha = () -> {
-            boolean puedeFiar = mostrarFichaCredito(fichaCredito, clientCombo.getValue(), subtotalProductos);
-            processBtn.setEnabled(puedeFiar && !procesando);
+            EstadoCredito estado = mostrarFichaCredito(fichaCredito, clientCombo.getValue(), subtotalProductos,
+                    apoyo);
+            sobreLimite = estado == EstadoCredito.SOBRE_LIMITE;
+            processBtn.setText(sobreLimite ? "Autorizar y fiar [Enter]" : "Confirmar Fiado [Enter]");
+            processBtn.setIcon(sobreLimite ? VaadinIcon.KEY.create() : VaadinIcon.CHECK.create());
+            processBtn.setEnabled(estado != EstadoCredito.NO_SE_LE_FIA && !procesando);
         };
         actualizarFichaCredito = actualizarFicha;
 
         clientCombo.addValueChangeListener(e -> actualizarFicha.run());
 
-        layout.add(clientCombo, fichaCredito, tipoEntregaLayout, deliveryLayout, totalFiadoLabel);
+        layout.add(filaCliente, fichaCredito, tipoEntregaLayout, deliveryLayout, totalFiadoLabel);
         add(layout);
 
         // Se usa addClickShortcut en lugar de listener manual de Enter para evitar capturar el Enter dentro de los ComboBoxes
@@ -221,22 +267,37 @@ public class DialogoSeleccionCliente extends Dialog {
                 }
             }
 
-            // Validado: desde aquí solo se factura una vez
-            procesando = true;
-            processBtn.setEnabled(false);
+            Runnable confirmar = () -> {
+                if (procesando || !isOpened()) {
+                    return;
+                }
+                // Validado: desde aquí solo se factura una vez
+                procesando = true;
+                processBtn.setEnabled(false);
 
-            // El diálogo sigue abierto: la vista lo cierra si la factura se guarda,
-            // o llama a reintentar() si no (así no hay que buscar el cliente otra vez)
-            if (onConfirmar != null) {
-                onConfirmar.ejecutar(
-                        clienteSeleccionado,
-                        esDelivery,
-                        cbDelivery.getValue(),
-                        // La escrita o el nombre del ticket; null → la del cliente
-                        ticket.direccionEntrega(direccionField.getValue())
-                );
+                // El diálogo sigue abierto: la vista lo cierra si la factura se guarda,
+                // o llama a reintentar() si no (así no hay que buscar el cliente otra vez)
+                if (onConfirmar != null) {
+                    onConfirmar.ejecutar(
+                            clienteSeleccionado,
+                            esDelivery,
+                            cbDelivery.getValue(),
+                            // La escrita o el nombre del ticket; null → la del cliente
+                            ticket.direccionEntrega(direccionField.getValue())
+                    );
+                } else {
+                    close();
+                }
+            };
+
+            if (sobreLimite) {
+                // Se pasa del límite: primero el permiso o la clave de un supervisor
+                BigDecimal debe = clienteSeleccionado.getBalance() != null
+                        ? clienteSeleccionado.getBalance() : BigDecimal.ZERO;
+                BigDecimal exceso = debe.add(subtotalProductos).subtract(clienteSeleccionado.getLimiteCredito());
+                apoyo.autorizarSobreLimite(clienteSeleccionado, exceso, confirmar);
             } else {
-                close();
+                confirmar.run();
             }
         });
 
@@ -253,16 +314,17 @@ public class DialogoSeleccionCliente extends Dialog {
 
     /**
      * Llena la ficha con lo que debe el cliente, su límite, lo disponible y
-     * cómo queda con esta venta. Devuelve false si no se le puede fiar
-     * (deshabilitado o se pasa del límite): la misma regla que valida el
-     * servicio al guardar, pero visible antes de confirmar.
+     * cómo queda con esta venta, y desde cuándo debe. La misma regla que
+     * valida el servicio al guardar, pero visible antes de confirmar: si se
+     * pasa del límite se puede fiar con autorización; deshabilitado o con
+     * límite 0 no se le fía.
      */
-    private boolean mostrarFichaCredito(Div ficha, Cliente cliente, BigDecimal totalVenta) {
+    private EstadoCredito mostrarFichaCredito(Div ficha, Cliente cliente, BigDecimal totalVenta, Apoyo apoyo) {
 
         ficha.removeAll();
         if (cliente == null) {
             ficha.setVisible(false);
-            return true;
+            return EstadoCredito.ALCANZA;
         }
         ficha.setVisible(true);
 
@@ -272,6 +334,15 @@ public class DialogoSeleccionCliente extends Dialog {
 
         ficha.add(filaFicha("Debe ahora", "RD$ " + MONEDA_FORMAT.format(debe),
                 debe.signum() > 0 ? "var(--lumo-error-text-color)" : null));
+        if (debe.signum() > 0) {
+            java.util.Date desde = apoyo.deudaDesde(cliente);
+            if (desde != null) {
+                java.time.LocalDate dia = desde.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+                long dias = java.time.temporal.ChronoUnit.DAYS.between(dia, java.time.LocalDate.now());
+                ficha.add(filaFicha("Debe desde", textoAntiguedad(dia, java.time.LocalDate.now()),
+                        dias > DIAS_DEUDA_VIEJA ? "var(--lumo-error-text-color)" : null));
+            }
+        }
         ficha.add(filaFicha("Límite de crédito",
                 limite != null ? "RD$ " + MONEDA_FORMAT.format(limite) : "Sin límite", null));
         if (limite != null) {
@@ -281,28 +352,48 @@ public class DialogoSeleccionCliente extends Dialog {
         ficha.add(filaFicha("Quedará debiendo", "RD$ " + MONEDA_FORMAT.format(quedara), null));
 
         String problema = null;
+        EstadoCredito estado = EstadoCredito.ALCANZA;
         if (Boolean.FALSE.equals(cliente.getHabilitado())) {
-            problema = "Cliente deshabilitado: no se le puede fiar.";
+            problema = "⛔ Cliente deshabilitado: no se le puede fiar.";
+            estado = EstadoCredito.NO_SE_LE_FIA;
         } else if (limite != null && quedara.compareTo(limite) > 0) {
-            problema = limite.signum() == 0
-                    ? "Este cliente no tiene crédito (límite RD$ 0.00)."
-                    : "Se pasa del límite por RD$ " + MONEDA_FORMAT.format(quedara.subtract(limite)) + ".";
+            if (limite.signum() == 0) {
+                problema = "⛔ Este cliente no tiene crédito (límite RD$ 0.00).";
+                estado = EstadoCredito.NO_SE_LE_FIA;
+            } else {
+                problema = "⚠ Se pasa del límite por RD$ " + MONEDA_FORMAT.format(quedara.subtract(limite))
+                        + ". Para fiarle hace falta autorización de un supervisor.";
+                estado = EstadoCredito.SOBRE_LIMITE;
+            }
         }
 
         if (problema != null) {
-            Span aviso = new Span("⛔ " + problema);
+            boolean bloqueado = estado == EstadoCredito.NO_SE_LE_FIA;
+            Span aviso = new Span(problema);
             aviso.getStyle()
                     .set("display", "block")
                     .set("margin-top", "0.35rem")
                     .set("font-weight", "700")
-                    .set("color", "var(--lumo-error-text-color)");
+                    .set("color", bloqueado ? "var(--lumo-error-text-color)" : "#9a6700");
             ficha.add(aviso);
-            ficha.getStyle().set("background", "var(--lumo-error-color-10pct)");
-            return false;
+            ficha.getStyle().set("background", bloqueado
+                    ? "var(--lumo-error-color-10pct)" : "rgba(255, 193, 7, 0.15)");
+            return estado;
         }
 
         ficha.getStyle().set("background", "var(--lumo-contrast-5pct)");
-        return true;
+        return estado;
+    }
+
+    /** Más de estos días debiendo se marca en rojo. */
+    static final int DIAS_DEUDA_VIEJA = 30;
+
+    /** "08/12/2026 (hoy)", "07/12/2026 (ayer)", "23/10/2026 (hace 46 días)". */
+    public static String textoAntiguedad(java.time.LocalDate desde, java.time.LocalDate hoy) {
+        long dias = java.time.temporal.ChronoUnit.DAYS.between(desde, hoy);
+        String fecha = desde.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String cuanto = dias <= 0 ? "hoy" : dias == 1 ? "ayer" : "hace " + dias + " días";
+        return fecha + " (" + cuanto + ")";
     }
 
     private static HorizontalLayout filaFicha(String etiqueta, String valor, String color) {

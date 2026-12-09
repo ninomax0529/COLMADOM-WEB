@@ -26,6 +26,15 @@ public interface CuentaPorCobrarService {
      */
     CuentaPorCobrar registrarFacturaCredito(FacturaDeVenta factura, String usuario);
 
+    /**
+     * Igual que {@link #registrarFacturaCredito(FacturaDeVenta, String)}, pero
+     * si la factura pasa el límite y {@code autorizadoSobreLimitePor} no es
+     * null, se permite cuando el conectado tiene el permiso de fiar sobre el
+     * límite o un supervisor lo autorizó con su clave. Con límite 0 (no se le
+     * fía) ni con el cliente deshabilitado no hay autorización que valga.
+     */
+    CuentaPorCobrar registrarFacturaCredito(FacturaDeVenta factura, String usuario, String autorizadoSobreLimitePor);
+
     /** Registra el crédito de una línea de recibo aplicada a una factura a crédito. */
     CuentaPorCobrar registrarPago(ReciboDeIngreso recibo, DetalleReciboDeIngreso detalle, String usuario);
 
@@ -70,6 +79,12 @@ public interface CuentaPorCobrarService {
     void validarCredito(Integer cliente, BigDecimal montoNuevo);
 
     ResumenCreditoDTO obtenerResumen(Integer cliente);
+
+    /**
+     * Fecha de la factura a crédito más vieja que el cliente todavía no ha
+     * saldado (null si no debe nada): desde cuándo está debiendo.
+     */
+    java.util.Date deudaPendienteDesde(Integer cliente);
 
     List<CuentaPorCobrar> getEstadoDeCuenta(Integer cliente);
 

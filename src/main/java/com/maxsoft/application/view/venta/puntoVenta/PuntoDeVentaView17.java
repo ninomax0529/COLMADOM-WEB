@@ -135,6 +135,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     /** Envases retornables: vacíos que trae el cliente y depósito. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
+    /** Estado de cuenta: desde cuándo debe el cliente (ficha del fiado). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.servicio.interfaces.cxc.CuentaPorCobrarService cuentaPorCobrarService;
 
     // ============================================================
     // COMPONENTES / ESTADO DEL POS
@@ -171,6 +174,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     private boolean cajaAbierta = false;
 
     private DialogoSeleccionCliente dialogoActivo;
+    /** Para saber si la autorización de fiar sobre el límite sigue sin usar. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.Permisos permisos;
 
     /** Impresión de facturas (libera el PDF anterior al imprimir el siguiente). */
     private final ImpresoraFacturaPos impresora;
@@ -309,6 +315,12 @@ public class PuntoDeVentaView17 extends HorizontalLayout
      */
     private void conSupervisor(com.maxsoft.application.enums.OperacionSupervisor operacion,
             java.util.function.Consumer<String> continuar) {
+        conSupervisor(operacion, java.util.List.of(), continuar);
+    }
+
+    /** Igual, mostrando al supervisor el detalle de lo que autoriza. */
+    private void conSupervisor(com.maxsoft.application.enums.OperacionSupervisor operacion,
+            java.util.List<String> lineas, java.util.function.Consumer<String> continuar) {
         String accion = operacion.getDescripcion();
         if (com.maxsoft.application.seguridad.AccesoVista.tienePermiso(operacion.getPermiso())) {
             continuar.accept(usuario());
@@ -317,7 +329,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         new com.maxsoft.application.view.componente.pos.DialogoAutorizacionSupervisor(
                 accion,
                 "Esta operación requiere autorización",
-                java.util.List.of(),
+                lineas,
                 "Debe poner su usuario y clave alguien con permiso para «"
                 + operacion.getPermiso().getDescripcion() + "». La operación queda"
                 + " registrada a nombre de quien autoriza.",
@@ -2182,11 +2194,15 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                         .toList()
         );
 
+        // La autorización para fiar sobre el límite vale para un solo intento
+        ticket.setAutorizadoSobreLimitePor(null);
+
         dialogoActivo
                 = new DialogoSeleccionCliente(
                         ticket,
                         libretaClientes,
                         deliveryService.getHabilitados(),
+                        apoyoFiado(ticket),
                         (
                                 clienteSeleccionado,
                                 esDelivery,
@@ -2231,6 +2247,53 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         // Si se cancela lo de los vacíos, el diálogo de fiado vuelve a quedar listo.
         conVacios(ticket, clienteSeleccionado, t -> procesarClienteVentaConVacios(
                 t, clienteSeleccionado, esDelivery, motorista, direccion), this::reintentarFiado);
+    }
+
+    /** Lo que el diálogo de fiado le pide al POS: antigüedad de la deuda, clave de supervisor y cliente nuevo. */
+    private DialogoSeleccionCliente.Apoyo apoyoFiado(TicketVenta ticket) {
+        return new DialogoSeleccionCliente.Apoyo() {
+            @Override
+            public java.util.Date deudaDesde(Cliente cliente) {
+                try {
+                    return cuentaPorCobrarService.deudaPendienteDesde(cliente.getCodigo());
+                } catch (RuntimeException ex) {
+                    log.warn("No se pudo leer desde cuándo debe el cliente {}", cliente.getCodigo(), ex);
+                    return null;
+                }
+            }
+
+            @Override
+            public void autorizarSobreLimite(Cliente cliente, BigDecimal exceso, Runnable continuar) {
+                // Ya autorizado y sin usar (la venta se paró por otra cosa, p. ej. un
+                // lote vencido): no se pide la clave otra vez
+                if (ticket.getAutorizadoSobreLimitePor() != null
+                        && permisos.puede(com.maxsoft.application.enums.OperacionSupervisor.FIAR_SOBRE_LIMITE)) {
+                    continuar.run();
+                    return;
+                }
+                java.util.List<String> lineas = java.util.List.of(
+                        "Cliente: " + cliente.getNombre(),
+                        "Límite: RD$ " + String.format("%,.2f", cliente.getLimiteCredito()),
+                        "Se pasa por: RD$ " + String.format("%,.2f", exceso));
+                conSupervisor(com.maxsoft.application.enums.OperacionSupervisor.FIAR_SOBRE_LIMITE, lineas,
+                        quien -> {
+                            ticket.setAutorizadoSobreLimitePor(quien);
+                            continuar.run();
+                        });
+            }
+
+            @Override
+            public boolean puedeCrearCliente() {
+                return com.maxsoft.application.seguridad.AccesoVista.tienePermiso(
+                        com.maxsoft.application.enums.Permiso.VENTA_CLIENTE_RAPIDO);
+            }
+
+            @Override
+            public void crearCliente(java.util.function.Consumer<Cliente> alCrear) {
+                new com.maxsoft.application.view.componente.pos.DialogoClienteRapido(
+                        clienteService, usuario(), alCrear).open();
+            }
+        };
     }
 
     /** La venta fiada no se guardó: el diálogo (aún abierto) queda listo para corregir y confirmar. */

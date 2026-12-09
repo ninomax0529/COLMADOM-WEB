@@ -22,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CuentaPorCobrarServiceImpl.class);
+
     /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.Permisos permisos;
@@ -47,6 +49,13 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CuentaPorCobrar registrarFacturaCredito(FacturaDeVenta factura, String usuario) {
+        return registrarFacturaCredito(factura, usuario, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CuentaPorCobrar registrarFacturaCredito(FacturaDeVenta factura, String usuario,
+            String autorizadoSobreLimitePor) {
 
         if (factura == null || factura.getCodigo() == null) {
             throw new IllegalArgumentException("La factura a crédito no es válida.");
@@ -68,11 +77,14 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
         Integer clienteId = factura.getCliente().getCodigo();
         // Bloquea al cliente antes de validar para que dos ventas a la vez no pasen el límite
         BigDecimal balance = bloquear(clienteId);
-        validarCredito(clienteId, balance, monto);
+        String autorizo = validarCredito(clienteId, balance, monto, autorizadoSobreLimitePor);
 
+        String concepto = "Factura a crédito #" + factura.getCodigo();
+        if (autorizo != null) {
+            concepto += " (sobre el límite, autorizó " + autorizo + ")";
+        }
         return registrar(clienteId, balance, CuentaPorCobrar.FACTURA, factura, null,
-                "FAC-" + factura.getCodigo(),
-                "Factura a crédito #" + factura.getCodigo(),
+                "FAC-" + factura.getCodigo(), concepto,
                 monto, BigDecimal.ZERO, usuario, factura.getFechaCreacion());
     }
 
@@ -222,10 +234,16 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
 
         // Verificación previa (sin bloqueo); la definitiva se hace al registrar la factura
         BigDecimal balance = clienteRepo.findById(cliente).map(Cliente::getBalance).orElse(BigDecimal.ZERO);
-        validarCredito(cliente, nz(balance), nz(montoNuevo));
+        validarCredito(cliente, nz(balance), nz(montoNuevo), null);
     }
 
-    private void validarCredito(Integer clienteId, BigDecimal balance, BigDecimal monto) {
+    /**
+     * Revisa que se le pueda fiar al cliente. Si se pasa del límite y viene
+     * una autorización, exige el permiso o la clave de supervisor (la
+     * consume) y devuelve quién autorizó; si no hizo falta, devuelve null.
+     */
+    private String validarCredito(Integer clienteId, BigDecimal balance, BigDecimal monto,
+            String autorizadoSobreLimitePor) {
 
         Cliente cliente = clienteRepo.findById(clienteId)
                 .orElseThrow(() -> new IllegalArgumentException("El cliente " + clienteId + " no existe."));
@@ -242,17 +260,40 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
 
         BigDecimal limite = clienteRepo.leerLimiteCredito(clienteId);
         if (limite == null) {
-            return; // sin límite definido
+            return null; // sin límite definido
         }
         BigDecimal nuevoBalance = balance.add(monto);
-        if (nuevoBalance.compareTo(limite) > 0) {
-            BigDecimal disponible = limite.subtract(balance).max(BigDecimal.ZERO);
-            throw new IllegalStateException("Límite de crédito excedido para " + cliente.getNombre()
-                    + ". Límite RD$ " + fmt(limite)
-                    + ", debe RD$ " + fmt(balance)
-                    + ", disponible RD$ " + fmt(disponible)
-                    + ". Esta factura: RD$ " + fmt(monto) + ".");
+        if (nuevoBalance.compareTo(limite) <= 0) {
+            return null;
         }
+        if (limite.signum() == 0) {
+            // Límite 0 es "no se le fía": ni con autorización
+            throw new IllegalStateException("A " + cliente.getNombre()
+                    + " no se le fía (límite RD$ 0.00). Cambie su límite en Clientes si se le va a fiar.");
+        }
+        if (autorizadoSobreLimitePor != null && !autorizadoSobreLimitePor.isBlank()) {
+            try {
+                permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.FIAR_SOBRE_LIMITE);
+            } catch (org.springframework.security.access.AccessDeniedException ex) {
+                throw new IllegalStateException("La autorización para fiar sobre el límite ya no vale"
+                        + " (se usó o pasaron más de 5 minutos). Confirme otra vez el fiado.");
+            }
+            log.info("Fiado sobre el límite a {}: límite {}, quedará debiendo {}. Autorizó {}.",
+                    cliente.getNombre(), fmt(limite), fmt(nuevoBalance), autorizadoSobreLimitePor);
+            return autorizadoSobreLimitePor.trim();
+        }
+        BigDecimal disponible = limite.subtract(balance).max(BigDecimal.ZERO);
+        throw new IllegalStateException("Límite de crédito excedido para " + cliente.getNombre()
+                + ". Límite RD$ " + fmt(limite)
+                + ", debe RD$ " + fmt(balance)
+                + ", disponible RD$ " + fmt(disponible)
+                + ". Esta factura: RD$ " + fmt(monto) + ".");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Date deudaPendienteDesde(Integer cliente) {
+        return cliente != null ? repo.deudaPendienteDesde(cliente) : null;
     }
 
     @Override

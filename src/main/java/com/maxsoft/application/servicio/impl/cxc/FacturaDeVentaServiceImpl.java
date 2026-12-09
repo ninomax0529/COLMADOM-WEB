@@ -246,9 +246,11 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         FacturaDeVenta facturaGuardada = facttRepo.saveAndFlush(factura);
 
         // 4.1 Venta a crédito (libreta, mostrador o delivery): débito en el estado de
-        // cuenta del cliente. Valida el límite de crédito; si se excede, se revierte todo.
+        // cuenta del cliente. Valida el límite de crédito; si se excede sin la
+        // autorización de un supervisor, se revierte todo.
         if (facturaGuardada.getTipoVenta().getCodigo() == CuentaPorCobrarService.TIPO_VENTA_CREDITO) {
-            cuentaPorCobrarService.registrarFacturaCredito(facturaGuardada, nombreUsuario);
+            cuentaPorCobrarService.registrarFacturaCredito(facturaGuardada, nombreUsuario,
+                    ticketVenta.getAutorizadoSobreLimitePor());
         }
 
         // 5. Generar la Salida de Inventario (Nombre de variable en minúscula).

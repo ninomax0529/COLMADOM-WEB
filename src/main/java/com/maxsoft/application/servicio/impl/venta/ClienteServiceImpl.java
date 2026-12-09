@@ -63,6 +63,56 @@ public class ClienteServiceImpl implements ClienteService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Cliente crearRapido(String nombre, String apodo, String celular, String direccion,
+            BigDecimal limiteCredito, String usuario) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.VENTA_CLIENTE_RAPIDO);
+        if (limiteCredito != null) {
+            permisos.exigir(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR);
+            if (limiteCredito.signum() < 0) {
+                throw new IllegalArgumentException("El límite de crédito no puede ser negativo.");
+            }
+        }
+
+        String nom = nombre != null ? nombre.trim().replaceAll("\\s+", " ").toUpperCase() : "";
+        if (nom.isEmpty()) {
+            throw new IllegalArgumentException("Escriba el nombre del cliente.");
+        }
+        if (NOMBRE_CLIENTE_GENERICO.equalsIgnoreCase(nom)) {
+            throw new IllegalArgumentException(NOMBRE_CLIENTE_GENERICO + " ya existe y no se le fía.");
+        }
+        if (repo.findFirstByNombreIgnoreCaseOrderByCodigoAsc(nom).isPresent()) {
+            throw new IllegalArgumentException("Ya hay un cliente llamado " + nom
+                    + ". Búsquelo en la lista o póngale el apellido o el apodo.");
+        }
+
+        String quien = usuarioActual.nombre(usuario);
+        java.util.Date ahora = new java.util.Date();
+        Cliente c = new Cliente();
+        c.setNombre(nom);
+        c.setApodo(vacioANull(apodo));
+        c.setCelular(vacioANull(celular));
+        c.setDireccion(vacioANull(direccion));
+        c.setLimiteCredito(limiteCredito);
+        c.setHabilitado(Boolean.TRUE);
+        c.setCreadoPor(quien);
+        c.setActualizadoPor(quien);
+        c.setFechaCreacion(ahora);
+        c.setFechaActualizacion(ahora);
+
+        Cliente guardado = repo.save(c);
+        if (limiteCredito != null) {
+            cuentaPorCobrarService.registrarCambioLimite(guardado.getCodigo(), null, limiteCredito,
+                    "Límite inicial (creado en el POS)", quien);
+        }
+        return guardado;
+    }
+
+    private static String vacioANull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    @Override
     public List<Cliente> getLista() {
 
         return repo.findAll();

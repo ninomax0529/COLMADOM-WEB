@@ -8,7 +8,8 @@ public enum OperacionSupervisor {
     ANULAR_FACTURA("Anulación de factura", Permiso.VENTA_ANULAR),
     DEVOLUCION_VENTA("Devolución de venta", Permiso.VENTA_DEVOLUCION),
     CIERRE_CAJA("Cierre de caja", Permiso.VENTA_CERRAR_CAJA),
-    MOVIMIENTO_CAJA("Movimiento de caja", Permiso.VENTA_MOVIMIENTO_CAJA);
+    MOVIMIENTO_CAJA("Movimiento de caja", Permiso.VENTA_MOVIMIENTO_CAJA),
+    FIAR_SOBRE_LIMITE("Fiar por encima del límite de crédito", Permiso.VENTA_FIAR_SOBRE_LIMITE);
 
     private final String descripcion;
     private final Permiso permiso;

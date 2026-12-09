@@ -24,6 +24,15 @@ public interface ClienteService {
     List<Cliente> getLista();
 
     /**
+     * Crea un cliente desde el fiado del POS con lo mínimo: nombre (obligatorio
+     * y que no exista otro igual), apodo, celular y dirección. El límite solo
+     * lo puede poner quien tiene permiso de editar clientes; si no, queda sin
+     * límite y se le pone después en Clientes.
+     */
+    Cliente crearRapido(String nombre, String apodo, String celular, String direccion,
+            java.math.BigDecimal limiteCredito, String usuario);
+
+    /**
      * Cliente de las ventas de contado y del delivery sin cliente: PUBLICO
      * GENERAL, buscado por nombre (antes se tomaba el primero de la lista).
      *

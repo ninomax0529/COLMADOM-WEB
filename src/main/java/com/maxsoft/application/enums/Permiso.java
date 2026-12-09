@@ -32,6 +32,9 @@ public enum Permiso {
     VENTA_DEVOLUCION(ModuloSistema.VENTA, "Devolución de venta", Tipo.ACCION, SUPERVISOR),
     VENTA_CERRAR_CAJA(ModuloSistema.VENTA, "Cerrar caja", Tipo.ACCION, SUPERVISOR),
     VENTA_CAJA_DIARIA(ModuloSistema.VENTA, "Ver la caja diaria", Tipo.VER, SUPERVISOR),
+    VENTA_FIAR_SOBRE_LIMITE(ModuloSistema.VENTA, "Fiar por encima del límite de crédito", Tipo.ACCION, SUPERVISOR),
+    VENTA_CLIENTE_RAPIDO(ModuloSistema.VENTA, "Crear clientes desde el fiado del POS", Tipo.ACCION,
+            SUPERVISOR, CAJERO),
 
     // ---------------------------------------------------------------- Clientes
     CLIENTE_VER(ModuloSistema.CLIENTES, "Ver clientes", Tipo.VER, SUPERVISOR, CAJERO),

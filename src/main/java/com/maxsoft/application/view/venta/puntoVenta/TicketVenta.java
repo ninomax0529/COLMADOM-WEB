@@ -70,6 +70,22 @@ public class TicketVenta {
         this.autorizadoLoteVencidoPor = autorizadoLoteVencidoPor;
     }
 
+    /**
+     * Quien autorizó fiar esta venta por encima del límite de crédito del
+     * cliente (null = sin autorización). El POS la borra al abrir el fiado; si
+     * la venta se para por otra causa antes de usarla, se reusa sin pedir la
+     * clave otra vez (el servidor la consume al guardar y vence a los 5 min).
+     */
+    private String autorizadoSobreLimitePor;
+
+    public String getAutorizadoSobreLimitePor() {
+        return autorizadoSobreLimitePor;
+    }
+
+    public void setAutorizadoSobreLimitePor(String autorizadoSobreLimitePor) {
+        this.autorizadoSobreLimitePor = autorizadoSobreLimitePor;
+    }
+
     // 1. Definir la interfaz funcional para notificar cuando se pida editar una fila
     @FunctionalInterface
     public interface AccionEditarDetalle {

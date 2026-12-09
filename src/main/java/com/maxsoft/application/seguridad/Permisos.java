@@ -87,6 +87,26 @@ public class Permisos {
     }
 
     /**
+     * true si el conectado tiene el permiso de la operación o una autorización
+     * vigente sin usar. No la consume: sirve para no pedir la clave otra vez
+     * cuando la operación se paró por otra causa antes de usarla.
+     */
+    public boolean puede(OperacionSupervisor operacion) {
+        if (usuarioActual.tienePermiso(operacion.getPermiso())) {
+            return true;
+        }
+        RequestAttributes peticion = RequestContextHolder.getRequestAttributes();
+        if (peticion == null) {
+            return false;
+        }
+        synchronized (peticion.getSessionMutex()) {
+            Pendientes p = (Pendientes) peticion.getAttribute(EN_SESION, RequestAttributes.SCOPE_SESSION);
+            Instant hasta = p != null ? p.hasta.get(operacion) : null;
+            return hasta != null && Instant.now().isBefore(hasta);
+        }
+    }
+
+    /**
      * Deja autorizada una operación para el cajero de esta sesión. Solo la
      * llama {@code AutorizacionService} después de validar la clave del
      * supervisor.
