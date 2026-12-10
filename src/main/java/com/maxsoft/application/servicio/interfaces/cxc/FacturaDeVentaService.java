@@ -38,6 +38,9 @@ public interface FacturaDeVentaService {
 
     FacturaDeVenta procesarDevolucion(SolicitudDevolucionDto solicitud);
 
+    /** Pendiente de la factura y lo que se puede reembolsar por tarjeta o transferencia. */
+    com.maxsoft.application.dto.InfoReembolsoDTO infoReembolso(Integer factura);
+
     List<FacturaDeVenta> getListaFactPendiente(int cliente);
 
     /** Ventas desde la apertura del turno de caja (barra de estado del POS). */

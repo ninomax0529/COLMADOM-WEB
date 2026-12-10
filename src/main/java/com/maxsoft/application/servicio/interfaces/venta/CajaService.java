@@ -68,6 +68,9 @@ public interface CajaService {
     String TIPO_ANULACION_DELIVERY_TARJETA = "ANULACION_DELIVERY_TARJETA";
     String TIPO_ANULACION_DELIVERY_TRANSFERENCIA = "ANULACION_DELIVERY_TRANSFERENCIA";
     String TIPO_ANULACION_DELIVERY_CHEQUE = "ANULACION_DELIVERY_CHEQUE";
+    /** Devolución de venta reembolsada por el datáfono o por transferencia (referencia, no sale de la gaveta). */
+    String TIPO_DEVOLUCION_TARJETA = "DEVOLUCION_TARJETA";
+    String TIPO_DEVOLUCION_TRANSFERENCIA = "DEVOLUCION_TRANSFERENCIA";
 
     /**
      * +1 si el movimiento suma a lo cobrado con tarjeta (referencia, no toca
@@ -82,7 +85,8 @@ public interface CajaService {
             case "POS_" + TARJETA_CONSUMO, "POS_" + TIPO_VENTA_TARJETA, "POS_" + TIPO_COBRO_CXC_TARJETA,
                     "POS_" + TIPO_DELIVERY_TARJETA -> 1;
             case "POS_" + TARJETA_ANULACION, "POS_" + TIPO_ANULACION_VENTA_TARJETA,
-                    "POS_" + TIPO_ANULACION_COBRO_CXC_TARJETA, "POS_" + TIPO_ANULACION_DELIVERY_TARJETA -> -1;
+                    "POS_" + TIPO_ANULACION_COBRO_CXC_TARJETA, "POS_" + TIPO_ANULACION_DELIVERY_TARJETA,
+                    "POS_" + TIPO_DEVOLUCION_TARJETA -> -1;
             default -> 0;
         };
     }
@@ -96,7 +100,7 @@ public interface CajaService {
             case "POS_" + TIPO_VENTA_TRANSFERENCIA, "POS_" + TIPO_COBRO_CXC_TRANSFERENCIA,
                     "POS_" + TIPO_DELIVERY_TRANSFERENCIA -> 1;
             case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA, "POS_" + TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA,
-                    "POS_" + TIPO_ANULACION_DELIVERY_TRANSFERENCIA -> -1;
+                    "POS_" + TIPO_ANULACION_DELIVERY_TRANSFERENCIA, "POS_" + TIPO_DEVOLUCION_TRANSFERENCIA -> -1;
             default -> 0;
         };
     }
@@ -202,6 +206,8 @@ public interface CajaService {
             case "POS_" + TIPO_ANULACION_DELIVERY_TARJETA -> "Anulación liquidación delivery con tarjeta";
             case "POS_" + TIPO_ANULACION_DELIVERY_TRANSFERENCIA -> "Anulación liquidación delivery por transferencia";
             case "POS_" + TIPO_ANULACION_DELIVERY_CHEQUE -> "Anulación liquidación delivery con cheque";
+            case "POS_" + TIPO_DEVOLUCION_TARJETA -> "Devolución por el datáfono";
+            case "POS_" + TIPO_DEVOLUCION_TRANSFERENCIA -> "Devolución por transferencia";
             case "POS_" + TARJETA_CONSUMO -> "Tarjeta: consumo";
             case "POS_" + TARJETA_AVANCE -> "Tarjeta: avance de efectivo";
             case "POS_" + TARJETA_ANULACION -> "Tarjeta: anulación voucher";

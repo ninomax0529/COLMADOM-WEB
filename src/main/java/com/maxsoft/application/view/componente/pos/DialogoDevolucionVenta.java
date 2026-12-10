@@ -7,6 +7,13 @@ package com.maxsoft.application.view.componente.pos;
 import com.maxsoft.application.servicio.interfaces.cxc.FacturaDeVentaService;
 
 import com.maxsoft.application.dto.SolicitudDevolucionDto;
+import com.maxsoft.application.dto.InfoReembolsoDTO;
+import com.maxsoft.application.enums.FormaPago;
+import com.maxsoft.application.util.PagoVentaUtil;
+import com.maxsoft.application.util.ReembolsoUtil;
+import com.vaadin.flow.component.formlayout.FormLayout;
+import com.vaadin.flow.component.textfield.BigDecimalField;
+import com.vaadin.flow.component.textfield.TextField;
 import com.maxsoft.application.modelo.FacturaDeVenta;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -36,6 +43,13 @@ public class DialogoDevolucionVenta extends Dialog {
     private TextArea txtMotivo;
     private Span lblTotalReembolso;
     private Map<Integer, NumberField> cantidadFields = new HashMap<>();
+    private InfoReembolsoDTO info;
+    private BigDecimalField txtTarjeta;
+    private TextField txtRefTarjeta;
+    private BigDecimalField txtTransferencia;
+    private TextField txtRefTransferencia;
+    private Span lblEfectivo;
+    private VerticalLayout seccionReembolso;
 
     public DialogoDevolucionVenta(
             FacturaDeVenta factura, 
@@ -115,25 +129,98 @@ public class DialogoDevolucionVenta extends Dialog {
         lblTotalReembolso = new Span("Total a Reembolsar: $0.00");
         lblTotalReembolso.getStyle().set("font-weight", "bold").set("font-size", "16px").set("color", "var(--lumo-primary-color)");
 
+        // Cómo se reembolsa: datáfono y transferencia hasta lo cobrado así; el resto en efectivo
+        info = facturaService.infoReembolso(factura.getCodigo());
+        txtTarjeta = campoReembolso("Por el datáfono (tarjeta)", FormaPago.TARJETA);
+        txtRefTarjeta = new TextField("Aprobación del reverso");
+        txtRefTarjeta.setMaxLength(60);
+        txtTransferencia = campoReembolso("Por transferencia", FormaPago.TRANSFERENCIA);
+        txtRefTransferencia = new TextField("Referencia de la transferencia");
+        txtRefTransferencia.setMaxLength(60);
+        lblEfectivo = new Span();
+        lblEfectivo.getStyle().set("font-weight", "bold");
+        FormLayout formasReembolso = new FormLayout(txtTarjeta, txtRefTarjeta, txtTransferencia, txtRefTransferencia);
+        formasReembolso.setResponsiveSteps(new FormLayout.ResponsiveStep("0", 1),
+                new FormLayout.ResponsiveStep("450px", 2));
+        seccionReembolso = new VerticalLayout(formasReembolso, lblEfectivo);
+        seccionReembolso.setPadding(false);
+        seccionReembolso.setSpacing(false);
+        seccionReembolso.setVisible(false);
+
         // 3. Botones de Acción
         Button btnProcesar = new Button("Procesar Devolución", e -> ejecutarDevolucion(itemsModel));
         btnProcesar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
         Button btnCancelar = new Button("Cancelar [Esc]", e -> close());
 
-        VerticalLayout layout = new VerticalLayout(gridItems, txtMotivo, lblTotalReembolso);
+        VerticalLayout layout = new VerticalLayout(gridItems, txtMotivo, lblTotalReembolso, seccionReembolso);
         add(layout);
         getFooter().add(btnCancelar, btnProcesar);
     }
 
+    /** Monto a devolver por una forma; deshabilitado si la factura no se cobró así. */
+    private BigDecimalField campoReembolso(String etiqueta, FormaPago forma) {
+        BigDecimalField campo = new BigDecimalField(etiqueta);
+        campo.setPrefixComponent(new Span("RD$"));
+        BigDecimal disp = info.disponibles() != null ? info.disponibles().get(forma) : null;
+        if (disp != null) {
+            campo.setHelperText("Máximo RD$ " + String.format("%,.2f", disp));
+            campo.setEnabled(disp.signum() > 0);
+        }
+        campo.addValueChangeListener(e -> {
+            if (e.isFromClient()) {
+                actualizarEfectivo();
+            }
+        });
+        return campo;
+    }
+
+    private BigDecimal totalDevuelto() {
+        return BigDecimal.valueOf(gridItems.getGenericDataView().getItems()
+                .mapToDouble(item -> item.getCantidadADevolver() == null ? 0.00
+                        : item.getCantidadADevolver().doubleValue() * item.getPrecioUnitario())
+                .sum()).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     private void calcularTotalReembolso() {
-        
-        double total = gridItems.getGenericDataView().getItems()
-                .mapToDouble(item -> item.getCantidadADevolver()==null ? 0.00 : 
-                        item.getCantidadADevolver().doubleValue() * item.getPrecioUnitario())
-                .sum();
-        
-        lblTotalReembolso.setText(String.format("Total a Reembolsar: $%.2f", total));
+        BigDecimal total = totalDevuelto();
+        BigDecimal reembolso = info.reembolso(total);
+        String texto = String.format("Total devuelto: RD$ %,.2f", total);
+        if (reembolso.compareTo(total) != 0) {
+            texto += String.format(" — rebaja lo pendiente RD$ %,.2f; se reembolsa RD$ %,.2f",
+                    total.subtract(reembolso), reembolso);
+        }
+        lblTotalReembolso.setText(texto);
+
+        // Reparto sugerido (como se cobró): el cajero lo puede cambiar
+        seccionReembolso.setVisible(reembolso.signum() > 0);
+        List<PagoVentaUtil.Pago> sugerido = ReembolsoUtil.sugerir(reembolso, info.disponibles());
+        txtTarjeta.setValue(montoONull(sugerido, FormaPago.TARJETA));
+        txtTransferencia.setValue(montoONull(sugerido, FormaPago.TRANSFERENCIA));
+        actualizarEfectivo();
+    }
+
+    private static BigDecimal montoONull(List<PagoVentaUtil.Pago> pagos, FormaPago forma) {
+        BigDecimal m = PagoVentaUtil.montoDe(pagos, forma);
+        return m.signum() > 0 ? m : null;
+    }
+
+    private void actualizarEfectivo() {
+        BigDecimal reembolso = info.reembolso(totalDevuelto());
+        BigDecimal otros = valor(txtTarjeta).add(valor(txtTransferencia));
+        BigDecimal efectivo = reembolso.subtract(otros);
+        if (efectivo.signum() < 0) {
+            lblEfectivo.setText(String.format("Tarjeta y transferencia pasan del reembolso por RD$ %,.2f",
+                    efectivo.negate()));
+            lblEfectivo.getStyle().set("color", "var(--lumo-error-text-color)");
+        } else {
+            lblEfectivo.setText(String.format("Efectivo a entregar (resto): RD$ %,.2f", efectivo));
+            lblEfectivo.getStyle().remove("color");
+        }
+    }
+
+    private static BigDecimal valor(BigDecimalField campo) {
+        return campo.getValue() != null ? campo.getValue() : BigDecimal.ZERO;
     }
 
     private void ejecutarDevolucion(List<ItemDevolucionModel> items) {
@@ -174,6 +261,12 @@ public class DialogoDevolucionVenta extends Dialog {
         }
 
         solicitud.setItems(itemsDev);
+        if (seccionReembolso.isVisible()) {
+            solicitud.setReembolsoTarjeta(txtTarjeta.getValue());
+            solicitud.setReferenciaTarjeta(txtRefTarjeta.getValue());
+            solicitud.setReembolsoTransferencia(txtTransferencia.getValue());
+            solicitud.setReferenciaTransferencia(txtRefTransferencia.getValue());
+        }
 
         try {
             // 1. Lógica backend: Actualiza Factura, Caja, crea EntradaInventario y registra Kardex

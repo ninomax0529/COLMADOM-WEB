@@ -39,6 +39,8 @@ import com.maxsoft.application.repo.FormaPagoFacturaVentaRepo;
 import com.maxsoft.application.modelo.FormaPagoFacturaVenta;
 import com.maxsoft.application.enums.FormaPago;
 import com.maxsoft.application.util.PagoVentaUtil;
+import com.maxsoft.application.util.PagoReciboUtil;
+import com.maxsoft.application.util.ReembolsoUtil;
 
 @Service
 public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
@@ -80,6 +82,8 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
     @Autowired
     FormaPagoFacturaVentaRepo formaPagoRepo;
+    @Autowired
+    com.maxsoft.application.repo.FormaPagoDevolucionVentaRepo formaPagoDevolucionRepo;
 
     @Transactional(rollbackFor = Exception.class)
     @Override
@@ -489,13 +493,22 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         BigDecimal pendienteActual = total.subtract(factura.getTotalDevuelto()).subtract(pagado).max(BigDecimal.ZERO);
 
         BigDecimal aplicadoAPendiente = montoDevuelto.min(pendienteActual);
-        BigDecimal reembolsoEfectivo = montoDevuelto.subtract(aplicadoAPendiente);
+        // Lo que se le devuelve al cliente (antes siempre en efectivo)
+        BigDecimal reembolso = montoDevuelto.subtract(aplicadoAPendiente);
+
+        // 3.1 Reparto del reembolso: datáfono y transferencia hasta lo cobrado así; el resto en efectivo
+        List<PagoVentaUtil.Pago> reembolsos = reembolso.signum() > 0
+                ? ReembolsoUtil.armar(reembolso, solicitud.getReembolsoTarjeta(), solicitud.getReferenciaTarjeta(),
+                        solicitud.getReembolsoTransferencia(), solicitud.getReferenciaTransferencia(),
+                        disponiblesReembolso(factura.getCodigo()))
+                : List.of();
+        BigDecimal reembolsoEfectivo = PagoVentaUtil.montoDe(reembolsos, FormaPago.EFECTIVO);
 
         CajaTurno turnoActual = null;
-        if (reembolsoEfectivo.signum() > 0) {
+        if (reembolso.signum() > 0) {
             turnoActual = cajaService.obtenerCajaAbierta()
                     .orElseThrow(() -> new IllegalStateException("Debe abrir una caja: se reembolsarán RD$ "
-                    + String.format("%,.2f", reembolsoEfectivo) + " en efectivo."));
+                    + String.format("%,.2f", reembolso) + "."));
             // No se puede devolver más efectivo del que hay en la gaveta
             cajaService.validarEfectivoDisponible(turnoActual.getId().intValue(), reembolsoEfectivo,
                     "reembolsar la devolución de la factura #" + factura.getCodigo());
@@ -514,7 +527,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
         // 5. Factura
         factura.setTotalDevuelto(factura.getTotalDevuelto().add(montoDevuelto));
-        factura.setTotalPagado(pagado.subtract(reembolsoEfectivo).max(BigDecimal.ZERO));
+        factura.setTotalPagado(pagado.subtract(reembolso).max(BigDecimal.ZERO));
         factura.setTotalPendiente(pendienteActual.subtract(aplicadoAPendiente));
         if (esDevolucionTotal) {
             factura.setAnulada(true);
@@ -525,23 +538,62 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
         // 6. Inventario: entra lo devuelto
         EntradaInventario entradaCreada = entradaInventarioService.crearEntradaPorDevolucion(facturaGuardada, solicitud);
-        log.info("Devolución factura #{}: entrada {} , devuelto RD$ {}, a pendiente RD$ {}, efectivo RD$ {}",
+        log.info("Devolución factura #{}: entrada {} , devuelto RD$ {}, a pendiente RD$ {}, reembolso {}",
                 facturaGuardada.getCodigo(), entradaCreada != null ? entradaCreada.getCodigo() : null,
-                montoDevuelto, aplicadoAPendiente, reembolsoEfectivo);
+                montoDevuelto, aplicadoAPendiente, PagoReciboUtil.detalle(reembolsos));
 
-        // 7. Caja: solo el efectivo que realmente se devuelve
-        if (turnoActual != null) {
-            cajaService.registrarMovimientoPos(
-                    turnoActual.getId().intValue(),
-                    CajaService.TIPO_DEVOLUCION,
-                    reembolsoEfectivo.negate(),
-                    (esDevolucionTotal ? "Devolución Total" : "Devolución Parcial")
-                    + " Factura #" + facturaGuardada.getCodigo() + ". Motivo: " + solicitud.getMotivo(),
-                    usuario
-            );
+        // 7. Reembolso por forma: queda guardado (tope de las próximas devoluciones) y en la caja.
+        // El efectivo sale de la gaveta; datáfono y transferencia quedan como referencia.
+        String texto = (esDevolucionTotal ? "Devolución Total" : "Devolución Parcial")
+                + " Factura #" + facturaGuardada.getCodigo() + ". Motivo: " + solicitud.getMotivo();
+        Date ahora = new Date();
+        for (PagoVentaUtil.Pago p : reembolsos) {
+            com.maxsoft.application.modelo.FormaPagoDevolucionVenta fila = new com.maxsoft.application.modelo.FormaPagoDevolucionVenta();
+            fila.setFactura(facturaGuardada);
+            fila.setForma(p.forma());
+            fila.setMonto(p.monto());
+            fila.setReferencia(p.referencia());
+            fila.setUsuario(usuario);
+            fila.setFechaCreacion(ahora);
+            formaPagoDevolucionRepo.save(fila);
+
+            String tipo = switch (p.forma()) {
+                case TARJETA -> CajaService.TIPO_DEVOLUCION_TARJETA;
+                case TRANSFERENCIA -> CajaService.TIPO_DEVOLUCION_TRANSFERENCIA;
+                default -> CajaService.TIPO_DEVOLUCION;
+            };
+            cajaService.registrarMovimientoPos(turnoActual.getId().intValue(), tipo, p.monto().negate(),
+                    texto + (p.forma() == FormaPago.TARJETA ? " (devolver por el datáfono"
+                            + (p.referencia() != null ? ", ref. " + p.referencia() : "") + ")"
+                            : p.forma() == FormaPago.TRANSFERENCIA ? " (por transferencia, ref. " + p.referencia() + ")"
+                            : ""),
+                    usuario);
         }
 
         return facturaGuardada;
+    }
+
+    /**
+     * Lo que todavía se puede devolver por tarjeta y por transferencia en la
+     * factura; null si no tiene formas de pago guardadas (sin tope por forma).
+     */
+    private java.util.Map<FormaPago, BigDecimal> disponiblesReembolso(Integer factura) {
+        List<PagoVentaUtil.Pago> cobrado = formaPagoRepo.findByFactura(factura).stream()
+                .map(f -> new PagoVentaUtil.Pago(f.getForma(), f.getMonto(), f.getReferencia())).toList();
+        List<PagoVentaUtil.Pago> reembolsado = formaPagoDevolucionRepo.findByFactura(factura).stream()
+                .map(f -> new PagoVentaUtil.Pago(f.getForma(), f.getMonto(), f.getReferencia())).toList();
+        return ReembolsoUtil.disponibles(cobrado, reembolsado);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public com.maxsoft.application.dto.InfoReembolsoDTO infoReembolso(Integer codigoFactura) {
+        FacturaDeVenta factura = facttRepo.findById(codigoFactura)
+                .orElseThrow(() -> new IllegalArgumentException("La factura ID " + codigoFactura + " no existe."));
+        BigDecimal total = factura.getTotal() != null ? factura.getTotal() : BigDecimal.ZERO;
+        BigDecimal pagado = factura.getTotalPagado() != null ? factura.getTotalPagado() : BigDecimal.ZERO;
+        BigDecimal pendiente = total.subtract(factura.getTotalDevuelto()).subtract(pagado).max(BigDecimal.ZERO);
+        return new com.maxsoft.application.dto.InfoReembolsoDTO(pendiente, disponiblesReembolso(codigoFactura));
     }
 
     /** " (ref. 12345)" si la forma de pago trae referencia; si no, vacío. */

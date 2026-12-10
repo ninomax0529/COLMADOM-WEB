@@ -70,6 +70,16 @@ class TiposReferenciaCajaTest {
     }
 
     @Test
+    void devolucionPorDatafonoOTransferenciaNoSacaEfectivo() {
+        assertEquals(-1, CajaService.signoTarjeta("POS_" + CajaService.TIPO_DEVOLUCION_TARJETA));
+        assertEquals(-1, CajaService.signoTransferencia("POS_" + CajaService.TIPO_DEVOLUCION_TRANSFERENCIA));
+        assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_DEVOLUCION_TARJETA, "-200")).signum());
+        assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_DEVOLUCION_TRANSFERENCIA, "-200")).signum());
+        // La devolución en efectivo sí sale de la gaveta
+        assertEquals(new BigDecimal("-200"), CajaService.efectoEnGaveta(mov(CajaService.TIPO_DEVOLUCION, "-200")));
+    }
+
+    @Test
     void chequeEsReferenciaYNoTocaLaGaveta() {
         assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_COBRO_CXC_CHEQUE, "300")).signum());
         assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_ANULACION_COBRO_CXC_CHEQUE, "-300")).signum());

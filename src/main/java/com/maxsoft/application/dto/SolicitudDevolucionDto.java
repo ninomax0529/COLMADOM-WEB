@@ -17,6 +17,46 @@ public class SolicitudDevolucionDto {
     private String motivo;
     private String usuario;
     private List<ItemDevolucionDto> items;
+    /**
+     * Parte del reembolso por el datáfono y por transferencia (null o cero = no
+     * se usa); el resto del reembolso se da en efectivo.
+     */
+    private BigDecimal reembolsoTarjeta;
+    private String referenciaTarjeta;
+    private BigDecimal reembolsoTransferencia;
+    private String referenciaTransferencia;
+
+    public BigDecimal getReembolsoTarjeta() {
+        return reembolsoTarjeta;
+    }
+
+    public void setReembolsoTarjeta(BigDecimal reembolsoTarjeta) {
+        this.reembolsoTarjeta = reembolsoTarjeta;
+    }
+
+    public String getReferenciaTarjeta() {
+        return referenciaTarjeta;
+    }
+
+    public void setReferenciaTarjeta(String referenciaTarjeta) {
+        this.referenciaTarjeta = referenciaTarjeta;
+    }
+
+    public BigDecimal getReembolsoTransferencia() {
+        return reembolsoTransferencia;
+    }
+
+    public void setReembolsoTransferencia(BigDecimal reembolsoTransferencia) {
+        this.reembolsoTransferencia = reembolsoTransferencia;
+    }
+
+    public String getReferenciaTransferencia() {
+        return referenciaTransferencia;
+    }
+
+    public void setReferenciaTransferencia(String referenciaTransferencia) {
+        this.referenciaTransferencia = referenciaTransferencia;
+    }
 
     public static class ItemDevolucionDto {
 
