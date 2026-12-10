@@ -144,6 +144,12 @@ public interface CajaService {
         };
     }
 
+    /** true si es una venta (o su anulación) cobrada por transferencia: no toca la gaveta. */
+    static boolean esTransferencia(String tipo) {
+        return ("POS_" + TIPO_VENTA_TRANSFERENCIA).equals(tipo)
+                || ("POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA).equals(tipo);
+    }
+
     /** true si el movimiento es de tarjeta (no mueve efectivo de la gaveta, salvo el avance). */
     static boolean esTarjeta(String tipo) {
         return ("POS_" + TARJETA_CONSUMO).equals(tipo) || ("POS_" + TARJETA_ANULACION).equals(tipo)

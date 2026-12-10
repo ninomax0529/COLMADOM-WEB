@@ -594,6 +594,24 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<Integer, List<PagoVentaUtil.Pago>> formasDePago(java.util.Collection<Integer> facturas) {
+        java.util.Map<Integer, List<PagoVentaUtil.Pago>> resultado = new java.util.HashMap<>();
+        if (facturas == null || facturas.isEmpty()) {
+            return resultado;
+        }
+        List<Integer> codigos = new java.util.ArrayList<>(facturas);
+        // Por bloques: una consulta por cada 1000 facturas, no una por factura
+        for (int i = 0; i < codigos.size(); i += 1000) {
+            for (Object[] fila : formaPagoRepo.findByFacturas(codigos.subList(i, Math.min(i + 1000, codigos.size())))) {
+                resultado.computeIfAbsent((Integer) fila[0], k -> new java.util.ArrayList<>())
+                        .add(new PagoVentaUtil.Pago((FormaPago) fila[1], (BigDecimal) fila[2], (String) fila[3]));
+            }
+        }
+        return resultado;
+    }
+
+    @Override
     public FacturaDeVenta getFactura(int codigo
     ) {
 

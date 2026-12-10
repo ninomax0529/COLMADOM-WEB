@@ -26,6 +26,14 @@ public interface FacturaDeVentaService {
 
     List<DetalleFacturaDeVenta> getDetalle(int obj);
 
+    /**
+     * Cómo se pagó cada factura (efectivo, tarjeta, transferencia o mixto).
+     * Solo traen formas de pago las ventas de contado en mostrador hechas
+     * desde que existe el cobro con tarjeta; las demás no aparecen en el mapa.
+     */
+    java.util.Map<Integer, List<com.maxsoft.application.util.PagoVentaUtil.Pago>> formasDePago(
+            java.util.Collection<Integer> facturas);
+
     FacturaDeVenta anularVenta(Integer idFactura, String motivoAnulacion, String nombreUsuario);
 
     FacturaDeVenta procesarDevolucion(SolicitudDevolucionDto solicitud);

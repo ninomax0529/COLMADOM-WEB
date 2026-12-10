@@ -98,6 +98,9 @@ public class FacturaDeVentaView extends VerticalLayout {
 
     List<FacturaDeVenta> listaFactura = new ArrayList<>();
 
+    /** Formas de pago de las facturas cargadas (solo las de contado en mostrador las tienen). */
+    private java.util.Map<Integer, List<com.maxsoft.application.util.PagoVentaUtil.Pago>> pagosPorFactura = java.util.Map.of();
+
     private GridListDataView<FacturaDeVenta> dataViewFacturas;
 
     // Columnas con pie (totales)
@@ -233,6 +236,8 @@ public class FacturaDeVentaView extends VerticalLayout {
                             Comparator.nullsLast(Comparator.reverseOrder())))
                     .collect(Collectors.toList());
 
+            pagosPorFactura = this.facturaService.formasDePago(
+                    resultado.stream().map(FacturaDeVenta::getCodigo).toList());
             listaFactura.clear();
             listaFactura.addAll(resultado);
             grid.getDataProvider().refreshAll();
@@ -265,7 +270,11 @@ public class FacturaDeVentaView extends VerticalLayout {
             boolean matchCod = f.getCodigo() != null && f.getCodigo().toString().contains(term);
             boolean matchCli = f.getNombreCliente() != null && f.getNombreCliente().toLowerCase().contains(term);
             boolean matchUsr = f.getNombreUsuario() != null && f.getNombreUsuario().toLowerCase().contains(term);
-            return matchCod || matchCli || matchUsr;
+            // "tarjeta", "transferencia", "mixto" o una referencia
+            boolean matchPago = textoPago(f).toLowerCase().contains(term)
+                    || pagosPorFactura.getOrDefault(f.getCodigo(), List.of()).stream()
+                            .anyMatch(p -> p.referencia() != null && p.referencia().toLowerCase().contains(term));
+            return matchCod || matchCli || matchUsr || matchPago;
         });
 
         actualizarTotalesFacturas();
@@ -339,7 +348,19 @@ public class FacturaDeVentaView extends VerticalLayout {
         if (f.getDelivery() != null) {
             chips.add(chip("DELIVERY", "fv-chip-delivery"));
         }
-        cabeceraDetalle.add(new Div(numero, datos), chips);
+        List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos = pagosPorFactura.getOrDefault(f.getCodigo(), List.of());
+        if (pagos.isEmpty()) {
+            cabeceraDetalle.add(new Div(numero, datos), chips);
+        } else {
+            // Ej.: "Pago: Tarjeta RD$ 200.00 (ref. 4471) · Efectivo RD$ 300.00"
+            Span pago = new Span("Pago: " + pagos.stream()
+                    .map(p -> p.forma().getDescripcion() + " " + moneda(p.monto())
+                    + (p.referencia() != null ? " (ref. " + p.referencia() + ")" : ""))
+                    .collect(Collectors.joining("  ·  ")));
+            pago.addClassName("fv-detalle-datos");
+            pago.getStyle().set("display", "block");
+            cabeceraDetalle.add(new Div(numero, datos, pago), chips);
+        }
 
         tarjetasDetalle.removeAll();
         tarjetasDetalle.add(
@@ -350,6 +371,12 @@ public class FacturaDeVentaView extends VerticalLayout {
         if (f.getTotalDevuelto().signum() > 0) {
             tarjetasDetalle.add(tarjeta("Devuelto", f.getTotalDevuelto(), "fv-tarjeta-devuelto", VaadinIcon.ARROW_BACKWARD));
         }
+    }
+
+    /** "Efectivo", "Tarjeta", "Mixto (Tarjeta + Efectivo)" o vacío (fiado, delivery, ventas anteriores). */
+    private String textoPago(FacturaDeVenta f) {
+        List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos = pagosPorFactura.get(f.getCodigo());
+        return pagos == null || pagos.isEmpty() ? "" : com.maxsoft.application.util.PagoVentaUtil.descripcion(pagos);
     }
 
     private Div tarjeta(String etiqueta, BigDecimal valor, String clase, VaadinIcon icono) {
@@ -433,6 +460,14 @@ public class FacturaDeVentaView extends VerticalLayout {
                 .setHeader("Tipo")
                 .setKey("tipo")
                 .setComparator(Comparator.comparing(f -> esCredito(f) ? 1 : 0));
+
+        grid.addColumn(this::textoPago)
+                .setHeader("Pago")
+                .setKey("pago")
+                .setTooltipGenerator(f -> pagosPorFactura.getOrDefault(f.getCodigo(), List.of()).stream()
+                        .map(p -> p.forma().getDescripcion() + " " + moneda(p.monto())
+                        + (p.referencia() != null ? " (ref. " + p.referencia() + ")" : ""))
+                        .collect(Collectors.joining(" · ")));
 
         grid.addComponentColumn(this::chipEstado)
                 .setHeader("Estado")

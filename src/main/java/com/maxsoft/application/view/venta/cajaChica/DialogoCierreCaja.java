@@ -82,6 +82,9 @@ public class DialogoCierreCaja extends Dialog {
         Div tarjeta = new Div(icono(VaadinIcon.CREDIT_CARD), new Span("Ventas con tarjeta (referencia, no está en la gaveta)"),
                 monto(r.getVentasTarjeta(), "dc-monto dc-monto-ref"));
         tarjeta.addClassName("dc-tarjeta");
+        Div transferencia = new Div(icono(VaadinIcon.EXCHANGE), new Span("Ventas por transferencia (referencia, no está en la gaveta)"),
+                monto(r.getVentasTransferencia(), "dc-monto dc-monto-ref"));
+        transferencia.addClassName("dc-tarjeta");
 
         Div columnas = new Div(entradas, salidas);
         columnas.addClassName("dc-columnas");
@@ -131,7 +134,7 @@ public class DialogoCierreCaja extends Dialog {
         Div conteo = new Div(efectivoRealField, panelDif);
         conteo.addClassName("dc-conteo");
 
-        Div cuerpo = new Div(banda, esperado, columnas, tarjeta, conteo);
+        Div cuerpo = new Div(banda, esperado, columnas, tarjeta, transferencia, conteo);
         cuerpo.addClassName("dc-cuerpo");
         add(cuerpo);
 
