@@ -44,6 +44,15 @@ public interface CajaService {
     /** Texto de la opción en el diálogo de movimientos de caja. */
     String OPCION_FONDO_EXTRA = "Entrada de Efectivo (Fondo Extra)";
 
+    /** Parte de una venta de contado cobrada con tarjeta: no entra a la gaveta (referencia). */
+    String TIPO_VENTA_TARJETA = "VENTA_TARJETA";
+    /** Parte de una venta de contado cobrada por transferencia: no entra a la gaveta (referencia). */
+    String TIPO_VENTA_TRANSFERENCIA = "VENTA_TRANSFERENCIA";
+    /** Reverso de lo cobrado con tarjeta al anular la venta. */
+    String TIPO_ANULACION_VENTA_TARJETA = "ANULACION_VENTA_TARJETA";
+    /** Reverso de lo cobrado por transferencia al anular la venta. */
+    String TIPO_ANULACION_VENTA_TRANSFERENCIA = "ANULACION_VENTA_TRANSFERENCIA";
+
     // Operaciones con tarjeta registradas desde el diálogo de movimientos POS
     String TARJETA_CONSUMO = "Consumo con Tarjeta / Datáfono";
     String TARJETA_AVANCE = "Avance de Efectivo con Tarjeta";
@@ -98,6 +107,10 @@ public interface CajaService {
             case "POS_" + TIPO_COBRO_CXC -> "Abono de cliente (CxC)";
             case "POS_" + TIPO_ANULACION_COBRO_CXC -> "Anulación abono (CxC)";
             case "POS_" + TIPO_FONDO_EXTRA -> "Fondo extra";
+            case "POS_" + TIPO_VENTA_TARJETA -> "Venta con tarjeta";
+            case "POS_" + TIPO_VENTA_TRANSFERENCIA -> "Venta por transferencia";
+            case "POS_" + TIPO_ANULACION_VENTA_TARJETA -> "Anulación de venta con tarjeta";
+            case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA -> "Anulación de venta por transferencia";
             case "POS_" + TARJETA_CONSUMO -> "Tarjeta: consumo";
             case "POS_" + TARJETA_AVANCE -> "Tarjeta: avance de efectivo";
             case "POS_" + TARJETA_ANULACION -> "Tarjeta: anulación voucher";
@@ -118,7 +131,10 @@ public interface CajaService {
         String tipo = m.getTipo() != null ? m.getTipo() : "";
         String desc = m.getDescripcion() != null ? m.getDescripcion() : "";
         return switch (tipo) {
-            case "POS_" + TARJETA_CONSUMO, "POS_" + TARJETA_ANULACION -> BigDecimal.ZERO;
+            case "POS_" + TARJETA_CONSUMO, "POS_" + TARJETA_ANULACION,
+                    "POS_" + TIPO_VENTA_TARJETA, "POS_" + TIPO_VENTA_TRANSFERENCIA,
+                    "POS_" + TIPO_ANULACION_VENTA_TARJETA, "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA ->
+                BigDecimal.ZERO;
             case "POS_" + TARJETA_AVANCE, "POS_" + TIPO_PAGO_PROVEEDOR, "POS_" + TIPO_ANULACION_DELIVERY,
                     "RETIRO", "GASTO_MENOR" -> monto.abs().negate();
             case "POS_" + TIPO_ANULACION_PAGO_PROVEEDOR, "POS_" + TIPO_FONDO_EXTRA, "POS_" + TIPO_ABONO_MOTORISTA,

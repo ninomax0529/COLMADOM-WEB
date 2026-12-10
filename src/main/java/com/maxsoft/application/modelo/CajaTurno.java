@@ -62,8 +62,18 @@ public class CajaTurno implements Serializable {
     private BigDecimal ventasEfectivoEsperadas;
     @Column(name = "ventas_tarjeta")
     private BigDecimal ventasTarjeta;
+    @Column(name = "ventas_transferencia")
+    private BigDecimal ventasTransferencia;
     @Column(name = "ventas_fiado")
     private BigDecimal ventasFiado;
+
+    public BigDecimal getVentasTransferencia() {
+        return ventasTransferencia;
+    }
+
+    public void setVentasTransferencia(BigDecimal ventasTransferencia) {
+        this.ventasTransferencia = ventasTransferencia;
+    }
     @Column(name = "diferencia")
     private BigDecimal diferencia;
     @Basic(optional = false)

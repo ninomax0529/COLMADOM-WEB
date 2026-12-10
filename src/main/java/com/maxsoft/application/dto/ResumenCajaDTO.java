@@ -28,10 +28,22 @@ public class ResumenCajaDTO {
     /** Depósito de envases devuelto a clientes que traen vacíos (valor negativo). */
     private final BigDecimal depositosDevueltos;
 
+    /** Ventas de contado cobradas por transferencia (referencia, no afecta la gaveta). */
+    private final BigDecimal ventasTransferencia;
+
     public ResumenCajaDTO(BigDecimal fondoInicial, BigDecimal fondoExtra, BigDecimal ventasEfectivo,
             BigDecimal cobrosDelivery, BigDecimal cobrosCxc, BigDecimal pagosProveedores,
             BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta,
             BigDecimal depositosDevueltos) {
+        this(fondoInicial, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores,
+                otrosMovimientos, avancesEfectivo, ventasTarjeta, depositosDevueltos, BigDecimal.ZERO);
+    }
+
+    public ResumenCajaDTO(BigDecimal fondoInicial, BigDecimal fondoExtra, BigDecimal ventasEfectivo,
+            BigDecimal cobrosDelivery, BigDecimal cobrosCxc, BigDecimal pagosProveedores,
+            BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta,
+            BigDecimal depositosDevueltos, BigDecimal ventasTransferencia) {
+        this.ventasTransferencia = ventasTransferencia != null ? ventasTransferencia : BigDecimal.ZERO;
         this.depositosDevueltos = depositosDevueltos != null ? depositosDevueltos : BigDecimal.ZERO;
         this.fondoInicial = fondoInicial;
         this.fondoExtra = fondoExtra;
@@ -78,6 +90,10 @@ public class ResumenCajaDTO {
 
     public BigDecimal getVentasTarjeta() {
         return ventasTarjeta;
+    }
+
+    public BigDecimal getVentasTransferencia() {
+        return ventasTransferencia;
     }
 
     public BigDecimal getDepositosDevueltos() {

@@ -126,6 +126,7 @@ public class CajaServiceImpl implements CajaService {
         cajaTurnoDb.setMontoCierreReal(montoCierreReal);
         cajaTurnoDb.setVentasEfectivoEsperadas(efectivoEsperado);
         cajaTurnoDb.setVentasTarjeta(ventasTarjeta);
+        cajaTurnoDb.setVentasTransferencia(resumen.getVentasTransferencia());
         cajaTurnoDb.setVentasFiado(ventasFiado);
         cajaTurnoDb.setDiferencia(diferencia);
         cajaTurnoDb.setCajeroCierre(cajeroCierre);
@@ -315,6 +316,7 @@ public class CajaServiceImpl implements CajaService {
         turno.setMontoCierreReal(montoContado);
         turno.setVentasEfectivoEsperadas(efectivoEsperado);
         turno.setVentasTarjeta(resumen.getVentasTarjeta());
+        turno.setVentasTransferencia(resumen.getVentasTransferencia());
         turno.setDiferencia(montoContado.subtract(efectivoEsperado));
         turno.setCajeroCierre(cajeroCierre != null && !cajeroCierre.isBlank() ? cajeroCierre : "SISTEMA");
         turno.setEstado("CERRADA");
@@ -337,6 +339,7 @@ public class CajaServiceImpl implements CajaService {
         BigDecimal avances = BigDecimal.ZERO;
         BigDecimal tarjeta = BigDecimal.ZERO;
         BigDecimal depositosDevueltos = BigDecimal.ZERO;
+        BigDecimal transferencia = BigDecimal.ZERO;
 
         for (MovimientosCaja m : movimientoCajaRepository.findByCajaTurno(turno)) {
             BigDecimal monto = m.getMonto() != null ? m.getMonto() : BigDecimal.ZERO;
@@ -349,6 +352,15 @@ public class CajaServiceImpl implements CajaService {
                     tarjeta = tarjeta.add(monto.abs());
                 case "POS_" + TARJETA_ANULACION ->
                     tarjeta = tarjeta.subtract(monto.abs());
+                // --- Ventas de contado cobradas sin efectivo (no tocan la gaveta) ---
+                case "POS_" + TIPO_VENTA_TARJETA ->
+                    tarjeta = tarjeta.add(monto.abs());
+                case "POS_" + TIPO_ANULACION_VENTA_TARJETA ->
+                    tarjeta = tarjeta.subtract(monto.abs());
+                case "POS_" + TIPO_VENTA_TRANSFERENCIA ->
+                    transferencia = transferencia.add(monto.abs());
+                case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA ->
+                    transferencia = transferencia.subtract(monto.abs());
                 case "POS_" + TARJETA_AVANCE -> {
                     // Se cobra a la tarjeta y se entrega efectivo de la gaveta
                     tarjeta = tarjeta.add(monto.abs());
@@ -404,6 +416,6 @@ public class CajaServiceImpl implements CajaService {
 
         BigDecimal fondo = turno.getMontoApertura() != null ? turno.getMontoApertura() : BigDecimal.ZERO;
         return new ResumenCajaDTO(fondo, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores, otros, avances, tarjeta,
-                depositosDevueltos);
+                depositosDevueltos, transferencia);
     }
 }

@@ -35,6 +35,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.maxsoft.application.repo.FacturaDeventaRepo;
+import com.maxsoft.application.repo.FormaPagoFacturaVentaRepo;
+import com.maxsoft.application.modelo.FormaPagoFacturaVenta;
+import com.maxsoft.application.enums.FormaPago;
+import com.maxsoft.application.util.PagoVentaUtil;
 
 @Service
 public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
@@ -74,6 +78,8 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     LoteService loteService;
     @Autowired
     com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
+    @Autowired
+    FormaPagoFacturaVentaRepo formaPagoRepo;
 
     @Transactional(rollbackFor = Exception.class)
     @Override
@@ -150,6 +156,14 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         if (!ventaDeVencidos.isEmpty() && (autorizadoVencido == null || autorizadoVencido.isBlank())) {
             throw new LoteVencidoException(ventaDeVencidos);
         }
+
+        // 2.1 Contado en el mostrador: cómo paga (efectivo, tarjeta, transferencia o
+        // mixto). Sin pagos es todo efectivo. Fiado y delivery no usan esto.
+        boolean contadoMostrador = ticketVenta.getTipoVenta() != null
+                && ticketVenta.getTipoVenta().getCodigo() == 1 && ticketVenta.getDelivery() == null;
+        List<PagoVentaUtil.Pago> pagos = contadoMostrador
+                ? PagoVentaUtil.validar(ticketVenta.getPagos(), ticketVenta.getTotalAmount())
+                : List.of();
 
         // 3. Mapeo y Construcción de la Factura
         FacturaDeVenta factura = new FacturaDeVenta();
@@ -277,14 +291,37 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
             ReciboDeIngreso reciGuardado = this.reciboDeIngresoService.procesarReciboDeIngresoPos(facturaGuardada);
 
-            // 6. Registrar Movimiento de Caja
-            cajaService.registrarMovimientoPos(
-                    turnoActual.getId().intValue(),
-                    CajaService.TIPO_VENTA,
-                    reciGuardado.getTotalPagado(),
-                    "Ingreso por venta #" + facturaGuardada.getCodigo() + " Recibo de Ingreso #" + reciGuardado.getCodigo(),
-                    nombreUsuario
-            );
+            // 5.3 Formas de pago de la factura
+            Date ahora = new Date();
+            for (PagoVentaUtil.Pago p : pagos) {
+                FormaPagoFacturaVenta fp = new FormaPagoFacturaVenta();
+                fp.setFactura(facturaGuardada);
+                fp.setForma(p.forma());
+                fp.setMonto(p.monto());
+                fp.setReferencia(p.referencia());
+                fp.setFechaCreacion(ahora);
+                formaPagoRepo.save(fp);
+            }
+
+            // 6. Caja: el efectivo entra a la gaveta; tarjeta y transferencia van
+            // aparte como referencia (no cambian el efectivo esperado)
+            BigDecimal tarjeta = PagoVentaUtil.montoDe(pagos, FormaPago.TARJETA);
+            BigDecimal transferencia = PagoVentaUtil.montoDe(pagos, FormaPago.TRANSFERENCIA);
+            BigDecimal efectivo = reciGuardado.getTotalPagado().subtract(tarjeta).subtract(transferencia);
+            String venta = "venta #" + facturaGuardada.getCodigo() + " Recibo de Ingreso #" + reciGuardado.getCodigo();
+            if (efectivo.signum() > 0) {
+                cajaService.registrarMovimientoPos(turnoActual.getId().intValue(), CajaService.TIPO_VENTA,
+                        efectivo, "Ingreso por " + venta, nombreUsuario);
+            }
+            if (tarjeta.signum() > 0) {
+                cajaService.registrarMovimientoPos(turnoActual.getId().intValue(), CajaService.TIPO_VENTA_TARJETA,
+                        tarjeta, "Tarjeta: " + venta + referencia(pagos, FormaPago.TARJETA), nombreUsuario);
+            }
+            if (transferencia.signum() > 0) {
+                cajaService.registrarMovimientoPos(turnoActual.getId().intValue(),
+                        CajaService.TIPO_VENTA_TRANSFERENCIA, transferencia,
+                        "Transferencia: " + venta + referencia(pagos, FormaPago.TRANSFERENCIA), nombreUsuario);
+            }
         }
 
         return facturaGuardada;
@@ -339,17 +376,40 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             this.entradaInventarioService.crearEntradaPorAnulacionVenta(factura, listaDetFactura);
         }
 
-        // 4. Revertir de caja solo el efectivo que realmente se cobró. Una venta
-        // fiada o un delivery sin liquidar no entraron a la gaveta.
+        // 4. Revertir de caja solo lo que realmente se cobró. Una venta fiada o un
+        // delivery sin liquidar no entraron a la gaveta. Lo cobrado con tarjeta
+        // o transferencia se revierte aparte: no sale efectivo de la gaveta.
         BigDecimal cobrado = facturaAnulada.getTotalPagado() != null ? facturaAnulada.getTotalPagado() : BigDecimal.ZERO;
-        if (cobrado.signum() > 0) {
+        List<FormaPagoFacturaVenta> formas = formaPagoRepo.findByFactura(facturaAnulada.getCodigo());
+        BigDecimal tarjeta = BigDecimal.ZERO;
+        BigDecimal transferencia = BigDecimal.ZERO;
+        for (FormaPagoFacturaVenta fp : formas) {
+            if (fp.getForma() == FormaPago.TARJETA) {
+                tarjeta = tarjeta.add(fp.getMonto());
+            } else if (fp.getForma() == FormaPago.TRANSFERENCIA) {
+                transferencia = transferencia.add(fp.getMonto());
+            }
+        }
+        String motivo = "Anulación de Venta #" + facturaAnulada.getCodigo() + ". Motivo: " + motivoAnulacion;
+        BigDecimal efectivo = cobrado.subtract(tarjeta).subtract(transferencia);
+        if (efectivo.signum() > 0) {
             cajaService.registrarMovimientoPos(
                     turnoActual.getId().intValue(),
                     CajaService.TIPO_ANULACION_VENTA,
-                    cobrado.negate(),
-                    "Anulación de Venta #" + facturaAnulada.getCodigo() + ". Motivo: " + motivoAnulacion,
+                    efectivo.negate(),
+                    motivo,
                     nombreUsuario
             );
+        }
+        if (tarjeta.signum() > 0) {
+            cajaService.registrarMovimientoPos(turnoActual.getId().intValue(),
+                    CajaService.TIPO_ANULACION_VENTA_TARJETA, tarjeta.negate(),
+                    motivo + " (devolver por el datáfono)", nombreUsuario);
+        }
+        if (transferencia.signum() > 0) {
+            cajaService.registrarMovimientoPos(turnoActual.getId().intValue(),
+                    CajaService.TIPO_ANULACION_VENTA_TRANSFERENCIA, transferencia.negate(),
+                    motivo + " (devolver por transferencia)", nombreUsuario);
         }
 
         return facturaAnulada;
@@ -482,6 +542,14 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         }
 
         return facturaGuardada;
+    }
+
+    /** " (ref. 12345)" si la forma de pago trae referencia; si no, vacío. */
+    private static String referencia(List<PagoVentaUtil.Pago> pagos, FormaPago forma) {
+        return pagos.stream()
+                .filter(p -> p.forma() == forma && p.referencia() != null)
+                .map(p -> " (ref. " + p.referencia() + ")")
+                .findFirst().orElse("");
     }
 
     /** Las líneas sin el depósito de envase (no es mercancía: no mueve inventario). */

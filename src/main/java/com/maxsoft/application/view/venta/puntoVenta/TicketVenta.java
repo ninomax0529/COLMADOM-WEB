@@ -78,6 +78,20 @@ public class TicketVenta {
      */
     private String autorizadoSobreLimitePor;
 
+    /**
+     * Cómo paga el cliente la venta de contado (efectivo, tarjeta,
+     * transferencia o mixto). Vacío = todo en efectivo.
+     */
+    private java.util.List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos = new java.util.ArrayList<>();
+
+    public java.util.List<com.maxsoft.application.util.PagoVentaUtil.Pago> getPagos() {
+        return pagos;
+    }
+
+    public void setPagos(java.util.List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos) {
+        this.pagos = pagos != null ? new java.util.ArrayList<>(pagos) : new java.util.ArrayList<>();
+    }
+
     public String getAutorizadoSobreLimitePor() {
         return autorizadoSobreLimitePor;
     }
