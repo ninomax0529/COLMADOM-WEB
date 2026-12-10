@@ -33,8 +33,9 @@ public class DialogoEditarCantidad extends Dialog {
             AccionConfirmarEditarCantidad onGuardar,
             Runnable onEliminar
     ) {
+        addClassName("pos-dialogo");
         setHeaderTitle("Editar Cantidad - " + item.getDescripcionArticulo());
-        setWidth("350px");
+        setWidth("min(440px, 95vw)");
 
         VerticalLayout layout = new VerticalLayout();
 

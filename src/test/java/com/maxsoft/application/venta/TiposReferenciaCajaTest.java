@@ -80,6 +80,22 @@ class TiposReferenciaCajaTest {
     }
 
     @Test
+    void observacionDelCierreObligatoriaConSobranteOFaltante() {
+        // Sobrante o faltante sin motivo (o muy corto): no deja cerrar
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> CajaService.validarObservacionCierre(new BigDecimal("14.00"), null));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> CajaService.validarObservacionCierre(new BigDecimal("-0.20"), " ok "));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> CajaService.validarObservacionCierre(BigDecimal.ZERO, "x".repeat(301)));
+        assertEquals("Cambio de más a un cliente",
+                CajaService.validarObservacionCierre(new BigDecimal("-50"), "  Cambio de más a un cliente "));
+        // Cuadre: opcional
+        assertNull(CajaService.validarObservacionCierre(BigDecimal.ZERO, "  "));
+        assertEquals("Todo bien", CajaService.validarObservacionCierre(new BigDecimal("0.00"), "Todo bien"));
+    }
+
+    @Test
     void chequeEsReferenciaYNoTocaLaGaveta() {
         assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_COBRO_CXC_CHEQUE, "300")).signum());
         assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_ANULACION_COBRO_CXC_CHEQUE, "-300")).signum());

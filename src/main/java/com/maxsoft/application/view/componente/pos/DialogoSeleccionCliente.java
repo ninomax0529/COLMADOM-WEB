@@ -92,8 +92,9 @@ public class DialogoSeleccionCliente extends Dialog {
             Apoyo apoyo,
             AccionConfirmarFiado onConfirmar
     ) {
+        addClassName("pos-dialogo");
         setHeaderTitle("Registrar Venta Fiada - " + ticket.getId());
-        setWidth("min(480px, 95vw)");
+        setWidth("min(600px, 95vw)");
         setCloseOnEsc(true);
         setCloseOnOutsideClick(false);
 

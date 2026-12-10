@@ -59,9 +59,11 @@ public class DialogoVaciosPos extends Dialog {
     public DialogoVaciosPos(List<Fila> filas, String cliente, Map<Integer, Integer> yaDebe,
             Consumer<Resultado> onAceptar, Runnable onCancelar) {
 
+        addClassName("pos-dialogo");
+
         setHeaderTitle("¿Trajo los vacíos?");
         setCloseOnOutsideClick(false);
-        setWidth("560px");
+        setWidth("680px");
         setMaxWidth("95vw");
 
         VerticalLayout contenido = new VerticalLayout();

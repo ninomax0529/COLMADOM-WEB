@@ -37,8 +37,9 @@ public class DialogoVentaPorMonto extends Dialog {
             BigDecimal precioUnitario,
             BiConsumer<Double, Double> onAceptar // Recibe (monto, cantidadCalculada)
     ) {
+        addClassName("pos-dialogo");
         setHeaderTitle("Vender por Dinero (RD$)");
-        setWidth("360px");
+        setWidth("min(450px, 95vw)");
 
         VerticalLayout layout = new VerticalLayout();
 

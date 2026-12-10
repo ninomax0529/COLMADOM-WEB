@@ -55,8 +55,9 @@ public class DialogoDelivery extends Dialog {
             List<Cliente> clientes,
             AccionConfirmarDelivery onConfirmar
     ) {
+        addClassName("pos-dialogo");
         setHeaderTitle("Enviar por Delivery - " + ticket.getId());
-        setWidth("480px");
+        setWidth("min(600px, 95vw)");
         setCloseOnEsc(true);
         setCloseOnOutsideClick(false);
 

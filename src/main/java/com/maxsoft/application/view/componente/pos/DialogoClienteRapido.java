@@ -29,8 +29,9 @@ public class DialogoClienteRapido extends Dialog {
     private boolean guardando = false;
 
     public DialogoClienteRapido(ClienteService clienteService, String usuario, Consumer<Cliente> alCrear) {
+        addClassName("pos-dialogo");
         setHeaderTitle("Nuevo cliente");
-        setWidth("min(420px, 95vw)");
+        setWidth("min(540px, 95vw)");
         setCloseOnEsc(true);
         setCloseOnOutsideClick(false);
 

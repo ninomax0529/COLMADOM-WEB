@@ -23,8 +23,9 @@ public class DialogoRenombrarTicket extends Dialog {
             Span ticketNameSpan,
             Consumer<String> onRenombradoExitoso
     ) {
+        addClassName("pos-dialogo");
         setHeaderTitle("Renombrar Ticket");
-        setWidth("350px");
+        setWidth("min(440px, 95vw)");
 
         VerticalLayout dialogLayout = new VerticalLayout();
         dialogLayout.setSpacing(true);

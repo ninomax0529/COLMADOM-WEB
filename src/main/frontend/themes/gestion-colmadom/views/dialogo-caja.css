@@ -288,6 +288,32 @@ vaadin-dialog-overlay.dc-dialogo::part(footer) {
 .dc-dif-sobrante { background: #fff9e3; border-color: var(--dc-dorado); color: #7a5d00; }
 .dc-dif-faltante { background: var(--dc-rojo-claro); border-color: var(--dc-rojo); color: var(--dc-rojo); }
 
+/* ---------- Motivo del sobrante / faltante ---------- */
+.dc-observacion::part(label) {
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+.dc-observacion::part(input-field) {
+    min-height: 52px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 2px solid #dde3e0;
+}
+.dc-observacion > input { font-size: 1.1rem; }
+.dc-observacion.dc-obs-sobrante::part(label) { color: #7a5d00; }
+.dc-observacion.dc-obs-sobrante::part(input-field) { border-color: var(--dc-dorado); background: #fffdf3; }
+.dc-observacion.dc-obs-faltante::part(label) { color: var(--dc-rojo); }
+.dc-observacion.dc-obs-faltante::part(input-field) { border-color: var(--dc-rojo); background: #fffafa; }
+.dc-observacion[invalid]::part(input-field) { box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.2); }
+.dc-confirma-motivo {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #f7f7f2;
+    border: 1px dashed #c9c3a6;
+    font-style: italic;
+    color: #4a4a3a;
+}
+
 /* ---------- Montos rápidos (apertura) ---------- */
 .dc-rapidos {
     display: grid;
@@ -374,10 +400,167 @@ vaadin-confirm-dialog-overlay.dc-dialogo::part(header) {
     color: #5b6b63;
 }
 
+/* =====================================================================
+   Diálogos del POS (clase pos-dialogo): todo más grande y legible para
+   el cajero. Se agranda la escala de Lumo dentro del diálogo, así campos,
+   botones, grids y textos crecen juntos sin tocar cada componente.
+   ===================================================================== */
+vaadin-dialog-overlay.pos-dialogo,
+vaadin-confirm-dialog-overlay.pos-dialogo {
+    --lumo-font-size-xxs: 0.8rem;
+    --lumo-font-size-xs: 0.9rem;
+    --lumo-font-size-s: 1rem;
+    --lumo-font-size-m: 1.15rem;
+    --lumo-font-size-l: 1.35rem;
+    --lumo-font-size-xl: 1.6rem;
+    --lumo-size-s: 2.25rem;
+    --lumo-size-m: 2.75rem;
+    --lumo-size-l: 3.1rem;
+    --lumo-icon-size-m: 1.75rem;
+    font-size: var(--lumo-font-size-m);
+}
+vaadin-dialog-overlay.pos-dialogo::part(overlay),
+vaadin-confirm-dialog-overlay.pos-dialogo::part(overlay) {
+    border-radius: 16px;
+}
+vaadin-dialog-overlay.pos-dialogo::part(header) {
+    padding: 14px 22px;
+}
+vaadin-dialog-overlay.pos-dialogo::part(title) {
+    font-size: 1.5rem;
+    font-weight: 800;
+}
+vaadin-confirm-dialog-overlay.pos-dialogo::part(header) {
+    font-size: 1.45rem;
+    font-weight: 800;
+}
+vaadin-dialog-overlay.pos-dialogo::part(content) {
+    padding: 18px 22px;
+}
+vaadin-dialog-overlay.pos-dialogo::part(footer) {
+    padding: 12px 22px;
+    gap: 10px;
+}
+vaadin-dialog-overlay.pos-dialogo vaadin-button,
+vaadin-confirm-dialog-overlay.pos-dialogo vaadin-button {
+    min-width: 7rem;
+    font-weight: 700;
+    border-radius: 10px;
+}
+vaadin-dialog-overlay.pos-dialogo vaadin-grid {
+    --lumo-font-size-m: 1.1rem;
+}
+
+/* ---------- Atajos de teclado del cobro (teclas dibujadas) ---------- */
+.pos-atajos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    width: 100%;
+    padding: 10px;
+    margin-top: 4px;
+    border-radius: 12px;
+    background: #f4f6f9;
+    border: 1px dashed #c9d2df;
+    box-sizing: border-box;
+}
+.pos-atajo {
+    --atajo-color: #3b4a63;
+    --atajo-fondo: #ffffff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: var(--atajo-fondo);
+    border: 1px solid #dde3ec;
+    border-left: 5px solid var(--atajo-color);
+    color: var(--atajo-color);
+}
+.pos-atajo-teclas {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+}
+.pos-tecla {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.9em;
+    height: 1.9em;
+    padding: 0 7px;
+    box-sizing: border-box;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #ffffff, #e9edf3);
+    border: 1px solid #aab4c3;
+    border-bottom-width: 3px;
+    color: #1f2a3a;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1;
+}
+.pos-atajo-mas {
+    font-weight: 800;
+    color: #8592a6;
+}
+.pos-atajo-icono {
+    width: 1.15em;
+    height: 1.15em;
+    flex-shrink: 0;
+    margin-left: 2px;
+}
+.pos-atajo-accion {
+    font-weight: 800;
+    font-size: 1rem;
+    white-space: nowrap;
+}
+.pos-atajo-cobrar        { --atajo-color: #13804a; --atajo-fondo: #e8f5ec; }
+.pos-atajo-cancelar      { --atajo-color: #b3261e; --atajo-fondo: #fdecea; }
+.pos-atajo-tarjeta       { --atajo-color: #1d5fbf; --atajo-fondo: #e8f0fc; }
+.pos-atajo-transferencia { --atajo-color: #6b3fa0; --atajo-fondo: #f1eafa; }
+.pos-atajo-delivery      { --atajo-color: #b35c00; --atajo-fondo: #fff1e0; }
+
+/* ---------- Cierre de caja: montos y textos más grandes ---------- */
+vaadin-dialog-overlay.dc-cierre::part(title) { font-size: 1.7rem; }
+.dc-cierre .dc-cuerpo { gap: 18px; }
+.dc-cierre .dc-banda { padding: 14px 20px; }
+.dc-cierre .dc-banda-moneda { width: 58px; height: 58px; }
+.dc-cierre .dc-banda-icono { width: 30px; height: 30px; }
+.dc-cierre .dc-banda-titulo { font-size: 1.4rem; }
+.dc-cierre .dc-banda-subtitulo { font-size: 1.1rem; }
+.dc-cierre .dc-billete { padding: 22px 28px; }
+.dc-cierre .dc-billete-etiqueta { font-size: 1.2rem; }
+.dc-cierre .dc-billete-valor { font-size: 3.2rem; }
+.dc-cierre .dc-columnas { gap: 16px; }
+.dc-cierre .dc-col { padding: 14px 18px; }
+.dc-cierre .dc-col-titulo { font-size: 1.1rem; }
+.dc-cierre .dc-fila { padding: 9px 0; gap: 10px; }
+.dc-cierre .dc-fila-etiqueta { font-size: 1.15rem; }
+.dc-cierre .dc-icono { width: 22px; height: 22px; }
+.dc-cierre .dc-monto { font-size: 1.25rem; }
+.dc-cierre .dc-tarjeta { padding: 11px 16px; font-size: 1.1rem; }
+.dc-cierre .dc-campo-grande::part(label) { font-size: 1.15rem; }
+.dc-cierre .dc-campo-grande::part(input-field) { min-height: 70px; }
+.dc-cierre .dc-campo-grande > input { font-size: 2.2rem; }
+.dc-cierre .dc-diferencia { min-height: 70px; padding: 12px 18px; }
+.dc-cierre .dc-dif-etiqueta { font-size: 1.1rem; }
+.dc-cierre .dc-dif-nota { font-size: 1rem; }
+.dc-cierre .dc-dif-valor { font-size: 1.85rem; }
+.dc-cierre .dc-btn-cerrar,
+.dc-cierre .dc-btn-secundario { height: 54px; font-size: 1.2rem; padding: 0 26px; }
+.dc-cierre .dc-confirma { min-width: 420px; }
+.dc-cierre .dc-confirma-linea { font-size: 1.15rem; padding: 11px 16px; }
+.dc-cierre .dc-confirma-linea .dc-monto { font-size: 1.35rem; }
+.dc-cierre .dc-confirma-aviso { font-size: 1rem; }
+
 /* ---------- Pantallas angostas ---------- */
 @media (max-width: 620px) {
     .dc-columnas,
     .dc-conteo { grid-template-columns: 1fr; }
-    .dc-billete-valor { font-size: 1.9rem; }
+    .dc-billete-valor,
+    .dc-cierre .dc-billete-valor { font-size: 2.1rem; }
     .dc-rapidos { grid-template-columns: repeat(2, 1fr); }
+    .dc-cierre .dc-confirma { min-width: 0; }
 }

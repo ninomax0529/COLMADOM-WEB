@@ -298,7 +298,7 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado) {
+    public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado, String observacion) {
         permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
@@ -312,7 +312,10 @@ public class CajaServiceImpl implements CajaService {
 
         ResumenCajaDTO resumen = calcularResumen(turno);
         BigDecimal efectivoEsperado = resumen.getEfectivoEsperado();
+        // Con el esperado recalculado: si hay sobrante o faltante, el motivo es obligatorio
+        String obs = CajaService.validarObservacionCierre(montoContado.subtract(efectivoEsperado), observacion);
 
+        turno.setObservacionCierre(obs);
         turno.setFechaCierre(LocalDateTime.now());
         turno.setMontoCierreReal(montoContado);
         turno.setVentasEfectivoEsperadas(efectivoEsperado);

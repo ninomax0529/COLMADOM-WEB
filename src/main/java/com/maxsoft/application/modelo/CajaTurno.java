@@ -105,6 +105,10 @@ public class CajaTurno implements Serializable {
     @Size(max = 65535)
     @Column(name = "observaciones")
     private String observaciones;
+    /** Motivo del sobrante o faltante, escrito por el cajero al cerrar. */
+    @Size(max = 300)
+    @Column(name = "observacion_cierre", length = 300)
+    private String observacionCierre;
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "cajaTurno")
     private Collection<DesgloseCaja> desgloseCajaCollection;
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "cajaTurno")
@@ -227,6 +231,14 @@ public class CajaTurno implements Serializable {
 
     public void setObservaciones(String observaciones) {
         this.observaciones = observaciones;
+    }
+
+    public String getObservacionCierre() {
+        return observacionCierre;
+    }
+
+    public void setObservacionCierre(String observacionCierre) {
+        this.observacionCierre = observacionCierre;
     }
 
     public Collection<DesgloseCaja> getDesgloseCajaCollection() {

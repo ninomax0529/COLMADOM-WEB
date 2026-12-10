@@ -14,6 +14,8 @@ import com.vaadin.flow.component.dialog.Dialog;
 public class DialogoConfirmarEliminarItem extends Dialog {
 
     public DialogoConfirmarEliminarItem(TicketVenta ticket, DetalleFacturaDeVenta item, Runnable onEnfocarBuscador) {
+        addClassName("pos-dialogo");
+        setWidth("min(460px, 95vw)");
         setHeaderTitle("Eliminar Producto");
         add("¿Deseas quitar \"" + item.getDescripcionArticulo() + "\" del ticket?");
 

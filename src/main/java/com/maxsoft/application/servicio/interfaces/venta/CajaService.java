@@ -259,9 +259,33 @@ public interface CajaService {
 
     /**
      * Cierra el turno: recalcula el efectivo esperado con los movimientos
-     * reales y guarda el conteo y la diferencia (sobrante/faltante).
+     * reales y guarda el conteo y la diferencia (sobrante/faltante). Si hay
+     * diferencia, la observación (el motivo) es obligatoria.
      */
-    CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado);
+    CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado, String observacion);
+
+    /** Mínimo de caracteres del motivo cuando hay sobrante o faltante. */
+    int MIN_OBSERVACION_CIERRE = 5;
+    int MAX_OBSERVACION_CIERRE = 300;
+
+    /**
+     * Valida y limpia la observación del cierre: obligatoria (mínimo
+     * {@link #MIN_OBSERVACION_CIERRE} caracteres) si la diferencia no es cero;
+     * si cuadra, es opcional. Devuelve null si queda vacía.
+     */
+    static String validarObservacionCierre(BigDecimal diferencia, String observacion) {
+        String obs = observacion != null ? observacion.trim() : "";
+        boolean hayDiferencia = diferencia != null && diferencia.signum() != 0;
+        if (hayDiferencia && obs.length() < MIN_OBSERVACION_CIERRE) {
+            throw new IllegalArgumentException("Hay " + (diferencia.signum() > 0 ? "sobrante" : "faltante")
+                    + ": escriba el motivo de la diferencia (mínimo " + MIN_OBSERVACION_CIERRE + " caracteres).");
+        }
+        if (obs.length() > MAX_OBSERVACION_CIERRE) {
+            throw new IllegalArgumentException("La observación no puede pasar de " + MAX_OBSERVACION_CIERRE
+                    + " caracteres.");
+        }
+        return obs.isEmpty() ? null : obs;
+    }
 
     Optional<CajaTurno> obtenerCajaAbierta();
 

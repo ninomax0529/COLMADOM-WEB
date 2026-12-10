@@ -180,6 +180,9 @@ public class CajaDiariaView extends VerticalLayout {
                 .setHeader("Contado").setTextAlign(ColumnTextAlign.END).setAutoWidth(true);
         gridTurnos.addComponentColumn(t -> chipDiferencia(esAbierta(t) ? null : t.getDiferencia()))
                 .setHeader("Diferencia").setTextAlign(ColumnTextAlign.END).setAutoWidth(true);
+        gridTurnos.addColumn(t -> nvl(t.getObservacionCierre()))
+                .setHeader("Motivo de la diferencia").setFlexGrow(1).setWidth("220px")
+                .setTooltipGenerator(t -> nvl(t.getObservacionCierre()));
 
         gridTurnos.setPartNameGenerator(t -> esAbierta(t) ? "cd-fila-abierta" : null);
         gridTurnos.addItemDoubleClickListener(e -> {
@@ -347,8 +350,16 @@ public class CajaDiariaView extends VerticalLayout {
         if (!abierta) {
             billetes.add(billete("Efectivo contado", t.getMontoCierreReal(), "cd-billete-contado", VaadinIcon.WALLET));
             BigDecimal dif = t.getDiferencia() != null ? t.getDiferencia() : BigDecimal.ZERO;
-            billetes.add(billete(dif.signum() > 0 ? "Sobrante" : dif.signum() < 0 ? "Faltante" : "Cuadre exacto",
-                    dif, dif.signum() < 0 ? "cd-billete-faltante" : "cd-billete-sobrante", VaadinIcon.SCALE));
+            Div billeteDif = billete(dif.signum() > 0 ? "Sobrante" : dif.signum() < 0 ? "Faltante" : "Cuadre exacto",
+                    dif, dif.signum() < 0 ? "cd-billete-faltante" : "cd-billete-sobrante", VaadinIcon.SCALE);
+            if (t.getObservacionCierre() != null) {
+                // El motivo que escribió el cajero al cerrar
+                Span motivo = new Span("Motivo: " + t.getObservacionCierre());
+                motivo.addClassName("cd-billete-motivo");
+                billeteDif.add(motivo);
+                billeteDif.getElement().setAttribute("title", t.getObservacionCierre());
+            }
+            billetes.add(billeteDif);
         }
         billetes.add(
                 billete("Fondo inicial", r.getFondoInicial(), "cd-billete", VaadinIcon.PIGGY_BANK),

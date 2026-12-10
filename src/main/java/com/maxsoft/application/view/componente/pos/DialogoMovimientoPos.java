@@ -39,8 +39,9 @@ public class DialogoMovimientoPos extends Dialog {
 
         // 2. Construcción de la ventana de diálogo
         addClassName("dc-dialogo");
+        addClassName("pos-dialogo");
         setHeaderTitle("Movimiento de Caja");
-        setWidth("500px");
+        setWidth("620px");
         setMaxWidth("96vw");
         setCloseOnEsc(true);
         setCloseOnOutsideClick(false);

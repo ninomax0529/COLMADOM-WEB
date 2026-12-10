@@ -51,6 +51,29 @@ public class DialogoCobroEfectivo extends Dialog {
     private static final Key[] TECLAS_BILLETES = {Key.F1, Key.F7, Key.F8, Key.F9, Key.F10};
     private static final String[] NOMBRES_TECLAS = {"F1", "F7", "F8", "F9", "F10"};
 
+    /** Una pastilla de atajo: teclas dibujadas (Alt + T) y lo que hace. Estilo en dialogo-caja.css. */
+    private static Div atajo(String clase, VaadinIcon icono, String accion, String... teclas) {
+        Div combinacion = new Div();
+        combinacion.addClassName("pos-atajo-teclas");
+        for (int i = 0; i < teclas.length; i++) {
+            if (i > 0) {
+                Span mas = new Span("+");
+                mas.addClassName("pos-atajo-mas");
+                combinacion.add(mas);
+            }
+            Span tecla = new Span(teclas[i]);
+            tecla.addClassName("pos-tecla");
+            combinacion.add(tecla);
+        }
+        com.vaadin.flow.component.icon.Icon ic = icono.create();
+        ic.addClassName("pos-atajo-icono");
+        Span texto = new Span(accion);
+        texto.addClassName("pos-atajo-accion");
+        Div pastilla = new Div(combinacion, ic, texto);
+        pastilla.addClassNames("pos-atajo", clase);
+        return pastilla;
+    }
+
     /**
      * Ya se mandó a guardar: un segundo Enter o clic (lector de códigos,
      * doble toque, sistema lento) no debe crear otra factura.
@@ -90,9 +113,10 @@ public class DialogoCobroEfectivo extends Dialog {
             Runnable onEnfocarBuscador,
             Runnable onCambiarADelivery
     ) {
+        addClassName("pos-dialogo");
         setHeaderTitle("Cobrar - " + ticket.getId());
         // Se ajusta a la pantalla (antes 470 px fijos)
-        setWidth("min(480px, 95vw)");
+        setWidth("min(600px, 95vw)");
 
         VerticalLayout dialogLayout = new VerticalLayout();
         dialogLayout.setSpacing(true);
@@ -168,9 +192,16 @@ public class DialogoCobroEfectivo extends Dialog {
                 .set("flex-wrap", "wrap")
                 .set("gap", "var(--lumo-space-xs)");
 
-        Span ayuda = new Span("Enter cobra · Esc cancela · Alt+T tarjeta · Alt+B transferencia · Alt+D delivery");
-        ayuda.getStyle().set("font-size", "var(--lumo-font-size-xs)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        // Atajos de teclado: cada tecla dibujada como tecla, con lo que hace
+        Div ayuda = new Div();
+        ayuda.addClassName("pos-atajos");
+        ayuda.add(atajo("pos-atajo-cobrar", VaadinIcon.CHECK, "Cobrar", "Enter"),
+                atajo("pos-atajo-cancelar", VaadinIcon.CLOSE, "Cancelar", "Esc"),
+                atajo("pos-atajo-tarjeta", VaadinIcon.CREDIT_CARD, "Tarjeta", "Alt", "T"),
+                atajo("pos-atajo-transferencia", VaadinIcon.EXCHANGE, "Transferencia", "Alt", "B"));
+        if (onCambiarADelivery != null) {
+            ayuda.add(atajo("pos-atajo-delivery", VaadinIcon.TRUCK, "Delivery", "Alt", "D"));
+        }
 
         dialogLayout.add(cajaTotal, medios, panelOtro, cashGivenField, billetesRapidos, changeDueLabel, ayuda);
         add(dialogLayout);

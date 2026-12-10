@@ -58,8 +58,10 @@ public class DialogoRecibirVacios extends Dialog {
         this.envaseService = envaseService;
         this.usuario = usuario;
 
+        addClassName("pos-dialogo");
+
         setHeaderTitle("Recibir vacíos");
-        setWidth("520px");
+        setWidth("640px");
         setMaxWidth("95vw");
 
         VerticalLayout contenido = new VerticalLayout();

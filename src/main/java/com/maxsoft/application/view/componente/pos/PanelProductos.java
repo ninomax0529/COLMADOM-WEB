@@ -663,7 +663,8 @@ public class PanelProductos extends VerticalLayout {
 
         Dialog dialogBuscar = new Dialog();
         dialogBuscar.setHeaderTitle("Buscar Factura para Devolución");
-        dialogBuscar.setWidth("600px");
+        dialogBuscar.addClassName("pos-dialogo");
+        dialogBuscar.setWidth("min(700px, 95vw)");
 
         TextField txtCodigo = new TextField("Número de Factura");
         txtCodigo.setPlaceholder("Ej: 1045");

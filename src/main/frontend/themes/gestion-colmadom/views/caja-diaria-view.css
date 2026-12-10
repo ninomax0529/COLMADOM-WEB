@@ -277,6 +277,17 @@
 }
 .caja-diaria .cd-billete-tarjeta .cd-billete-icono { color: #3b4a63; }
 .caja-diaria .cd-billete-tarjeta .cd-billete-valor { color: #3b4a63; }
+/* Motivo del sobrante / faltante escrito al cerrar */
+.caja-diaria .cd-billete-motivo {
+    margin-top: 4px;
+    font-size: 0.85rem;
+    font-style: italic;
+    color: #4a4a3a;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
 
 @media (max-width: 600px) {
     .caja-diaria .cd-billete-principal { grid-column: span 1; }

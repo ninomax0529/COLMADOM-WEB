@@ -37,8 +37,10 @@ public class DialogoAnulacionFactura extends Dialog {
         this.facturaService = facturaService;
         this.usuario = usuario;
 
+        addClassName("pos-dialogo");
+
         setHeaderTitle("Anular Factura / Venta");
-        setWidth("420px");
+        setWidth("min(540px, 95vw)");
 
         Span aviso = new Span("La anulación no se puede deshacer. Verifique el número de factura.");
         aviso.getStyle()

@@ -16,6 +16,7 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.textfield.BigDecimalField;
+import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
 
 import java.math.BigDecimal;
@@ -40,9 +41,9 @@ public class DialogoCierreCaja extends Dialog {
 
         this.onCierreExitoso = onCierreExitoso;
 
-        addClassName("dc-dialogo");
+        addClassNames("dc-dialogo", "dc-cierre", "pos-dialogo");
         setHeaderTitle("Cierre y Arqueo de Caja");
-        setWidth("680px");
+        setWidth("900px");
         setMaxWidth("96vw");
 
         Optional<CajaTurno> turnoOpt = cajaService.obtenerCajaAbierta();
@@ -110,15 +111,30 @@ public class DialogoCierreCaja extends Dialog {
         Div panelDif = new Div(icDif, new Div(lblDif, notaDif), valDif);
         panelDif.addClassName("dc-diferencia");
 
+        // Motivo de la diferencia: aparece y es obligatorio si hay sobrante o faltante
+        TextField observacionField = new TextField();
+        observacionField.addClassName("dc-observacion");
+        observacionField.setWidthFull();
+        observacionField.setMaxLength(CajaService.MAX_OBSERVACION_CIERRE);
+        observacionField.setPrefixComponent(VaadinIcon.COMMENT_ELLIPSIS_O.create());
+        observacionField.setPlaceholder("Ej.: se dio cambio de más a un cliente, billete de 100 sin registrar...");
+        observacionField.setValueChangeMode(ValueChangeMode.EAGER);
+        observacionField.setVisible(false);
+        observacionField.addValueChangeListener(e -> observacionField.setInvalid(false));
+
         efectivoRealField.addValueChangeListener(e -> {
             panelDif.removeClassNames("dc-dif-cuadre", "dc-dif-sobrante", "dc-dif-faltante");
+            observacionField.removeClassNames("dc-obs-sobrante", "dc-obs-faltante");
             BigDecimal contado = e.getValue();
             if (contado == null) {
                 valDif.setText("—");
                 notaDif.setText("Escriba lo que contó en la gaveta");
+                observacionField.setVisible(false);
                 return;
             }
             BigDecimal diferencia = contado.subtract(efectivoEsperado);
+            observacionField.setVisible(diferencia.signum() != 0);
+            observacionField.setRequiredIndicatorVisible(diferencia.signum() != 0);
             if (diferencia.signum() == 0) {
                 valDif.setText("RD$ 0.00");
                 notaDif.setText("¡Cuadre perfecto!");
@@ -127,17 +143,21 @@ public class DialogoCierreCaja extends Dialog {
                 valDif.setText("+RD$ " + MONEDA_FORMAT.format(diferencia));
                 notaDif.setText("Sobrante: hay más efectivo del esperado");
                 panelDif.addClassName("dc-dif-sobrante");
+                observacionField.setLabel("¿Por qué hay sobrante? (obligatorio)");
+                observacionField.addClassName("dc-obs-sobrante");
             } else {
                 valDif.setText("-RD$ " + MONEDA_FORMAT.format(diferencia.abs()));
                 notaDif.setText("Faltante: hay menos efectivo del esperado");
                 panelDif.addClassName("dc-dif-faltante");
+                observacionField.setLabel("¿Por qué hay faltante? (obligatorio)");
+                observacionField.addClassName("dc-obs-faltante");
             }
         });
 
         Div conteo = new Div(efectivoRealField, panelDif);
         conteo.addClassName("dc-conteo");
 
-        Div cuerpo = new Div(banda, esperado, columnas, tarjeta, transferencia, cheque, conteo);
+        Div cuerpo = new Div(banda, esperado, columnas, tarjeta, transferencia, cheque, conteo, observacionField);
         cuerpo.addClassName("dc-cuerpo");
         add(cuerpo);
 
@@ -161,7 +181,18 @@ public class DialogoCierreCaja extends Dialog {
                 efectivoRealField.focus();
                 return;
             }
-            confirmarCierre(turno, efectivoEsperado, contado, () -> ejecutarCierre(cajaService, turnoId, usuario, contado));
+            String observacion;
+            try {
+                observacion = CajaService.validarObservacionCierre(contado.subtract(efectivoEsperado),
+                        observacionField.getValue());
+            } catch (IllegalArgumentException ex) {
+                observacionField.setErrorMessage(ex.getMessage());
+                observacionField.setInvalid(true);
+                observacionField.focus();
+                return;
+            }
+            confirmarCierre(turno, efectivoEsperado, contado, observacion,
+                    () -> ejecutarCierre(cajaService, turnoId, usuario, contado, observacion));
         });
 
         getFooter().add(cancelBtn, processBtn);
@@ -177,7 +208,8 @@ public class DialogoCierreCaja extends Dialog {
     private boolean confirmando;
 
     /** Pregunta antes de cerrar, mostrando esperado, contado y diferencia. */
-    private void confirmarCierre(CajaTurno turno, BigDecimal esperado, BigDecimal contado, Runnable alConfirmar) {
+    private void confirmarCierre(CajaTurno turno, BigDecimal esperado, BigDecimal contado, String observacion,
+            Runnable alConfirmar) {
         confirmando = true;
         BigDecimal dif = contado.subtract(esperado);
         String textoDif = dif.signum() == 0 ? "Cuadre perfecto"
@@ -188,6 +220,11 @@ public class DialogoCierreCaja extends Dialog {
                 lineaConfirmacion("Efectivo contado", formatear(contado), null),
                 lineaConfirmacion("Diferencia", textoDif,
                         dif.signum() < 0 ? "dc-dif-faltante" : dif.signum() > 0 ? "dc-dif-sobrante" : "dc-dif-cuadre"));
+        if (observacion != null) {
+            Span motivo = new Span("Motivo: " + observacion);
+            motivo.addClassName("dc-confirma-motivo");
+            resumen.add(motivo);
+        }
         resumen.addClassName("dc-confirma-resumen");
         Span aviso = new Span("Al cerrar, el turno ya no acepta ventas ni movimientos y se sale del punto de venta.");
         aviso.addClassName("dc-confirma-aviso");
@@ -195,7 +232,7 @@ public class DialogoCierreCaja extends Dialog {
         cuerpo.addClassName("dc-confirma");
 
         com.vaadin.flow.component.confirmdialog.ConfirmDialog cd = new com.vaadin.flow.component.confirmdialog.ConfirmDialog();
-        cd.addClassName("dc-dialogo");
+        cd.addClassNames("dc-dialogo", "dc-cierre", "pos-dialogo");
         cd.setHeader("¿Está seguro de cerrar la caja del turno #" + turno.getId() + "?");
         cd.setText(cuerpo);
         cd.setCancelable(true);
@@ -223,10 +260,11 @@ public class DialogoCierreCaja extends Dialog {
         return d;
     }
 
-    private void ejecutarCierre(CajaService cajaService, Integer turnoId, String usuario, BigDecimal contado) {
+    private void ejecutarCierre(CajaService cajaService, Integer turnoId, String usuario, BigDecimal contado,
+            String observacion) {
             try {
                 // El servicio recalcula el esperado con los movimientos al momento del cierre
-                CajaTurno cerrada = cajaService.cerrarCaja(turnoId, usuario, contado);
+                CajaTurno cerrada = cajaService.cerrarCaja(turnoId, usuario, contado, observacion);
 
                 BigDecimal dif = cerrada.getDiferencia() != null ? cerrada.getDiferencia() : BigDecimal.ZERO;
                 String detalleDif = dif.signum() == 0 ? "cuadre perfecto"

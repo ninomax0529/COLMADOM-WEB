@@ -1970,6 +1970,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         Dialog confirmDialog
                 = new Dialog();
 
+        confirmDialog.addClassName("pos-dialogo");
+        confirmDialog.setWidth("min(520px, 95vw)");
+
         confirmDialog.setHeaderTitle(
                 "Descartar Venta"
         );
@@ -2509,6 +2512,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         Dialog confirmDialog
                 = new Dialog();
+
+        confirmDialog.addClassName("pos-dialogo");
+        confirmDialog.setWidth("min(520px, 95vw)");
 
         confirmDialog.setHeaderTitle(
                 "Ventas sin cobrar"

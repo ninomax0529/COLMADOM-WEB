@@ -53,9 +53,10 @@ public class DialogoAutorizacionSupervisor extends Dialog {
             AutorizacionService autorizacionService, Consumer<String> alAutorizar) {
 
         addClassName("dc-dialogo");
+        addClassName("pos-dialogo");
         setHeaderTitle("Autorización de supervisor");
         setCloseOnOutsideClick(false);
-        setWidth("520px");
+        setWidth("640px");
         setMaxWidth("95vw");
 
         Div banda = DialogoCajaEstilo.banda(VaadinIcon.LOCK, titulo, subtitulo);

@@ -64,8 +64,10 @@ public class DialogoDevolucionVenta extends Dialog {
         this.usuarioActual = usuarioActual;
         this.onSuccessCallback = onSuccessCallback;
 
+        addClassName("pos-dialogo");
+
         setHeaderTitle("Procesar Devolución - Factura #" + factura.getCodigo());
-        setWidth("750px");
+        setWidth("min(900px, 95vw)");
 
         crearInterfaz();
     }
