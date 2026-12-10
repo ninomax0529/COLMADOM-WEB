@@ -1683,13 +1683,24 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 && Integer.valueOf(TIPO_VENTA_LIBRETA).equals(ticket.getTipoVenta().getCodigo())) {
             resumen = numero + " · Fiado a " + ticket.getNombreCliente();
             destacado = "RD$ " + formatoMoneda.format(total);
-        } else if (hayDevuelta) {
-            resumen = numero + " · Total RD$ " + formatoMoneda.format(total)
-                    + " · Pagó RD$ " + formatoMoneda.format(recibido);
-            destacado = "Devuelta RD$ " + formatoMoneda.format(recibido.subtract(total));
         } else {
-            resumen = numero + " · Total RD$ " + formatoMoneda.format(total);
-            destacado = "Pagó exacto";
+            // Con tarjeta o transferencia la devuelta sale solo de la parte en efectivo
+            java.util.List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos = ticket.getPagos();
+            BigDecimal enEfectivo = pagos.isEmpty() ? total
+                    : com.maxsoft.application.util.PagoVentaUtil.montoDe(pagos,
+                            com.maxsoft.application.enums.FormaPago.EFECTIVO);
+            String forma = pagos.isEmpty() ? ""
+                    : " · " + com.maxsoft.application.util.PagoVentaUtil.descripcion(pagos);
+            boolean devuelta = recibido != null && enEfectivo.signum() > 0 && recibido.compareTo(enEfectivo) > 0;
+            resumen = numero + " · Total RD$ " + formatoMoneda.format(total) + forma;
+            if (devuelta) {
+                resumen += " · Pagó RD$ " + formatoMoneda.format(recibido);
+                destacado = "Devuelta RD$ " + formatoMoneda.format(recibido.subtract(enEfectivo));
+            } else if (enEfectivo.signum() == 0) {
+                destacado = "Cobrado con " + pagos.get(0).forma().getDescripcion().toLowerCase();
+            } else {
+                destacado = pagos.isEmpty() ? "Pagó exacto" : "Efectivo exacto";
+            }
         }
 
         panelCarritos.mostrarUltimaVenta(resumen, destacado);
@@ -1929,6 +1940,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         ticket.setTipoVenta(null);
         ticket.setEstadoFactura(null);
         ticket.setEfectivoRecibido(null);
+        ticket.setPagos(null);
 
         // Un nombre como "29-5" era de esa venta (dirección del delivery): la
         // siguiente venta en esta pestaña vuelve al nombre genérico "Venta N"

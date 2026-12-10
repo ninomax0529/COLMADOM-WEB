@@ -1,8 +1,10 @@
 package com.maxsoft.application.view.componente.pos;
 
+import com.maxsoft.application.enums.FormaPago;
 import com.maxsoft.application.servicio.interfaces.venta.ClienteService;
 import com.maxsoft.application.servicio.interfaces.venta.EstadoFacturaService;
 import com.maxsoft.application.servicio.interfaces.venta.TipoVentaService;
+import com.maxsoft.application.util.PagoVentaUtil;
 import com.maxsoft.application.view.venta.puntoVenta.TicketVenta;
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.KeyModifier;
@@ -17,15 +19,20 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.BigDecimalField;
+import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Cobro de contado en el local. El delivery tiene su propio diálogo
- * ({@link DialogoDelivery}, con "paga con" y cliente opcional): Alt+D aquí
- * cierra este y abre aquel.
+ * Cobro de contado en el local: efectivo, tarjeta, transferencia o mixto
+ * (una parte con tarjeta o transferencia y el resto en efectivo). El delivery
+ * tiene su propio diálogo ({@link DialogoDelivery}, con "paga con" y cliente
+ * opcional): Alt+D aquí cierra este y abre aquel.
  */
 public class DialogoCobroEfectivo extends Dialog {
 
@@ -49,6 +56,20 @@ public class DialogoCobroEfectivo extends Dialog {
      * doble toque, sistema lento) no debe crear otra factura.
      */
     private boolean procesando = false;
+
+    private final BigDecimal total;
+
+    /** TARJETA o TRANSFERENCIA mientras se cobra con ese medio; null = solo efectivo. */
+    private FormaPago otroMedio;
+
+    private final BigDecimalField cashGivenField = new BigDecimalField("Efectivo recibido (RD$)");
+    private final BigDecimalField montoOtroField = new BigDecimalField();
+    private final TextField referenciaField = new TextField();
+    private final Div panelOtro = new Div();
+    private final Div billetesRapidos = new Div();
+    private final Span changeDueLabel = new Span();
+    private final Button btnTarjeta = new Button("Tarjeta [Alt+T]", VaadinIcon.CREDIT_CARD.create());
+    private final Button btnTransferencia = new Button("Transferencia [Alt+B]", VaadinIcon.EXCHANGE.create());
 
     @FunctionalInterface
     public interface AccionGuardarVenta {
@@ -77,7 +98,7 @@ public class DialogoCobroEfectivo extends Dialog {
         dialogLayout.setSpacing(true);
         dialogLayout.setPadding(false);
 
-        BigDecimal total = ticket.getTotalAmount().setScale(2, java.math.RoundingMode.HALF_UP);
+        total = PagoVentaUtil.totalCobrable(ticket.getTotalAmount());
 
         // Total grande, para leerlo de lejos
         Span lblTotalTitulo = new Span("Total a pagar");
@@ -94,15 +115,44 @@ public class DialogoCobroEfectivo extends Dialog {
                 .set("background", "var(--lumo-contrast-5pct)")
                 .set("box-sizing", "border-box");
 
+        // Tarjeta / transferencia: un toque (o su tecla) lo activa; otro toque vuelve a solo efectivo
+        btnTarjeta.setTooltipText("Cobrar con tarjeta (datáfono). Si el cliente ya dio efectivo, la tarjeta cubre el resto.");
+        btnTransferencia.setTooltipText("Cobrar por transferencia (B de banco). Pide el número de referencia.");
+        for (Button b : List.of(btnTarjeta, btnTransferencia)) {
+            b.getStyle().set("flex", "1 1 0").set("margin", "0").set("font-weight", "600");
+        }
+        btnTarjeta.addClickListener(e -> alternarMedio(FormaPago.TARJETA));
+        btnTransferencia.addClickListener(e -> alternarMedio(FormaPago.TRANSFERENCIA));
+        btnTarjeta.addClickShortcut(Key.KEY_T, KeyModifier.ALT).listenOn(this);
+        btnTransferencia.addClickShortcut(Key.KEY_B, KeyModifier.ALT).listenOn(this);
+        Div medios = new Div(btnTarjeta, btnTransferencia);
+        medios.setWidthFull();
+        medios.getStyle().set("display", "flex").set("gap", "var(--lumo-space-xs)");
+
+        // Monto y referencia del otro medio (solo visible cuando se usa)
+        montoOtroField.setWidth("40%");
+        montoOtroField.setValueChangeMode(ValueChangeMode.EAGER);
+        montoOtroField.addValueChangeListener(e -> actualizar());
+        referenciaField.setMaxLength(60);
+        referenciaField.getStyle().set("flex", "1");
+        panelOtro.add(montoOtroField, referenciaField);
+        panelOtro.setWidthFull();
+        panelOtro.getStyle()
+                .set("display", "flex").set("gap", "var(--lumo-space-s)").set("flex-wrap", "wrap")
+                .set("padding", "0 var(--lumo-space-s)")
+                .set("border-radius", "var(--lumo-border-radius-l)")
+                .set("background", "var(--lumo-primary-color-10pct)")
+                .set("box-sizing", "border-box");
+        panelOtro.setVisible(false);
+
         // Efectivo en BigDecimal (dinero nunca en double)
-        BigDecimalField cashGivenField = new BigDecimalField("Efectivo recibido (RD$)");
         cashGivenField.setPlaceholder("Vacío = pago exacto");
         cashGivenField.setWidthFull();
         cashGivenField.setValueChangeMode(ValueChangeMode.EAGER);
         cashGivenField.getStyle().set("font-size", "1.3rem");
+        cashGivenField.addValueChangeListener(event -> actualizarDevuelta());
 
         // Devuelta grande: verde si alcanza, rojo con lo que falta si no
-        Span changeDueLabel = new Span();
         changeDueLabel.setWidthFull();
         changeDueLabel.getStyle()
                 .set("display", "block").set("text-align", "center")
@@ -111,53 +161,20 @@ public class DialogoCobroEfectivo extends Dialog {
                 .set("border-radius", "var(--lumo-border-radius-l)")
                 .set("box-sizing", "border-box");
 
-        Runnable actualizarDevuelta = () -> {
-            String texto = textoDevuelta(cashGivenField.getValue(), total);
-            boolean falta = texto.startsWith("Faltan");
-            changeDueLabel.setText(texto);
-            changeDueLabel.getStyle()
-                    .set("color", falta ? "var(--lumo-error-text-color)" : "var(--lumo-success-text-color)")
-                    .set("background", falta ? "var(--lumo-error-color-10pct)" : "var(--lumo-success-color-10pct)");
-        };
-        actualizarDevuelta.run();
-        cashGivenField.addValueChangeListener(event -> actualizarDevuelta.run());
-
         // Billetes rápidos: un toque (o su tecla) pone con cuánto paga el cliente
-        Div billetesRapidos = new Div();
         billetesRapidos.setWidthFull();
         billetesRapidos.getStyle()
                 .set("display", "flex")
                 .set("flex-wrap", "wrap")
                 .set("gap", "var(--lumo-space-xs)");
 
-        java.util.List<BigDecimal> montos = montosRapidos(ticket.getTotalAmount());
-        for (int i = 0; i < montos.size(); i++) {
-            BigDecimal monto = montos.get(i);
-            // El primero siempre es el total exacto
-            boolean exacto = i == 0;
-            String texto = exacto ? "Exacto" : MONEDA_ENTERA.format(monto);
-            Button b = new Button(i < TECLAS_BILLETES.length ? texto + " [" + NOMBRES_TECLAS[i] + "]" : texto);
-            b.addThemeVariants(exacto ? ButtonVariant.LUMO_SUCCESS : ButtonVariant.LUMO_CONTRAST);
-            b.getStyle().set("flex", "1 1 0").set("min-width", "5.5em").set("margin", "0").set("font-weight", "600");
-            b.setTooltipText("El cliente paga con RD$ " + MONEDA_FORMAT.format(monto));
-            b.addClickListener(e -> {
-                cashGivenField.setValue(monto);
-                // El foco vuelve al campo: Enter completa la venta
-                cashGivenField.focus();
-            });
-            if (i < TECLAS_BILLETES.length) {
-                // Solo dentro de este diálogo (F1 ya no abre la ayuda del navegador)
-                b.addClickShortcut(TECLAS_BILLETES[i]).listenOn(this);
-            }
-            billetesRapidos.add(b);
-        }
-
-        Span ayuda = new Span("Enter cobra · Esc cancela · Alt+D lo manda por delivery");
+        Span ayuda = new Span("Enter cobra · Esc cancela · Alt+T tarjeta · Alt+B transferencia · Alt+D delivery");
         ayuda.getStyle().set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", "var(--lumo-secondary-text-color)");
 
-        dialogLayout.add(cajaTotal, cashGivenField, billetesRapidos, changeDueLabel, ayuda);
+        dialogLayout.add(cajaTotal, medios, panelOtro, cashGivenField, billetesRapidos, changeDueLabel, ayuda);
         add(dialogLayout);
+        actualizar();
 
         // Delivery: su propio diálogo (con "paga con" para llevar la devuelta)
         if (onCambiarADelivery != null) {
@@ -183,15 +200,53 @@ public class DialogoCobroEfectivo extends Dialog {
                 return;
             }
 
-            // Si escribió con cuánto paga, no puede ser menos que el total (la
-            // caja quedaría descuadrada). Vacío = exacto.
-            if (efectivoInsuficiente(cashGivenField.getValue(), ticket.getTotalAmount())) {
-                Notification.show("El efectivo recibido es menor que el total (RD$ "
-                        + MONEDA_FORMAT.format(ticket.getTotalAmount()) + ")",
-                        3000, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
-                cashGivenField.focus();
-                return;
+            // Cómo paga: vacío = todo en efectivo (como antes)
+            final List<PagoVentaUtil.Pago> pagos;
+            BigDecimal efectivoRecibido = cashGivenField.getValue();
+            if (otroMedio == null) {
+                // Si escribió con cuánto paga, no puede ser menos que el total (la
+                // caja quedaría descuadrada). Vacío = exacto.
+                if (efectivoInsuficiente(efectivoRecibido, total)) {
+                    error("El efectivo recibido es menor que el total (RD$ " + MONEDA_FORMAT.format(total) + ")");
+                    cashGivenField.focus();
+                    return;
+                }
+                pagos = List.of();
+            } else {
+                String medio = otroMedio.getDescripcion().toLowerCase();
+                BigDecimal otro = montoOtroField.getValue();
+                if (otro == null || otro.signum() <= 0) {
+                    error("Escribe el monto cobrado con " + medio + ".");
+                    montoOtroField.focus();
+                    return;
+                }
+                otro = otro.setScale(2, RoundingMode.HALF_UP);
+                BigDecimal resto = total.subtract(otro);
+                if (resto.signum() < 0) {
+                    error("El monto con " + medio + " (RD$ " + MONEDA_FORMAT.format(otro)
+                            + ") pasa del total (RD$ " + MONEDA_FORMAT.format(total) + ").");
+                    montoOtroField.focus();
+                    return;
+                }
+                if (resto.signum() == 0) {
+                    efectivoRecibido = null;
+                } else if (efectivoInsuficiente(efectivoRecibido, resto)) {
+                    error("El efectivo recibido es menor que lo que falta (RD$ " + MONEDA_FORMAT.format(resto) + ")");
+                    cashGivenField.focus();
+                    return;
+                }
+                List<PagoVentaUtil.Pago> lista = new ArrayList<>();
+                lista.add(new PagoVentaUtil.Pago(otroMedio, otro, referenciaField.getValue()));
+                if (resto.signum() > 0) {
+                    lista.add(PagoVentaUtil.Pago.efectivo(resto));
+                }
+                try {
+                    pagos = PagoVentaUtil.validar(lista, total);
+                } catch (IllegalArgumentException ex) {
+                    error(ex.getMessage());
+                    referenciaField.focus();
+                    return;
+                }
             }
 
             // Cliente de contado: PUBLICO GENERAL (por nombre, no por posición)
@@ -210,13 +265,14 @@ public class DialogoCobroEfectivo extends Dialog {
             ticket.setNombreCliente(clienteGenerico.getNombre());
             ticket.setDireccion(clienteGenerico.getDireccion());
             ticket.setTipoVenta(tipoVentaService.getTipoVenta(TIPO_VENTA_CONTADO));
+            ticket.setPagos(pagos);
 
             // Validado: desde aquí solo se factura una vez
             procesando = true;
             confirmButton.setEnabled(false);
 
             // Para mostrar la devuelta en el POS después de cerrar este diálogo
-            ticket.setEfectivoRecibido(cashGivenField.getValue());
+            ticket.setEfectivoRecibido(efectivoRecibido);
 
             boolean guardada = onGuardar == null || onGuardar.ejecutar(ticket);
             if (!guardada) {
@@ -246,12 +302,130 @@ public class DialogoCobroEfectivo extends Dialog {
         });
     }
 
+    /**
+     * Activa la tarjeta o la transferencia; si ya estaba activa, vuelve a
+     * solo efectivo. Si el cliente ya dio parte en efectivo, el otro medio
+     * cubre el resto (pago mixto); si no, cubre todo el total.
+     */
+    private void alternarMedio(FormaPago medio) {
+        if (procesando) {
+            return;
+        }
+        if (otroMedio == medio) {
+            otroMedio = null;
+            montoOtroField.clear();
+            referenciaField.clear();
+            actualizar();
+            cashGivenField.focus();
+            return;
+        }
+        otroMedio = medio;
+
+        BigDecimal efectivo = cashGivenField.getValue();
+        BigDecimal monto = total;
+        if (efectivo != null && efectivo.signum() > 0 && efectivo.compareTo(total) < 0) {
+            monto = total.subtract(efectivo.setScale(2, RoundingMode.HALF_UP));
+        } else {
+            cashGivenField.clear();
+        }
+
+        boolean tarjeta = medio == FormaPago.TARJETA;
+        montoOtroField.setLabel(tarjeta ? "Con tarjeta (RD$)" : "Por transferencia (RD$)");
+        referenciaField.setLabel(tarjeta ? "Aprobación (opcional)" : "Referencia (obligatoria)");
+        referenciaField.setPlaceholder(tarjeta ? "Núm. de aprobación del voucher" : "Núm. de referencia");
+        referenciaField.setRequiredIndicatorVisible(!tarjeta);
+        referenciaField.clear();
+        montoOtroField.setValue(monto);
+        actualizar();
+        referenciaField.focus();
+    }
+
+    /** Lo que falta por cobrar en efectivo después de la tarjeta o transferencia. */
+    private BigDecimal restoEfectivo() {
+        if (otroMedio == null) {
+            return total;
+        }
+        BigDecimal otro = montoOtroField.getValue();
+        return otro == null ? total : total.subtract(otro.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    /** Refresca botones, panel, billetes y devuelta según el medio y los montos. */
+    private void actualizar() {
+        btnTarjeta.removeThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        btnTransferencia.removeThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        if (otroMedio == FormaPago.TARJETA) {
+            btnTarjeta.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        } else if (otroMedio == FormaPago.TRANSFERENCIA) {
+            btnTransferencia.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        }
+        panelOtro.setVisible(otroMedio != null);
+
+        BigDecimal resto = restoEfectivo();
+        boolean conEfectivo = resto.signum() > 0;
+        cashGivenField.setVisible(conEfectivo);
+        cashGivenField.setLabel(otroMedio == null ? "Efectivo recibido (RD$)"
+                : "Efectivo por el resto: RD$ " + MONEDA_FORMAT.format(resto.max(BigDecimal.ZERO)));
+        armarBilletes(conEfectivo ? resto : BigDecimal.ZERO);
+        actualizarDevuelta();
+    }
+
+    private void armarBilletes(BigDecimal monto) {
+        billetesRapidos.removeAll();
+        List<BigDecimal> montos = montosRapidos(monto);
+        billetesRapidos.setVisible(!montos.isEmpty());
+        for (int i = 0; i < montos.size(); i++) {
+            BigDecimal m = montos.get(i);
+            // El primero siempre es el monto exacto
+            boolean exacto = i == 0;
+            String texto = exacto ? "Exacto" : MONEDA_ENTERA.format(m);
+            Button b = new Button(i < TECLAS_BILLETES.length ? texto + " [" + NOMBRES_TECLAS[i] + "]" : texto);
+            b.addThemeVariants(exacto ? ButtonVariant.LUMO_SUCCESS : ButtonVariant.LUMO_CONTRAST);
+            b.getStyle().set("flex", "1 1 0").set("min-width", "5.5em").set("margin", "0").set("font-weight", "600");
+            b.setTooltipText("El cliente paga con RD$ " + MONEDA_FORMAT.format(m));
+            b.addClickListener(e -> {
+                cashGivenField.setValue(m);
+                // El foco vuelve al campo: Enter completa la venta
+                cashGivenField.focus();
+            });
+            if (i < TECLAS_BILLETES.length) {
+                // Solo dentro de este diálogo (F1 ya no abre la ayuda del navegador)
+                b.addClickShortcut(TECLAS_BILLETES[i]).listenOn(this);
+            }
+            billetesRapidos.add(b);
+        }
+    }
+
+    private void actualizarDevuelta() {
+        BigDecimal resto = restoEfectivo();
+        String texto;
+        boolean falta;
+        if (resto.signum() < 0) {
+            texto = "Pasa del total por RD$ " + MONEDA_FORMAT.format(resto.negate());
+            falta = true;
+        } else if (resto.signum() == 0) {
+            texto = "Todo con " + otroMedio.getDescripcion().toLowerCase();
+            falta = false;
+        } else {
+            texto = textoDevuelta(cashGivenField.getValue(), resto);
+            falta = texto.startsWith("Faltan");
+        }
+        changeDueLabel.setText(texto);
+        changeDueLabel.getStyle()
+                .set("color", falta ? "var(--lumo-error-text-color)" : "var(--lumo-success-text-color)")
+                .set("background", falta ? "var(--lumo-error-color-10pct)" : "var(--lumo-success-color-10pct)");
+    }
+
+    private static void error(String mensaje) {
+        Notification.show(mensaje, 3500, Notification.Position.MIDDLE)
+                .addThemeVariants(NotificationVariant.LUMO_ERROR);
+    }
+
     public static boolean efectivoInsuficiente(BigDecimal efectivo, BigDecimal total) {
         if (efectivo == null || total == null) {
             return false;
         }
-        BigDecimal recibido = efectivo.setScale(2, java.math.RoundingMode.HALF_UP);
-        return recibido.compareTo(total.setScale(2, java.math.RoundingMode.HALF_UP)) < 0;
+        BigDecimal recibido = efectivo.setScale(2, RoundingMode.HALF_UP);
+        return recibido.compareTo(total.setScale(2, RoundingMode.HALF_UP)) < 0;
     }
 
     /**
@@ -262,8 +436,8 @@ public class DialogoCobroEfectivo extends Dialog {
         if (recibido == null || total == null) {
             return "Pago exacto";
         }
-        BigDecimal dif = recibido.setScale(2, java.math.RoundingMode.HALF_UP)
-                .subtract(total.setScale(2, java.math.RoundingMode.HALF_UP));
+        BigDecimal dif = recibido.setScale(2, RoundingMode.HALF_UP)
+                .subtract(total.setScale(2, RoundingMode.HALF_UP));
         if (dif.signum() < 0) {
             return "Faltan RD$ " + MONEDA_FORMAT.format(dif.negate());
         }
@@ -280,16 +454,16 @@ public class DialogoCobroEfectivo extends Dialog {
      * redondeado hacia arriba (a 50, 100, 500 y 1000) y cada billete que
      * alcance. Ej.: total 435 → 435, 450, 500, 1000, 2000. Máximo 6 botones.
      */
-    public static java.util.List<BigDecimal> montosRapidos(BigDecimal total) {
+    public static List<BigDecimal> montosRapidos(BigDecimal total) {
         if (total == null || total.signum() <= 0) {
-            return java.util.List.of();
+            return List.of();
         }
         java.util.TreeSet<BigDecimal> montos = new java.util.TreeSet<>();
-        BigDecimal exacto = total.setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal exacto = total.setScale(2, RoundingMode.HALF_UP);
         montos.add(exacto);
         for (int r : REDONDEOS) {
             BigDecimal m = BigDecimal.valueOf(r);
-            BigDecimal redondeado = exacto.divide(m, 0, java.math.RoundingMode.CEILING).multiply(m);
+            BigDecimal redondeado = exacto.divide(m, 0, RoundingMode.CEILING).multiply(m);
             if (redondeado.compareTo(exacto) > 0) {
                 montos.add(redondeado.setScale(2));
             }
