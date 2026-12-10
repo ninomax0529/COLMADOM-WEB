@@ -23,6 +23,10 @@ import com.maxsoft.application.servicio.interfaces.cxc.ReciboDeIngresoService;
 import com.maxsoft.application.servicio.interfaces.delivery.LiquidacionDeliveryService;
 import com.maxsoft.application.servicio.interfaces.venta.CajaService;
 import com.maxsoft.application.servicio.interfaces.venta.TipoVentaService;
+import com.maxsoft.application.enums.FormaPago;
+import com.maxsoft.application.util.PagoReciboUtil;
+import com.maxsoft.application.util.PagoVentaUtil;
+import com.maxsoft.application.util.PagoVentaUtil.Pago;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
@@ -206,10 +210,10 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                         : "")
                 .append(fila("A cobrar (contado):", "RD$ " + String.format("%,.2f", valor(l.getEfectivoEsperado())), true))
                 .append(fila("Efectivo recibido:", "RD$ " + String.format("%,.2f", valor(l.getEfectivoRecibido())), true));
-        if (l.getTransferenciaRecibida().signum() > 0) {
-            h.append(fila("Transferencia:", "RD$ " + String.format("%,.2f", l.getTransferenciaRecibida()), true));
-            if (l.getReferenciaTransferencia() != null) {
-                h.append(fila("&nbsp;&nbsp;Ref.:", esc(l.getReferenciaTransferencia()), false));
+        for (Pago p : otrosPagosDe(l)) {
+            h.append(fila(p.forma().getDescripcion() + ":", "RD$ " + String.format("%,.2f", p.monto()), true));
+            if (p.referencia() != null) {
+                h.append(fila("&nbsp;&nbsp;Ref.:", esc(p.referencia()), false));
             }
         }
         h.append(fila(diferencia.signum() == 0 ? "Diferencia:" : diferencia.signum() > 0 ? "SOBRANTE:" : "FALTANTE:",
@@ -318,11 +322,40 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             String usuario) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_LIQUIDAR);
 
+        return liquidar(motorista, codigosFactura, clientesCredito, efectivoRecibido,
+                PagoReciboUtil.otrosPagos(null, null, transferenciaRecibida, referenciaTransferencia, null, null,
+                        MAX_REFERENCIA),
+                cargarFaltante, observacion, vaciosEntregados, usuario);
+    }
+
+    /** Largo de las columnas de referencia de la liquidación. */
+    private static final int MAX_REFERENCIA = 100;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
+            Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido, List<Pago> otrosPagos,
+            boolean cargarFaltante, String observacion, Map<Integer, Integer> vaciosEntregados,
+            String usuario) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.DELIVERY_LIQUIDAR);
+
         Map<Integer, Cliente> credito = clientesCredito != null ? clientesCredito : Map.of();
-        BigDecimal transferencia = transferenciaRecibida != null ? transferenciaRecibida : BigDecimal.ZERO;
-        if (transferencia.signum() < 0) {
-            throw new IllegalArgumentException("La transferencia no puede ser negativa.");
+        // Tarjeta, transferencia y cheque: se validan de nuevo (montos, referencias, sin repetir ni efectivo)
+        List<Pago> otros = otrosPagos != null ? otrosPagos : List.of();
+        for (Pago p : otros) {
+            if (p == null || p.forma() == null || p.forma().esEfectivo()) {
+                throw new IllegalArgumentException("El efectivo va aparte; los otros pagos son tarjeta, transferencia o cheque.");
+            }
         }
+        otros = PagoReciboUtil.otrosPagos(
+                PagoVentaUtil.montoDe(otros, FormaPago.TARJETA), referenciaDe(otros, FormaPago.TARJETA),
+                PagoVentaUtil.montoDe(otros, FormaPago.TRANSFERENCIA), referenciaDe(otros, FormaPago.TRANSFERENCIA),
+                PagoVentaUtil.montoDe(otros, FormaPago.CHEQUE), referenciaDe(otros, FormaPago.CHEQUE),
+                MAX_REFERENCIA);
+        BigDecimal tarjeta = PagoVentaUtil.montoDe(otros, FormaPago.TARJETA);
+        BigDecimal transferencia = PagoVentaUtil.montoDe(otros, FormaPago.TRANSFERENCIA);
+        BigDecimal cheque = PagoVentaUtil.montoDe(otros, FormaPago.CHEQUE);
+        BigDecimal totalOtros = tarjeta.add(transferencia).add(cheque);
 
         if (motorista == null) {
             throw new IllegalArgumentException("Debe seleccionar el motorista.");
@@ -414,8 +447,8 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                 motorista.getNombre(), usuario);
         esperado = esperado.add(depositoVacios);
 
-        // Pago mixto: lo que se compara con lo esperado es efectivo + transferencia
-        BigDecimal diferencia = recibido.add(transferencia).subtract(esperado);
+        // Pago combinado: lo que se compara con lo esperado es efectivo + tarjeta + transferencia + cheque
+        BigDecimal diferencia = recibido.add(totalOtros).subtract(esperado);
 
         // Un sobrante o faltante siempre debe quedar explicado
         if (diferencia.signum() != 0 && (observacion == null || observacion.isBlank())) {
@@ -433,8 +466,11 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
         liquidacion.setDepositoVacios(depositoVacios);
         liquidacion.setEfectivoRecibido(recibido);
         liquidacion.setTransferenciaRecibida(transferencia);
-        liquidacion.setReferenciaTransferencia(transferencia.signum() > 0 && referenciaTransferencia != null
-                && !referenciaTransferencia.isBlank() ? referenciaTransferencia.trim() : null);
+        liquidacion.setReferenciaTransferencia(referenciaDe(otros, FormaPago.TRANSFERENCIA));
+        liquidacion.setTarjetaRecibida(tarjeta);
+        liquidacion.setReferenciaTarjeta(referenciaDe(otros, FormaPago.TARJETA));
+        liquidacion.setChequeRecibido(cheque);
+        liquidacion.setReferenciaCheque(referenciaDe(otros, FormaPago.CHEQUE));
         liquidacion.setDiferencia(diferencia);
         liquidacion.setFaltanteCargado(faltanteCargado);
         liquidacion.setAnulada(false);
@@ -452,16 +488,28 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                     "Faltante liquidación #" + liqDb.getCodigo(), user);
         }
 
-        // A la gaveta entra solo el efectivo; la transferencia va al banco.
+        // A la gaveta entra solo el efectivo; tarjeta, transferencia y cheque quedan como referencia
+        String textoLiquidacion = "Liquidación delivery #" + liqDb.getCodigo() + " - Motorista: " + motorista.getNombre();
+        for (Pago p : otros) {
+            cajaService.registrarMovimientoPos(
+                    turnoActual.getId().intValue(),
+                    CajaService.tipoReferencia(p.forma(), CajaService.TIPO_DELIVERY_TARJETA,
+                            CajaService.TIPO_DELIVERY_TRANSFERENCIA, CajaService.TIPO_DELIVERY_CHEQUE),
+                    p.monto(),
+                    textoLiquidacion + " (" + p.forma().getDescripcion().toLowerCase()
+                    + (p.referencia() != null ? ", ref. " + p.referencia() : "") + ")",
+                    user);
+        }
         if (recibido.signum() > 0) {
-            String descripcion = "Liquidación delivery #" + liqDb.getCodigo()
-                    + " - Motorista: " + motorista.getNombre()
+            String descripcion = textoLiquidacion
                     + ". Esperado RD$ " + esperado.toPlainString()
                     + (depositoVacios.signum() > 0
                             ? " (incluye RD$ " + depositoVacios.toPlainString() + " de depósito de vacíos no entregados)"
                             : "")
                     + ", efectivo RD$ " + recibido.toPlainString()
+                    + (tarjeta.signum() > 0 ? ", tarjeta RD$ " + tarjeta.toPlainString() : "")
                     + (transferencia.signum() > 0 ? ", transferencia RD$ " + transferencia.toPlainString() : "")
+                    + (cheque.signum() > 0 ? ", cheque RD$ " + cheque.toPlainString() : "")
                     + (diferencia.signum() != 0
                             ? (diferencia.signum() > 0 ? ", sobrante RD$ " : ", faltante RD$ ")
                             + diferencia.abs().toPlainString()
@@ -477,6 +525,31 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
         }
 
         return liqDb;
+    }
+
+    /** Referencia de la forma de pago indicada (null si no se usó o no tiene). */
+    private static String referenciaDe(List<Pago> pagos, FormaPago forma) {
+        for (Pago p : pagos) {
+            if (p.forma() == forma) {
+                return p.referencia();
+            }
+        }
+        return null;
+    }
+
+    /** Tarjeta, transferencia y cheque de una liquidación guardada. */
+    private static List<Pago> otrosPagosDe(LiquidacionDelivery l) {
+        List<Pago> pagos = new ArrayList<>();
+        if (l.getTarjetaRecibida().signum() > 0) {
+            pagos.add(new Pago(FormaPago.TARJETA, l.getTarjetaRecibida(), l.getReferenciaTarjeta()));
+        }
+        if (l.getTransferenciaRecibida().signum() > 0) {
+            pagos.add(new Pago(FormaPago.TRANSFERENCIA, l.getTransferenciaRecibida(), l.getReferenciaTransferencia()));
+        }
+        if (l.getChequeRecibido().signum() > 0) {
+            pagos.add(new Pago(FormaPago.CHEQUE, l.getChequeRecibido(), l.getReferenciaCheque()));
+        }
+        return pagos;
     }
 
     /** Sin indicar vacíos: se entiende que el motorista trajo todos los que debía. */
@@ -519,6 +592,8 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                 valor(l.getTotalLiquidado()), valor(l.getTotalFiado()),
                 valor(l.getEfectivoEsperado()), valor(l.getEfectivoRecibido()),
                 l.getTransferenciaRecibida(), l.getReferenciaTransferencia(),
+                l.getTarjetaRecibida(), l.getReferenciaTarjeta(),
+                l.getChequeRecibido(), l.getReferenciaCheque(),
                 valor(l.getDiferencia()), l.getFaltanteCargado(), l.getObservacion(),
                 l.isAnulada(), l.getFechaAnulacion(), l.getMotivoAnulacion(), l.getUsuarioAnulacion());
     }
@@ -625,6 +700,20 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
         if (turno != null) {
             cajaService.registrarMovimientoPos(turno.getId().intValue(), CajaService.TIPO_ANULACION_DELIVERY,
                     efectivo.negate(), nota + " - Motorista: " + l.getDelivery().getNombre(), user);
+        }
+        // Tarjeta, transferencia y cheque: se revierte la referencia en la caja abierta, si hay
+        CajaTurno abierta = turno != null ? turno : cajaService.obtenerCajaAbierta().orElse(null);
+        if (abierta != null) {
+            for (Pago p : otrosPagosDe(l)) {
+                cajaService.registrarMovimientoPos(abierta.getId().intValue(),
+                        CajaService.tipoReferencia(p.forma(), CajaService.TIPO_ANULACION_DELIVERY_TARJETA,
+                                CajaService.TIPO_ANULACION_DELIVERY_TRANSFERENCIA, CajaService.TIPO_ANULACION_DELIVERY_CHEQUE),
+                        p.monto().negate(),
+                        nota + " - Motorista: " + l.getDelivery().getNombre() + " ("
+                        + (p.forma() == FormaPago.TARJETA ? "devolver por el datáfono"
+                        : p.forma() == FormaPago.CHEQUE ? "devolver el cheque" : "devolver por transferencia") + ")",
+                        user);
+            }
         }
         return anulada;
     }

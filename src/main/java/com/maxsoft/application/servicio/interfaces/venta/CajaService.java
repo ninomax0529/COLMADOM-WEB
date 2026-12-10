@@ -61,6 +61,13 @@ public interface CajaService {
     /** Abono de cliente (CxC) pagado con cheque: no es efectivo (referencia). */
     String TIPO_COBRO_CXC_CHEQUE = "COBRO_CXC_CHEQUE";
     String TIPO_ANULACION_COBRO_CXC_CHEQUE = "ANULACION_COBRO_CXC_CHEQUE";
+    /** Liquidación de delivery: lo que los clientes pagaron con tarjeta, transferencia o cheque (referencia). */
+    String TIPO_DELIVERY_TARJETA = "DELIVERY_TARJETA";
+    String TIPO_DELIVERY_TRANSFERENCIA = "DELIVERY_TRANSFERENCIA";
+    String TIPO_DELIVERY_CHEQUE = "DELIVERY_CHEQUE";
+    String TIPO_ANULACION_DELIVERY_TARJETA = "ANULACION_DELIVERY_TARJETA";
+    String TIPO_ANULACION_DELIVERY_TRANSFERENCIA = "ANULACION_DELIVERY_TRANSFERENCIA";
+    String TIPO_ANULACION_DELIVERY_CHEQUE = "ANULACION_DELIVERY_CHEQUE";
 
     /**
      * +1 si el movimiento suma a lo cobrado con tarjeta (referencia, no toca
@@ -72,9 +79,10 @@ public interface CajaService {
             return 0;
         }
         return switch (tipo) {
-            case "POS_" + TARJETA_CONSUMO, "POS_" + TIPO_VENTA_TARJETA, "POS_" + TIPO_COBRO_CXC_TARJETA -> 1;
+            case "POS_" + TARJETA_CONSUMO, "POS_" + TIPO_VENTA_TARJETA, "POS_" + TIPO_COBRO_CXC_TARJETA,
+                    "POS_" + TIPO_DELIVERY_TARJETA -> 1;
             case "POS_" + TARJETA_ANULACION, "POS_" + TIPO_ANULACION_VENTA_TARJETA,
-                    "POS_" + TIPO_ANULACION_COBRO_CXC_TARJETA -> -1;
+                    "POS_" + TIPO_ANULACION_COBRO_CXC_TARJETA, "POS_" + TIPO_ANULACION_DELIVERY_TARJETA -> -1;
             default -> 0;
         };
     }
@@ -85,8 +93,10 @@ public interface CajaService {
             return 0;
         }
         return switch (tipo) {
-            case "POS_" + TIPO_VENTA_TRANSFERENCIA, "POS_" + TIPO_COBRO_CXC_TRANSFERENCIA -> 1;
-            case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA, "POS_" + TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA -> -1;
+            case "POS_" + TIPO_VENTA_TRANSFERENCIA, "POS_" + TIPO_COBRO_CXC_TRANSFERENCIA,
+                    "POS_" + TIPO_DELIVERY_TRANSFERENCIA -> 1;
+            case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA, "POS_" + TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA,
+                    "POS_" + TIPO_ANULACION_DELIVERY_TRANSFERENCIA -> -1;
             default -> 0;
         };
     }
@@ -97,8 +107,8 @@ public interface CajaService {
             return 0;
         }
         return switch (tipo) {
-            case "POS_" + TIPO_COBRO_CXC_CHEQUE -> 1;
-            case "POS_" + TIPO_ANULACION_COBRO_CXC_CHEQUE -> -1;
+            case "POS_" + TIPO_COBRO_CXC_CHEQUE, "POS_" + TIPO_DELIVERY_CHEQUE -> 1;
+            case "POS_" + TIPO_ANULACION_COBRO_CXC_CHEQUE, "POS_" + TIPO_ANULACION_DELIVERY_CHEQUE -> -1;
             default -> 0;
         };
     }
@@ -186,6 +196,12 @@ public interface CajaService {
             case "POS_" + TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA -> "Anulación abono por transferencia (CxC)";
             case "POS_" + TIPO_COBRO_CXC_CHEQUE -> "Abono de cliente con cheque (CxC)";
             case "POS_" + TIPO_ANULACION_COBRO_CXC_CHEQUE -> "Anulación abono con cheque (CxC)";
+            case "POS_" + TIPO_DELIVERY_TARJETA -> "Liquidación delivery con tarjeta";
+            case "POS_" + TIPO_DELIVERY_TRANSFERENCIA -> "Liquidación delivery por transferencia";
+            case "POS_" + TIPO_DELIVERY_CHEQUE -> "Liquidación delivery con cheque";
+            case "POS_" + TIPO_ANULACION_DELIVERY_TARJETA -> "Anulación liquidación delivery con tarjeta";
+            case "POS_" + TIPO_ANULACION_DELIVERY_TRANSFERENCIA -> "Anulación liquidación delivery por transferencia";
+            case "POS_" + TIPO_ANULACION_DELIVERY_CHEQUE -> "Anulación liquidación delivery con cheque";
             case "POS_" + TARJETA_CONSUMO -> "Tarjeta: consumo";
             case "POS_" + TARJETA_AVANCE -> "Tarjeta: avance de efectivo";
             case "POS_" + TARJETA_ANULACION -> "Tarjeta: anulación voucher";

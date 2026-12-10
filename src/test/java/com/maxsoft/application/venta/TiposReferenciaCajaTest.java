@@ -55,6 +55,21 @@ class TiposReferenciaCajaTest {
     }
 
     @Test
+    void liquidacionDeliveryConTarjetaTransferenciaYCheque() {
+        // Suman a lo cobrado con cada forma y no tocan la gaveta
+        assertEquals(1, CajaService.signoTarjeta("POS_" + CajaService.TIPO_DELIVERY_TARJETA));
+        assertEquals(-1, CajaService.signoTarjeta("POS_" + CajaService.TIPO_ANULACION_DELIVERY_TARJETA));
+        assertEquals(1, CajaService.signoTransferencia("POS_" + CajaService.TIPO_DELIVERY_TRANSFERENCIA));
+        assertEquals(-1, CajaService.signoTransferencia("POS_" + CajaService.TIPO_ANULACION_DELIVERY_TRANSFERENCIA));
+        assertEquals(1, CajaService.signoCheque("POS_" + CajaService.TIPO_DELIVERY_CHEQUE));
+        assertEquals(-1, CajaService.signoCheque("POS_" + CajaService.TIPO_ANULACION_DELIVERY_CHEQUE));
+        assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_DELIVERY_TARJETA, "300")).signum());
+        assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_DELIVERY_CHEQUE, "300")).signum());
+        // El efectivo de la liquidación sí entra
+        assertEquals(new BigDecimal("500"), CajaService.efectoEnGaveta(mov(CajaService.TIPO_DELIVERY, "500")));
+    }
+
+    @Test
     void chequeEsReferenciaYNoTocaLaGaveta() {
         assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_COBRO_CXC_CHEQUE, "300")).signum());
         assertEquals(0, CajaService.efectoEnGaveta(mov(CajaService.TIPO_ANULACION_COBRO_CXC_CHEQUE, "-300")).signum());

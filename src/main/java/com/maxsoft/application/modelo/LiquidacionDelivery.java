@@ -267,6 +267,51 @@ public class LiquidacionDelivery implements Serializable {
         this.referenciaTransferencia = referenciaTransferencia;
     }
 
+    /** Parte que pagaron los clientes con tarjeta (datáfono del motorista): no entra a la gaveta. */
+    @Column(name = "tarjeta_recibida")
+    private BigDecimal tarjetaRecibida = BigDecimal.ZERO;
+    @Size(max = 100)
+    @Column(name = "referencia_tarjeta")
+    private String referenciaTarjeta;
+    /** Parte que pagaron los clientes con cheque: no es efectivo. */
+    @Column(name = "cheque_recibido")
+    private BigDecimal chequeRecibido = BigDecimal.ZERO;
+    @Size(max = 100)
+    @Column(name = "referencia_cheque")
+    private String referenciaCheque;
+
+    public BigDecimal getTarjetaRecibida() {
+        return tarjetaRecibida != null ? tarjetaRecibida : BigDecimal.ZERO;
+    }
+
+    public void setTarjetaRecibida(BigDecimal tarjetaRecibida) {
+        this.tarjetaRecibida = tarjetaRecibida;
+    }
+
+    public String getReferenciaTarjeta() {
+        return referenciaTarjeta;
+    }
+
+    public void setReferenciaTarjeta(String referenciaTarjeta) {
+        this.referenciaTarjeta = referenciaTarjeta;
+    }
+
+    public BigDecimal getChequeRecibido() {
+        return chequeRecibido != null ? chequeRecibido : BigDecimal.ZERO;
+    }
+
+    public void setChequeRecibido(BigDecimal chequeRecibido) {
+        this.chequeRecibido = chequeRecibido;
+    }
+
+    public String getReferenciaCheque() {
+        return referenciaCheque;
+    }
+
+    public void setReferenciaCheque(String referenciaCheque) {
+        this.referenciaCheque = referenciaCheque;
+    }
+
     public BigDecimal getFaltanteCargado() {
         return faltanteCargado != null ? faltanteCargado : BigDecimal.ZERO;
     }

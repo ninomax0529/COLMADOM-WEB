@@ -86,6 +86,19 @@ public interface LiquidacionDeliveryService {
             BigDecimal transferenciaRecibida, String referenciaTransferencia,
             boolean cargarFaltante, String observacion, Map<Integer, Integer> vaciosEntregados, String usuario);
 
+    /**
+     * Liquidación con todas las formas de pago que trae el motorista:
+     * efectivo (entra a la gaveta) más tarjeta, transferencia y cheque en
+     * cualquier combinación ({@code otrosPagos}, ver
+     * {@link com.maxsoft.application.util.PagoReciboUtil#otrosPagos}), que
+     * quedan en la caja como referencia. La diferencia es (efectivo + otros
+     * pagos) - efectivo esperado.
+     */
+    LiquidacionDelivery liquidar(Delivery motorista, List<Integer> codigosFactura,
+            Map<Integer, Cliente> clientesCredito, BigDecimal efectivoRecibido,
+            List<com.maxsoft.application.util.PagoVentaUtil.Pago> otrosPagos,
+            boolean cargarFaltante, String observacion, Map<Integer, Integer> vaciosEntregados, String usuario);
+
     // ============================================================
     // CONSULTA, REIMPRESIÓN Y ANULACIÓN
     // ============================================================

@@ -66,6 +66,23 @@ class PagoReciboUtilTest {
     }
 
     @Test
+    void otrosPagosDeLaLiquidacion() {
+        List<Pago> p = PagoReciboUtil.otrosPagos(m("300"), null, null, null, m("200"), "CH-9", 100);
+        assertEquals(2, p.size());
+        assertEquals(m("300.00"), PagoVentaUtil.montoDe(p, FormaPago.TARJETA));
+        assertEquals(m("200.00"), PagoVentaUtil.montoDe(p, FormaPago.CHEQUE));
+        // Sin montos: no hay otros pagos (todo es efectivo)
+        assertTrue(PagoReciboUtil.otrosPagos(null, null, m("0"), null, null, null, 100).isEmpty());
+        // Transferencia y cheque exigen referencia
+        assertThrows(IllegalArgumentException.class,
+                () -> PagoReciboUtil.otrosPagos(null, null, m("50"), "", null, null, 100));
+        assertThrows(IllegalArgumentException.class,
+                () -> PagoReciboUtil.otrosPagos(null, null, null, null, m("50"), null, 100));
+        assertThrows(IllegalArgumentException.class,
+                () -> PagoReciboUtil.otrosPagos(m("-5"), null, null, null, null, null, 100));
+    }
+
+    @Test
     void recibosAnteriores() {
         // Ligado a un turno y sin forma: fue efectivo
         List<Pago> viejo = PagoReciboUtil.pagosAnteriores(null, null, null, 7, m("100"));

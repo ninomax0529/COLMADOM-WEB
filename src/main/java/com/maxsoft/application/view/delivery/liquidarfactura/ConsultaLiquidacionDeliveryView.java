@@ -190,9 +190,11 @@ public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
                 .setHeader("A cobrar").setAutoWidth(true);
         colEfectivo = EstiloConsulta.monto(grid.addColumn(l -> EstiloConsulta.moneda(l.efectivoRecibido())))
                 .setHeader("Efectivo").setAutoWidth(true);
-        EstiloConsulta.monto(grid.addColumn(l -> l.transferenciaRecibida().signum() > 0
-                ? EstiloConsulta.moneda(l.transferenciaRecibida()) : "—"))
-                .setHeader("Transferencia").setAutoWidth(true);
+        // Tarjeta, transferencia y cheque (no entran a la gaveta)
+        EstiloConsulta.monto(grid.addColumn(l -> l.otrosPagos().signum() > 0
+                ? EstiloConsulta.moneda(l.otrosPagos()) : "—"))
+                .setHeader("Tarjeta / transf. / cheque").setAutoWidth(true)
+                .setTooltipGenerator(LiquidacionResumenDTO::textoOtrosPagos);
         grid.addComponentColumn(this::chipDiferencia).setHeader("Diferencia").setAutoWidth(true)
                 .setComparator(Comparator.comparing(LiquidacionResumenDTO::diferencia));
         grid.addComponentColumn(l -> l.anulada()
@@ -288,10 +290,20 @@ public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
                     EstiloConsulta.tarjeta("Fiado / crédito", l.totalFiado(), "fv-tarjeta-devuelto", VaadinIcon.BOOK),
                     EstiloConsulta.tarjeta("A cobrar", l.efectivoEsperado(), "fv-tarjeta-pendiente", VaadinIcon.MONEY),
                     EstiloConsulta.tarjeta("Efectivo", l.efectivoRecibido(), "fv-tarjeta-pagado", VaadinIcon.MONEY_DEPOSIT));
+            if (l.tarjetaRecibida().signum() > 0) {
+                tarjetasDetalle.add(EstiloConsulta.tarjeta("Tarjeta"
+                        + (l.referenciaTarjeta() != null ? " (" + l.referenciaTarjeta() + ")" : ""),
+                        l.tarjetaRecibida(), "fv-tarjeta-pagado", VaadinIcon.CREDIT_CARD));
+            }
             if (l.transferenciaRecibida().signum() > 0) {
                 tarjetasDetalle.add(EstiloConsulta.tarjeta("Transferencia"
                         + (l.referenciaTransferencia() != null ? " (" + l.referenciaTransferencia() + ")" : ""),
                         l.transferenciaRecibida(), "fv-tarjeta-pagado", VaadinIcon.EXCHANGE));
+            }
+            if (l.chequeRecibido().signum() > 0) {
+                tarjetasDetalle.add(EstiloConsulta.tarjeta("Cheque"
+                        + (l.referenciaCheque() != null ? " (" + l.referenciaCheque() + ")" : ""),
+                        l.chequeRecibido(), "fv-tarjeta-pagado", VaadinIcon.FILE_TEXT_O));
             }
             tabs.setSelectedIndex(1);
         } catch (RuntimeException ex) {
@@ -353,9 +365,9 @@ public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
             consecuencias.add(new Div(new Span("• Se le rebajan " + EstiloConsulta.moneda(l.faltanteCargado())
                     + " de faltante al motorista.")));
         }
-        if (l.transferenciaRecibida().signum() > 0) {
-            consecuencias.add(new Div(new Span("• La transferencia (" + EstiloConsulta.moneda(l.transferenciaRecibida())
-                    + ") queda registrada solo en esta liquidación anulada; se vuelve a declarar al liquidar de nuevo.")));
+        if (l.otrosPagos().signum() > 0) {
+            consecuencias.add(new Div(new Span("• Se revierte en la caja lo cobrado con " + l.textoOtrosPagos()
+                    + " (no sale efectivo); se vuelve a declarar al liquidar de nuevo.")));
         }
 
         TextArea motivo = new TextArea("Motivo de la anulación");
@@ -459,7 +471,7 @@ public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
 
         BigDecimal total = sumar(vigentes, LiquidacionResumenDTO::totalLiquidado);
         BigDecimal efectivo = sumar(vigentes, LiquidacionResumenDTO::efectivoRecibido);
-        BigDecimal transferencia = sumar(vigentes, LiquidacionResumenDTO::transferenciaRecibida);
+        BigDecimal otrosPagos = sumar(vigentes, LiquidacionResumenDTO::otrosPagos);
         BigDecimal faltantes = vigentes.stream().map(LiquidacionResumenDTO::diferencia)
                 .filter(d -> d.signum() < 0).map(BigDecimal::abs).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal sobrantes = vigentes.stream().map(LiquidacionResumenDTO::diferencia)
@@ -471,7 +483,7 @@ public class ConsultaLiquidacionDeliveryView extends VerticalLayout {
                         ? " (+" + (visibles.size() - vigentes.size()) + " anul.)" : ""), "fv-tarjeta-total", VaadinIcon.WALLET),
                 tarjeta("Total liquidado", EstiloConsulta.moneda(total), "fv-tarjeta-total", VaadinIcon.TRUCK),
                 tarjeta("Efectivo", EstiloConsulta.moneda(efectivo), "fv-tarjeta-pagado", VaadinIcon.MONEY),
-                tarjeta("Transferencias", EstiloConsulta.moneda(transferencia), "fv-tarjeta-pagado", VaadinIcon.EXCHANGE),
+                tarjeta("Tarjeta / transf. / cheque", EstiloConsulta.moneda(otrosPagos), "fv-tarjeta-pagado", VaadinIcon.CREDIT_CARD),
                 tarjeta("Faltantes", EstiloConsulta.moneda(faltantes),
                         faltantes.signum() > 0 ? "fv-tarjeta-pendiente" : "fv-tarjeta-saldada", VaadinIcon.ARROW_DOWN),
                 tarjeta("Sobrantes", EstiloConsulta.moneda(sobrantes), "fv-tarjeta-devuelto", VaadinIcon.ARROW_UP));

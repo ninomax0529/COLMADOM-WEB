@@ -13,6 +13,8 @@ import com.maxsoft.application.servicio.interfaces.delivery.LiquidacionDeliveryS
 import com.maxsoft.application.servicio.interfaces.venta.CajaService;
 import com.maxsoft.application.servicio.interfaces.venta.ClienteService;
 import com.maxsoft.application.util.ImpresionHtmlUtil;
+import com.maxsoft.application.util.PagoReciboUtil;
+import com.maxsoft.application.util.PagoVentaUtil;
 import com.maxsoft.application.view.componente.EstiloConsulta;
 import com.maxsoft.application.view.venta.cajaChica.DialogoCajaEstilo;
 import com.vaadin.flow.component.Key;
@@ -633,19 +635,22 @@ public class LiquidacionDeliveryView extends VerticalLayout {
         efectivoField.setPlaceholder("Cuente el efectivo y digítelo");
         efectivoField.setWidthFull();
 
-        // Pago mixto: parte la pagaron los clientes por transferencia (no entra a la gaveta)
-        BigDecimalField transferenciaField = new BigDecimalField("Transferencias recibidas");
-        transferenciaField.setPrefixComponent(new Span("RD$"));
-        transferenciaField.setPlaceholder("0.00");
-        transferenciaField.setWidth("220px");
-        TextField referenciaField = new TextField("Referencia / banco");
-        referenciaField.setPlaceholder("Ej.: BHD 123456");
-        referenciaField.setMaxLength(100);
-        referenciaField.setEnabled(false);
-        HorizontalLayout filaTransferencia = new HorizontalLayout(transferenciaField, referenciaField);
-        filaTransferencia.setWidthFull();
-        filaTransferencia.setFlexGrow(1, referenciaField);
-        transferenciaField.addValueChangeListener(e -> referenciaField.setEnabled(valor(e.getValue()).signum() > 0));
+        // Pago combinado: parte la pagaron los clientes con tarjeta, transferencia o cheque (no entra a la gaveta)
+        BigDecimalField tarjetaField = campoOtroPago("Tarjeta (datáfono)");
+        TextField refTarjetaField = campoReferencia("Aprobación (opcional)", "Ej.: 012345");
+        BigDecimalField transferenciaField = campoOtroPago("Transferencias recibidas");
+        TextField referenciaField = campoReferencia("Referencia / banco", "Ej.: BHD 123456");
+        BigDecimalField chequeField = campoOtroPago("Cheques recibidos");
+        TextField refChequeField = campoReferencia("N° de cheque / banco", "Ej.: Popular 004512");
+        VerticalLayout filaTransferencia = new VerticalLayout(
+                filaOtroPago(tarjetaField, refTarjetaField),
+                filaOtroPago(transferenciaField, referenciaField),
+                filaOtroPago(chequeField, refChequeField));
+        filaTransferencia.setPadding(false);
+        filaTransferencia.setSpacing(false);
+        // Suma de tarjeta + transferencia + cheque
+        java.util.function.Supplier<BigDecimal> otrosPagos = () -> valor(tarjetaField.getValue())
+                .add(valor(transferenciaField.getValue())).add(valor(chequeField.getValue()));
 
         Checkbox chkCargarFaltante = new Checkbox("Cargar el faltante a la cuenta del motorista (lo debe pagar)", true);
         chkCargarFaltante.setVisible(false);
@@ -654,9 +659,9 @@ public class LiquidacionDeliveryView extends VerticalLayout {
         BigDecimal[] esperadoActual = {BigDecimal.ZERO};
         Div rapidos = new Div();
         rapidos.addClassName("dc-rapidos");
-        // Exacto = lo que falta después de las transferencias
+        // Exacto = lo que falta después de tarjeta, transferencias y cheques
         Button exacto = new Button("Exacto", e -> efectivoField.setValue(
-                esperadoActual[0].subtract(valor(transferenciaField.getValue())).max(BigDecimal.ZERO)));
+                esperadoActual[0].subtract(otrosPagos.get()).max(BigDecimal.ZERO)));
         exacto.addClassName("dc-rapido");
         rapidos.add(exacto);
         for (int billeteValor : new int[]{100, 200, 500, 1000, 2000}) {
@@ -683,21 +688,29 @@ public class LiquidacionDeliveryView extends VerticalLayout {
         txtObservacion.setWidthFull();
         txtObservacion.setMaxLength(500);
 
+        // Con tarjeta, transferencia o cheque: cuánto efectivo debe entregar el motorista
+        Span lblEfectivoEntregar = new Span();
+        lblEfectivoEntregar.getStyle().set("font-weight", "700").set("color", "var(--lumo-success-text-color)");
+
         Runnable mostrarDiferencia = () -> {
             panelDif.removeClassNames("dc-dif-cuadre", "dc-dif-sobrante", "dc-dif-faltante");
             chkCargarFaltante.setVisible(false);
+            BigDecimal otros = otrosPagos.get();
+            lblEfectivoEntregar.setVisible(otros.signum() > 0 && esperadoActual[0].signum() > 0);
+            lblEfectivoEntregar.setText("Efectivo que debe entregar (después de tarjeta, transferencias y cheques): "
+                    + moneda(esperadoActual[0].subtract(otros).max(BigDecimal.ZERO)));
             if (efectivoField.getValue() == null) {
                 lblDif.setText("Pendiente de contar");
                 notaDif.setText("Digite el efectivo que entrega el motorista");
                 valDif.setText("");
                 return;
             }
-            BigDecimal diff = efectivoField.getValue().add(valor(transferenciaField.getValue()))
+            BigDecimal diff = efectivoField.getValue().add(otrosPagos.get())
                     .subtract(esperadoActual[0]);
             valDif.setText(moneda(diff.abs()));
             if (diff.signum() == 0) {
                 lblDif.setText("Cuadre exacto");
-                notaDif.setText("Efectivo + transferencias coinciden con lo esperado");
+                notaDif.setText("Efectivo + tarjeta + transferencias + cheques coinciden con lo esperado");
                 panelDif.addClassName("dc-dif-cuadre");
             } else if (diff.signum() > 0) {
                 lblDif.setText("Sobrante");
@@ -736,7 +749,8 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             lblDepositoVacios.setVisible(depositoVacios.signum() > 0);
 
             billete.removeAll();
-            billete.add(DialogoCajaEstilo.billeteGrande("Efectivo esperado", MONEDA_FORMAT.format(esperado)));
+            // Lo que debe cobrar el motorista, sea en efectivo, tarjeta, transferencia o cheque
+            billete.add(DialogoCajaEstilo.billeteGrande("Total a cobrar", MONEDA_FORMAT.format(esperado)));
 
             boolean hayEfectivo = esperado.signum() > 0;
             efectivoField.setVisible(hayEfectivo);
@@ -745,7 +759,9 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             panelDif.setVisible(hayEfectivo);
             txtObservacion.setVisible(hayEfectivo);
             if (!hayEfectivo) {
+                tarjetaField.clear();
                 transferenciaField.clear();
+                chequeField.clear();
             }
 
             validarCredito(credito, combosCredito, cacheCredito, pedidos, lblErrorCredito);
@@ -753,7 +769,16 @@ public class LiquidacionDeliveryView extends VerticalLayout {
         };
 
         efectivoField.addValueChangeListener(e -> mostrarDiferencia.run());
-        transferenciaField.addValueChangeListener(e -> mostrarDiferencia.run());
+        // Al cambiar tarjeta, transferencia o cheque, el efectivo pasa a ser lo que falta
+        // (el cajero lo puede corregir después si el motorista trae menos o más)
+        for (BigDecimalField otro : List.of(tarjetaField, transferenciaField, chequeField)) {
+            otro.addValueChangeListener(e -> {
+                if (esperadoActual[0].signum() > 0) {
+                    efectivoField.setValue(esperadoActual[0].subtract(otrosPagos.get()).max(BigDecimal.ZERO));
+                }
+                mostrarDiferencia.run();
+            });
+        }
 
         if (!contado.isEmpty()) {
             cuerpo.add(crearSeccionCredito(contado, credito, combosCredito, cacheCredito, recalcular), lblErrorCredito);
@@ -762,8 +787,8 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             cuerpo.add(seccionVacios);
             camposVacios.values().forEach(c -> c.addValueChangeListener(e -> recalcular.run()));
         }
-        cuerpo.add(lblFiado, lblDepositoVacios, billete, efectivoField, rapidos, filaTransferencia, panelDif,
-                chkCargarFaltante, txtObservacion);
+        cuerpo.add(lblFiado, lblDepositoVacios, billete, filaTransferencia, lblEfectivoEntregar, efectivoField, rapidos,
+                panelDif, chkCargarFaltante, txtObservacion);
         recalcular.run();
 
         dialog.add(cuerpo);
@@ -787,19 +812,32 @@ public class LiquidacionDeliveryView extends VerticalLayout {
                 return;
             }
             BigDecimal recibido = esperado.signum() > 0 ? valor(efectivoField.getValue()) : BigDecimal.ZERO;
-            BigDecimal transferencia = esperado.signum() > 0 ? valor(transferenciaField.getValue()) : BigDecimal.ZERO;
-
-            if (recibido.signum() < 0 || transferencia.signum() < 0) {
+            if (recibido.signum() < 0) {
                 notificar("Los montos recibidos no pueden ser negativos.", NotificationVariant.LUMO_WARNING);
                 btnConfirmar.setEnabled(true);
                 return;
             }
+            // Tarjeta, transferencia y cheque (la transferencia y el cheque piden referencia)
+            List<PagoVentaUtil.Pago> otros;
+            try {
+                otros = esperado.signum() > 0
+                        ? PagoReciboUtil.otrosPagos(tarjetaField.getValue(), refTarjetaField.getValue(),
+                                transferenciaField.getValue(), referenciaField.getValue(),
+                                chequeField.getValue(), refChequeField.getValue(), 100)
+                        : List.of();
+            } catch (IllegalArgumentException ex) {
+                notificar(ex.getMessage(), NotificationVariant.LUMO_WARNING);
+                btnConfirmar.setEnabled(true);
+                return;
+            }
+            BigDecimal totalOtros = otros.stream().map(PagoVentaUtil.Pago::monto)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             if (lblErrorCredito.isVisible()) {
                 notificar(lblErrorCredito.getText(), NotificationVariant.LUMO_WARNING);
                 btnConfirmar.setEnabled(true);
                 return;
             }
-            BigDecimal totalRecibido = recibido.add(transferencia);
+            BigDecimal totalRecibido = recibido.add(totalOtros);
             if (totalRecibido.compareTo(esperado) != 0 && txtObservacion.getValue().isBlank()) {
                 notificar("Explique el motivo del " + (totalRecibido.compareTo(esperado) > 0 ? "sobrante" : "faltante") + ".",
                         NotificationVariant.LUMO_WARNING);
@@ -812,7 +850,7 @@ public class LiquidacionDeliveryView extends VerticalLayout {
             // Sin sección de vacíos (null): el servicio entiende que trajo todos
             Map<Integer, Integer> vacios = camposVacios.isEmpty() ? null : new LinkedHashMap<>();
             camposVacios.forEach((env, campo) -> vacios.put(env.getCodigo(), vaciosDe(campo)));
-            if (!liquidar(pedidos, credito, recibido, transferencia, referenciaField.getValue(), cargarFaltante,
+            if (!liquidar(pedidos, credito, recibido, otros, cargarFaltante,
                     txtObservacion.getValue(), vacios, dialog)) {
                 btnConfirmar.setEnabled(true);
             }
@@ -1007,14 +1045,14 @@ public class LiquidacionDeliveryView extends VerticalLayout {
      * comprobante. Devuelve false si no se pudo registrar.
      */
     private boolean liquidar(List<PedidoDeliveryDTO> pedidos, Map<Integer, Cliente> credito,
-            BigDecimal recibido, BigDecimal transferencia, String referencia, boolean cargarFaltante,
+            BigDecimal recibido, List<PagoVentaUtil.Pago> otrosPagos, boolean cargarFaltante,
             String observacion, Map<Integer, Integer> vacios, Dialog dialog) {
 
         try {
             List<Integer> codigos = pedidos.stream().map(PedidoDeliveryDTO::getCodigoFactura).toList();
 
             LiquidacionDelivery liq = liquidacionService.liquidar(motoristaCombo.getValue(), codigos,
-                    new LinkedHashMap<>(credito), recibido, transferencia, referencia, cargarFaltante,
+                    new LinkedHashMap<>(credito), recibido, otrosPagos, cargarFaltante,
                     observacion, vacios, usuarioActual());
 
             dialog.close();
@@ -1052,10 +1090,14 @@ public class LiquidacionDeliveryView extends VerticalLayout {
                         pedidos + (pedidos == 1 ? " pedido liquidado" : " pedidos liquidados"),
                         aCredito > 0 ? aCredito + " pasada(s) a cuentas por cobrar" : "Todo cuadrado en caja"),
                 DialogoCajaEstilo.billeteGrande("Efectivo recibido", MONEDA_FORMAT.format(valor(liq.getEfectivoRecibido()))));
-        if (liq.getTransferenciaRecibida().signum() > 0) {
-            Span tr = new Span("Transferencias: " + moneda(liq.getTransferenciaRecibida()));
-            tr.getStyle().set("font-weight", "600");
-            cuerpo.add(tr);
+        for (Object[] otro : new Object[][]{{"Tarjeta", liq.getTarjetaRecibida()},
+            {"Transferencias", liq.getTransferenciaRecibida()}, {"Cheques", liq.getChequeRecibido()}}) {
+            BigDecimal monto = (BigDecimal) otro[1];
+            if (monto.signum() > 0) {
+                Span tr = new Span(otro[0] + ": " + moneda(monto));
+                tr.getStyle().set("font-weight", "600");
+                cuerpo.add(tr);
+            }
         }
         if (diferencia.signum() != 0) {
             Span dif = new Span((diferencia.signum() > 0 ? "Sobrante: " : "Faltante: ") + moneda(diferencia.abs())
@@ -1086,6 +1128,33 @@ public class LiquidacionDeliveryView extends VerticalLayout {
     // ============================================================
     // UTILIDADES
     // ============================================================
+    /** Monto de tarjeta, transferencia o cheque en el diálogo de liquidación. */
+    private BigDecimalField campoOtroPago(String etiqueta) {
+        BigDecimalField campo = new BigDecimalField(etiqueta);
+        campo.setPrefixComponent(new Span("RD$"));
+        campo.setPlaceholder("0.00");
+        campo.setWidth("220px");
+        campo.setClearButtonVisible(true);
+        return campo;
+    }
+
+    private TextField campoReferencia(String etiqueta, String ejemplo) {
+        TextField campo = new TextField(etiqueta);
+        campo.setPlaceholder(ejemplo);
+        campo.setMaxLength(100);
+        campo.setEnabled(false);
+        return campo;
+    }
+
+    /** Monto y referencia en una fila; la referencia se activa cuando hay monto. */
+    private HorizontalLayout filaOtroPago(BigDecimalField monto, TextField referencia) {
+        monto.addValueChangeListener(e -> referencia.setEnabled(valor(e.getValue()).signum() > 0));
+        HorizontalLayout fila = new HorizontalLayout(monto, referencia);
+        fila.setWidthFull();
+        fila.setFlexGrow(1, referencia);
+        return fila;
+    }
+
     private BigDecimal sumar(List<PedidoDeliveryDTO> pedidos, boolean fiados) {
         return pedidos.stream()
                 .filter(p -> p.esFiado() == fiados)

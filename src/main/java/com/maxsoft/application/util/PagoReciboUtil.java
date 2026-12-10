@@ -45,6 +45,34 @@ public final class PagoReciboUtil {
     }
 
     /**
+     * Tarjeta, transferencia y cheque sin un total que cuadrar (liquidación de
+     * delivery: puede haber sobrante o faltante). Los montos en cero o vacíos
+     * no se usan. Transferencia y cheque exigen referencia, y ninguna
+     * referencia pasa de {@code maxReferencia} caracteres.
+     */
+    public static List<Pago> otrosPagos(BigDecimal tarjeta, String refTarjeta, BigDecimal transferencia,
+            String refTransferencia, BigDecimal cheque, String refCheque, int maxReferencia) {
+
+        List<Pago> pagos = new ArrayList<>();
+        agregar(pagos, FormaPago.TARJETA, tarjeta, refTarjeta);
+        agregar(pagos, FormaPago.TRANSFERENCIA, transferencia, refTransferencia);
+        agregar(pagos, FormaPago.CHEQUE, cheque, refCheque);
+        for (Pago p : pagos) {
+            if (p.forma() == FormaPago.TRANSFERENCIA && p.referencia() == null) {
+                throw new IllegalArgumentException("Escriba el número de referencia de la transferencia.");
+            }
+            if (p.forma() == FormaPago.CHEQUE && p.referencia() == null) {
+                throw new IllegalArgumentException("Escriba el número del cheque.");
+            }
+            if (p.referencia() != null && p.referencia().length() > maxReferencia) {
+                throw new IllegalArgumentException("La referencia de " + p.forma().getDescripcion().toLowerCase()
+                        + " no puede pasar de " + maxReferencia + " caracteres.");
+            }
+        }
+        return pagos;
+    }
+
+    /**
      * Valida los pagos contra el total (suma exacta, montos positivos, sin
      * formas repetidas) y que transferencia y cheque traigan referencia.
      */
