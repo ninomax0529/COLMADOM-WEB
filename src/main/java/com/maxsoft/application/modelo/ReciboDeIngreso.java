@@ -67,6 +67,44 @@ public class ReciboDeIngreso implements Serializable {
     private Boolean anulado;
     @Column(name = "caja_chica")
     private Integer cajaChica;
+    /** Cómo pagó el cliente; null en recibos anteriores y en los automáticos del POS y del delivery. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "forma_pago")
+    private com.maxsoft.application.enums.FormaPago formaPago;
+    /** Número de cheque, referencia de la transferencia o aprobación de la tarjeta. */
+    @Size(max = 60)
+    @Column(name = "referencia")
+    private String referencia;
+    /**
+     * Parte en efectivo (entró a la gaveta). El resto del total se pagó con
+     * formaPago (pago mixto). Null en recibos anteriores y automáticos.
+     */
+    @Column(name = "monto_efectivo")
+    private java.math.BigDecimal montoEfectivo;
+
+    public java.math.BigDecimal getMontoEfectivo() {
+        return montoEfectivo;
+    }
+
+    public void setMontoEfectivo(java.math.BigDecimal montoEfectivo) {
+        this.montoEfectivo = montoEfectivo;
+    }
+
+    public com.maxsoft.application.enums.FormaPago getFormaPago() {
+        return formaPago;
+    }
+
+    public void setFormaPago(com.maxsoft.application.enums.FormaPago formaPago) {
+        this.formaPago = formaPago;
+    }
+
+    public String getReferencia() {
+        return referencia;
+    }
+
+    public void setReferencia(String referencia) {
+        this.referencia = referencia;
+    }
     @Column(name = "numero")
     private Integer numero;
     @Basic(optional = false)

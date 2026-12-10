@@ -291,7 +291,8 @@ public class CajaDiariaView extends VerticalLayout {
                 .setHeader("Sale").setTextAlign(ColumnTextAlign.END).setAutoWidth(true);
         // Tarjeta y transferencia no tocan la gaveta: se muestran como referencia
         gridMovimientos.addComponentColumn(f -> {
-            if (f.efecto.signum() == 0 && !CajaService.esTransferencia(f.mov.getTipo())) {
+            if (f.efecto.signum() == 0 && !CajaService.esTransferencia(f.mov.getTipo())
+                    && !CajaService.esCheque(f.mov.getTipo())) {
                 return monto(f.mov.getMonto() != null ? f.mov.getMonto().abs() : null, "cd-ref");
             }
             return new Span();
@@ -302,6 +303,12 @@ public class CajaDiariaView extends VerticalLayout {
             }
             return new Span();
         }).setHeader("Transferencia (ref.)").setTextAlign(ColumnTextAlign.END).setAutoWidth(true);
+        gridMovimientos.addComponentColumn(f -> {
+            if (CajaService.esCheque(f.mov.getTipo())) {
+                return monto(f.mov.getMonto() != null ? f.mov.getMonto().abs() : null, "cd-ref");
+            }
+            return new Span();
+        }).setHeader("Cheque (ref.)").setTextAlign(ColumnTextAlign.END).setAutoWidth(true);
         gridMovimientos.addColumn(f -> rd(f.saldo)).setHeader("Efectivo en gaveta")
                 .setTextAlign(ColumnTextAlign.END).setAutoWidth(true).setPartNameGenerator(f -> "cd-saldo");
 
@@ -353,8 +360,10 @@ public class CajaDiariaView extends VerticalLayout {
                 billete("Depósitos de envases devueltos", r.getDepositosDevueltos(), "cd-billete", VaadinIcon.RECYCLE),
                 billete("Avances con tarjeta", r.getAvancesEfectivo(), "cd-billete", VaadinIcon.EXCHANGE),
                 billete("Otros movimientos", r.getOtrosMovimientos(), "cd-billete", VaadinIcon.ELLIPSIS_DOTS_H),
-                billete("Ventas con tarjeta (ref.)", r.getVentasTarjeta(), "cd-billete cd-billete-tarjeta", VaadinIcon.CREDIT_CARD),
-                billete("Ventas por transferencia (ref.)", r.getVentasTransferencia(), "cd-billete cd-billete-tarjeta", VaadinIcon.EXCHANGE));
+                // Ventas, abonos de clientes y datáfono: no están en la gaveta
+                billete("Cobrado con tarjeta (ref.)", r.getVentasTarjeta(), "cd-billete cd-billete-tarjeta", VaadinIcon.CREDIT_CARD),
+                billete("Cobrado por transferencia (ref.)", r.getVentasTransferencia(), "cd-billete cd-billete-tarjeta", VaadinIcon.EXCHANGE),
+                billete("Cobrado con cheque (ref.)", r.getCobrosCheque(), "cd-billete cd-billete-tarjeta", VaadinIcon.FILE_TEXT_O));
 
         // Movimientos con el efectivo acumulado de la gaveta después de cada uno
         filas = new ArrayList<>();

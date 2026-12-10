@@ -5,6 +5,7 @@
 package com.maxsoft.application.servicio.impl.cxc;
 
 import com.maxsoft.application.dto.PedidoDeliveryDTO;
+import com.maxsoft.application.enums.FormaPago;
 import com.maxsoft.application.modelo.CajaTurno;
 import com.maxsoft.application.modelo.Cliente;
 import com.maxsoft.application.modelo.DetalleLiquidacionDelivery;
@@ -18,6 +19,11 @@ import com.maxsoft.application.repo.ReciboDeIngresoRepo;
 import com.maxsoft.application.servicio.interfaces.cxc.CuentaPorCobrarService;
 import com.maxsoft.application.servicio.interfaces.cxc.FacturaDeVentaService;
 import com.maxsoft.application.servicio.interfaces.cxc.ReciboDeIngresoService;
+import com.maxsoft.application.modelo.FormaPagoReciboIngreso;
+import com.maxsoft.application.repo.FormaPagoReciboIngresoRepo;
+import com.maxsoft.application.util.PagoReciboUtil;
+import com.maxsoft.application.util.PagoVentaUtil;
+import com.maxsoft.application.util.PagoVentaUtil.Pago;
 import java.math.BigDecimal;
 import com.maxsoft.application.servicio.interfaces.venta.CajaService;
 import java.util.ArrayList;
@@ -42,6 +48,9 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
 
     @Autowired
     ReciboDeIngresoRepo repo;
+
+    @Autowired
+    FormaPagoReciboIngresoRepo formaPagoRepo;
 
     @Autowired
     @Lazy
@@ -148,28 +157,50 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
                     + "y no se puede anular por separado.");
         }
 
-        BigDecimal total = recibo.getTotalPagado() != null ? recibo.getTotalPagado() : BigDecimal.ZERO;
+        // Cada forma de pago se revierte por separado: solo el efectivo sale de la gaveta
+        List<Pago> pagos = pagosDe(recibo);
+        BigDecimal efectivo = PagoVentaUtil.montoDe(pagos, FormaPago.EFECTIVO);
 
         // Si el cobro entró a la gaveta, el efectivo sale: caja abierta y con fondos
         CajaTurno turno = null;
-        if (recibo.getCajaChica() != null && total.signum() > 0) {
+        if (recibo.getCajaChica() != null && efectivo.signum() > 0) {
             turno = cajaService.obtenerCajaAbierta()
                     .orElseThrow(() -> new IllegalStateException(
                     "Debe abrir una caja: el recibo #" + id + " se cobró en efectivo y ese dinero sale de la gaveta."));
-            cajaService.validarEfectivoDisponible(turno.getId().intValue(), total,
+            cajaService.validarEfectivoDisponible(turno.getId().intValue(), efectivo,
                     "devolver el cobro del recibo #" + id);
         }
 
         ReciboDeIngreso anulado = revertirRecibo(recibo, motivo, user);
+        String textoMotivo = motivo != null && !motivo.isBlank() ? ". Motivo: " + motivo.trim() : "";
 
         // 4. Caja: sale el efectivo que había entrado con el cobro
         if (turno != null) {
             cajaService.registrarMovimientoPos(
                     turno.getId().intValue(),
                     CajaService.TIPO_ANULACION_COBRO_CXC,
-                    total.negate(),
-                    "Anulación Recibo de Ingreso #" + id
-                    + (motivo != null && !motivo.isBlank() ? ". Motivo: " + motivo.trim() : ""),
+                    efectivo.negate(),
+                    "Anulación Recibo de Ingreso #" + id + textoMotivo,
+                    user);
+        }
+
+        // Tarjeta o transferencia: se revierte la referencia (no sale efectivo) en la caja abierta, si hay
+        CajaTurno abierta = cajaService.obtenerCajaAbierta().orElse(null);
+        for (Pago p : pagos) {
+            String tipoReverso = CajaService.tipoReferencia(p.forma(),
+                    CajaService.TIPO_ANULACION_COBRO_CXC_TARJETA, CajaService.TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA,
+                    CajaService.TIPO_ANULACION_COBRO_CXC_CHEQUE);
+            if (abierta == null || tipoReverso == null || p.monto() == null || p.monto().signum() <= 0) {
+                continue;
+            }
+            cajaService.registrarMovimientoPos(
+                    abierta.getId().intValue(),
+                    tipoReverso,
+                    p.monto().negate(),
+                    "Anulación Recibo de Ingreso #" + id + " ("
+                    + (p.forma() == FormaPago.TARJETA ? "devolver por el datáfono"
+                    : p.forma() == FormaPago.CHEQUE ? "devolver el cheque" : "devolver por transferencia")
+                    + ")" + textoMotivo,
                     user);
         }
         return anulado;
@@ -325,36 +356,109 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
     @Transactional(rollbackFor = Exception.class)
     @Override
     public ReciboDeIngreso registrarCobroCliente(ReciboDeIngreso recibo, List<DetalleReciboDeIngreso> detalles,
-            boolean enEfectivo, String usuario) {
+            List<Pago> pagos, String usuario) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.CXC_COBRAR);
 
-        // El efectivo entra a la gaveta: hace falta un turno abierto antes de tocar nada
-        CajaTurno turno = null;
-        if (enEfectivo) {
-            turno = cajaService.obtenerCajaAbierta()
-                    .orElseThrow(() -> new IllegalStateException("Debe abrir una caja antes de cobrar en efectivo."));
+        // Total del recibo (lo que se aplica a las facturas): los pagos deben sumarlo exacto
+        BigDecimal totalDetalles = BigDecimal.ZERO;
+        if (detalles != null) {
+            for (DetalleReciboDeIngreso d : detalles) {
+                totalDetalles = totalDetalles.add(d.getTotal() != null ? d.getTotal() : BigDecimal.ZERO);
+            }
         }
+        List<Pago> validados = PagoReciboUtil.validar(pagos, totalDetalles);
+        BigDecimal efectivo = PagoVentaUtil.montoDe(validados, FormaPago.EFECTIVO);
+
+        // El efectivo entra a la gaveta: hace falta un turno abierto antes de tocar nada.
+        // Tarjeta y transferencia se anotan en la caja abierta como referencia (si hay una).
+        boolean conEfectivo = efectivo.signum() > 0;
+        CajaTurno turno = conEfectivo
+                ? cajaService.obtenerCajaAbierta()
+                        .orElseThrow(() -> new IllegalStateException("Debe abrir una caja antes de cobrar en efectivo."))
+                : cajaService.obtenerCajaAbierta().orElse(null);
 
         String nombreUsuario = usuarioActual.nombre(usuario);
         recibo.setNombreUsuario(nombreUsuario);
-        // Liga el recibo al turno: así su anulación sabe que debe sacar el efectivo de la caja
-        recibo.setCajaChica(turno != null ? turno.getId().intValue() : null);
+        // Resumen en el recibo; el detalle de cada forma va en forma_pago_recibo_ingreso
+        recibo.setFormaPago(PagoReciboUtil.formaPrincipal(validados));
+        recibo.setReferencia(PagoReciboUtil.referenciaPrincipal(validados));
+        recibo.setMontoEfectivo(efectivo);
+        // Liga el recibo al turno solo si entró efectivo: así su anulación sabe que debe sacarlo de la caja
+        recibo.setCajaChica(conEfectivo ? turno.getId().intValue() : null);
         if (recibo.getCliente() != null) {
             recibo.setNombreCliente(recibo.getCliente().getNombre());
         }
 
         ReciboDeIngreso guardado = procesarReciboDeIngreso(recibo, detalles);
 
-        if (turno != null && guardado.getTotalPagado() != null && guardado.getTotalPagado().signum() > 0) {
-            cajaService.registrarMovimientoPos(
-                    turno.getId().intValue(),
-                    CajaService.TIPO_COBRO_CXC,
-                    guardado.getTotalPagado(),
-                    "Cobro a cliente " + guardado.getNombreCliente() + " - Recibo de Ingreso #" + guardado.getCodigo(),
-                    nombreUsuario
-            );
+        Date ahora = new Date();
+        for (Pago p : validados) {
+            FormaPagoReciboIngreso fila = new FormaPagoReciboIngreso();
+            fila.setRecibo(guardado);
+            fila.setForma(p.forma());
+            fila.setMonto(p.monto());
+            fila.setReferencia(p.referencia());
+            fila.setFechaCreacion(ahora);
+            formaPagoRepo.save(fila);
+        }
+
+        String textoRecibo = "Cobro a cliente " + guardado.getNombreCliente() + " - Recibo de Ingreso #" + guardado.getCodigo();
+        boolean combinado = validados.size() > 1;
+        for (Pago p : validados) {
+            // Efectivo entra a la gaveta; tarjeta, transferencia y cheque quedan como referencia
+            String tipo = p.forma().esEfectivo() ? CajaService.TIPO_COBRO_CXC
+                    : CajaService.tipoReferencia(p.forma(), CajaService.TIPO_COBRO_CXC_TARJETA,
+                            CajaService.TIPO_COBRO_CXC_TRANSFERENCIA, CajaService.TIPO_COBRO_CXC_CHEQUE);
+            if (turno == null || tipo == null) {
+                continue;
+            }
+            String nota = p.forma().esEfectivo()
+                    ? (combinado ? " (parte en efectivo, pago combinado)" : "")
+                    : " (" + p.forma().getDescripcion().toLowerCase()
+                    + (p.referencia() != null ? ", ref. " + p.referencia() : "")
+                    + (combinado ? ", pago combinado" : "") + ")";
+            cajaService.registrarMovimientoPos(turno.getId().intValue(), tipo, p.monto(), textoRecibo + nota,
+                    nombreUsuario);
         }
         return guardado;
+    }
+
+    /** Formas de pago de un recibo: las guardadas o, en recibos anteriores, las que se deducen. */
+    private List<Pago> pagosDe(ReciboDeIngreso r) {
+        List<FormaPagoReciboIngreso> filas = formaPagoRepo.findByRecibo(r.getCodigo());
+        if (!filas.isEmpty()) {
+            return filas.stream().map(f -> new Pago(f.getForma(), f.getMonto(), f.getReferencia())).toList();
+        }
+        return PagoReciboUtil.pagosAnteriores(r.getFormaPago(), r.getReferencia(), r.getMontoEfectivo(),
+                r.getCajaChica(), r.getTotalPagado());
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public java.util.Map<Integer, List<Pago>> formasDePago(java.util.Collection<ReciboDeIngreso> recibos) {
+        java.util.Map<Integer, List<Pago>> resultado = new java.util.HashMap<>();
+        if (recibos == null || recibos.isEmpty()) {
+            return resultado;
+        }
+        List<Integer> ids = recibos.stream().map(ReciboDeIngreso::getCodigo).filter(java.util.Objects::nonNull).toList();
+        // En bloques, para no armar un IN gigante
+        for (int i = 0; i < ids.size(); i += 1000) {
+            for (Object[] fila : formaPagoRepo.findByRecibos(ids.subList(i, Math.min(i + 1000, ids.size())))) {
+                resultado.computeIfAbsent((Integer) fila[0], k -> new ArrayList<>())
+                        .add(new Pago((FormaPago) fila[1], (BigDecimal) fila[2], (String) fila[3]));
+            }
+        }
+        // Recibos anteriores a la tabla: se deducen del resumen del recibo
+        for (ReciboDeIngreso r : recibos) {
+            if (r.getCodigo() != null && !resultado.containsKey(r.getCodigo())) {
+                List<Pago> anteriores = PagoReciboUtil.pagosAnteriores(r.getFormaPago(), r.getReferencia(),
+                        r.getMontoEfectivo(), r.getCajaChica(), r.getTotalPagado());
+                if (!anteriores.isEmpty()) {
+                    resultado.put(r.getCodigo(), anteriores);
+                }
+            }
+        }
+        return resultado;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -419,7 +523,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
             restante = restante.subtract(aplicar);
         }
 
-        return registrarCobroCliente(recibo, detalles, true, usuario);
+        return registrarCobroCliente(recibo, detalles, List.of(Pago.efectivo(monto)), usuario);
     }
 
     @Transactional(readOnly = true)

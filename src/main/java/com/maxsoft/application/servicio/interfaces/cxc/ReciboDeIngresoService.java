@@ -27,11 +27,20 @@ public interface ReciboDeIngresoService {
     ReciboDeIngreso procesarReciboDeIngreso(ReciboDeIngreso obj, List<DetalleReciboDeIngreso> listaDet);
 
     /**
-     * Cobro de un cliente a sus facturas a crédito (CxC). Si es en efectivo,
-     * exige caja abierta y registra la entrada del dinero en la gaveta.
+     * Cobro de un cliente a sus facturas a crédito (CxC). En efectivo exige
+     * caja abierta y el dinero entra a la gaveta. Con tarjeta o transferencia
+     * (referencia obligatoria en la transferencia) queda como referencia en
+     * la caja abierta, sin tocar la gaveta. El cheque solo rebaja la deuda.
+     * Las formas se pueden combinar (por ejemplo, transferencia + cheque sin
+     * efectivo): los pagos deben sumar el total del recibo y cada uno se
+     * guarda en forma_pago_recibo_ingreso.
      */
     ReciboDeIngreso registrarCobroCliente(ReciboDeIngreso recibo, List<DetalleReciboDeIngreso> detalles,
-            boolean enEfectivo, String usuario);
+            List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos, String usuario);
+
+    /** Formas de pago de cada recibo (por código); los recibos automáticos sin forma no aparecen. */
+    java.util.Map<Integer, List<com.maxsoft.application.util.PagoVentaUtil.Pago>> formasDePago(
+            java.util.Collection<ReciboDeIngreso> recibos);
 
     /**
      * Abono en efectivo a la libreta desde el POS: reparte el monto entre las

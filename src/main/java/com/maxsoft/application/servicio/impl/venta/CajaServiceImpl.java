@@ -127,6 +127,7 @@ public class CajaServiceImpl implements CajaService {
         cajaTurnoDb.setVentasEfectivoEsperadas(efectivoEsperado);
         cajaTurnoDb.setVentasTarjeta(ventasTarjeta);
         cajaTurnoDb.setVentasTransferencia(resumen.getVentasTransferencia());
+        cajaTurnoDb.setCobrosCheque(resumen.getCobrosCheque());
         cajaTurnoDb.setVentasFiado(ventasFiado);
         cajaTurnoDb.setDiferencia(diferencia);
         cajaTurnoDb.setCajeroCierre(cajeroCierre);
@@ -317,6 +318,7 @@ public class CajaServiceImpl implements CajaService {
         turno.setVentasEfectivoEsperadas(efectivoEsperado);
         turno.setVentasTarjeta(resumen.getVentasTarjeta());
         turno.setVentasTransferencia(resumen.getVentasTransferencia());
+        turno.setCobrosCheque(resumen.getCobrosCheque());
         turno.setDiferencia(montoContado.subtract(efectivoEsperado));
         turno.setCajeroCierre(cajeroCierre != null && !cajeroCierre.isBlank() ? cajeroCierre : "SISTEMA");
         turno.setEstado("CERRADA");
@@ -340,27 +342,31 @@ public class CajaServiceImpl implements CajaService {
         BigDecimal tarjeta = BigDecimal.ZERO;
         BigDecimal depositosDevueltos = BigDecimal.ZERO;
         BigDecimal transferencia = BigDecimal.ZERO;
+        BigDecimal cheque = BigDecimal.ZERO;
 
         for (MovimientosCaja m : movimientoCajaRepository.findByCajaTurno(turno)) {
             BigDecimal monto = m.getMonto() != null ? m.getMonto() : BigDecimal.ZERO;
             String tipo = m.getTipo() != null ? m.getTipo() : "";
             String desc = m.getDescripcion() != null ? m.getDescripcion() : "";
 
+            // Tarjeta y transferencia (ventas, abonos, datáfono): referencia, no tocan la gaveta
+            int signoTarjeta = CajaService.signoTarjeta(tipo);
+            int signoTransferencia = CajaService.signoTransferencia(tipo);
+            if (signoTarjeta != 0) {
+                tarjeta = tarjeta.add(monto.abs().multiply(BigDecimal.valueOf(signoTarjeta)));
+                continue;
+            }
+            if (signoTransferencia != 0) {
+                transferencia = transferencia.add(monto.abs().multiply(BigDecimal.valueOf(signoTransferencia)));
+                continue;
+            }
+            int signoCheque = CajaService.signoCheque(tipo);
+            if (signoCheque != 0) {
+                cheque = cheque.add(monto.abs().multiply(BigDecimal.valueOf(signoCheque)));
+                continue;
+            }
+
             switch (tipo) {
-                // --- Tarjeta / datáfono ---
-                case "POS_" + TARJETA_CONSUMO ->
-                    tarjeta = tarjeta.add(monto.abs());
-                case "POS_" + TARJETA_ANULACION ->
-                    tarjeta = tarjeta.subtract(monto.abs());
-                // --- Ventas de contado cobradas sin efectivo (no tocan la gaveta) ---
-                case "POS_" + TIPO_VENTA_TARJETA ->
-                    tarjeta = tarjeta.add(monto.abs());
-                case "POS_" + TIPO_ANULACION_VENTA_TARJETA ->
-                    tarjeta = tarjeta.subtract(monto.abs());
-                case "POS_" + TIPO_VENTA_TRANSFERENCIA ->
-                    transferencia = transferencia.add(monto.abs());
-                case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA ->
-                    transferencia = transferencia.subtract(monto.abs());
                 case "POS_" + TARJETA_AVANCE -> {
                     // Se cobra a la tarjeta y se entrega efectivo de la gaveta
                     tarjeta = tarjeta.add(monto.abs());
@@ -416,6 +422,6 @@ public class CajaServiceImpl implements CajaService {
 
         BigDecimal fondo = turno.getMontoApertura() != null ? turno.getMontoApertura() : BigDecimal.ZERO;
         return new ResumenCajaDTO(fondo, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores, otros, avances, tarjeta,
-                depositosDevueltos, transferencia);
+                depositosDevueltos, transferencia, cheque);
     }
 }

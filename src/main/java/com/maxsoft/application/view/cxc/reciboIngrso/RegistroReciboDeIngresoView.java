@@ -56,11 +56,6 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
 
 
 
-    private static final String FORMA_EFECTIVO = "EFECTIVO";
-
-    private static final List<String> FORMAS_PAGO = List.of(
-            FORMA_EFECTIVO, "TRANSFERENCIA", "CHEQUE", "TARJETA");
-
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private static final DecimalFormat FORMATO_NUMERO = new DecimalFormat("#,##0.00");
@@ -73,8 +68,14 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
 
     private final ComboBox<Cliente> cbProveedor = new ComboBox<>("Clienter");
     private final DatePicker dpFecha = new DatePicker("Fecha");
-    private final ComboBox<String> cbFormaPago = new ComboBox<>("Forma de Pago");
-    private final TextField txtReferencia = new TextField("N° Cheque / Referencia");
+    // Formas de pago combinables: lo que no se pague con estas va en efectivo
+    private final BigDecimalField txtTarjeta = new BigDecimalField("Tarjeta");
+    private final TextField txtRefTarjeta = new TextField("Aprobación (opcional)");
+    private final BigDecimalField txtTransferencia = new BigDecimalField("Transferencia");
+    private final TextField txtRefTransferencia = new TextField("Ref. transferencia");
+    private final BigDecimalField txtCheque = new BigDecimalField("Cheque");
+    private final TextField txtRefCheque = new TextField("N° cheque");
+    private final Span lblEfectivo = new Span();
     private final TextField txtObservacion = new TextField("Observación");
     private final ToolBarBotonera botonera = new ToolBarBotonera(false, true, true);
 
@@ -110,13 +111,20 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
         configurarGrid();
 
         HorizontalLayout hlDatos = new HorizontalLayout(
-                cbProveedor, dpFecha, cbFormaPago, txtReferencia, txtObservacion, botonera);
+                cbProveedor, dpFecha, txtObservacion, botonera);
         hlDatos.setAlignItems(Alignment.BASELINE);
         hlDatos.getStyle().set("flex-wrap", "wrap");
 
+        Span lblFormas = new Span("Forma de pago:");
+        lblFormas.getStyle().set("font-weight", "600");
+        HorizontalLayout hlPago = new HorizontalLayout(lblFormas,
+                txtTarjeta, txtRefTarjeta, txtTransferencia, txtRefTransferencia, txtCheque, txtRefCheque, lblEfectivo);
+        hlPago.setAlignItems(Alignment.BASELINE);
+        hlPago.getStyle().set("flex-wrap", "wrap");
+
         HorizontalLayout hlAcciones = crearBarraAcciones();
 
-        add(hlDatos, hlAcciones, grid);
+        add(hlDatos, hlPago, hlAcciones, grid);
 
         actualizarTotales();
     }
@@ -162,13 +170,24 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
 
         dpFecha.setValue(LocalDate.now());
 
-        cbFormaPago.setItems(FORMAS_PAGO);
-        cbFormaPago.setAllowCustomValue(false);
-        cbFormaPago.setRequired(true);
-        cbFormaPago.setValue(FORMA_EFECTIVO);
-
-        txtReferencia.setWidth("200px");
-        txtReferencia.setPlaceholder("Cheque, transferencia...");
+        // Montos de tarjeta, transferencia y cheque (se pueden combinar); el resto es efectivo
+        for (BigDecimalField campo : List.of(txtTarjeta, txtTransferencia, txtCheque)) {
+            campo.setWidth("130px");
+            campo.setPlaceholder("0.00");
+            campo.setClearButtonVisible(true);
+            campo.setValueChangeMode(com.vaadin.flow.data.value.ValueChangeMode.EAGER);
+            campo.addValueChangeListener(e -> actualizarReparto());
+        }
+        for (TextField ref : List.of(txtRefTarjeta, txtRefTransferencia, txtRefCheque)) {
+            ref.setWidth("150px");
+            ref.setMaxLength(60);
+        }
+        txtTarjeta.setTooltipText("Lo cobrado por el datáfono");
+        txtTransferencia.setTooltipText("Lo recibido por transferencia (la referencia es obligatoria)");
+        txtCheque.setTooltipText("Lo pagado con cheque (el número es obligatorio)");
+        lblEfectivo.getStyle()
+                .set("font-weight", "600")
+                .set("color", "var(--lumo-success-text-color)");
 
         txtObservacion.setWidth("240px");
     }
@@ -349,6 +368,39 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
 
         lblResumen.setText("Total a pagar: " + moneda(totalPagar)
                 + "  (" + cantidadPagar + (cantidadPagar == 1 ? " factura" : " facturas") + ")");
+        actualizarReparto();
+    }
+
+    /** Suma de tarjeta, transferencia y cheque. */
+    private BigDecimal totalOtrasFormas() {
+        return valor(txtTarjeta.getValue()).add(valor(txtTransferencia.getValue())).add(valor(txtCheque.getValue()));
+    }
+
+    /** Muestra cuánto va en efectivo (el resto del total) o cuánto sobra. */
+    private void actualizarReparto() {
+
+        if (colMonto == null) {
+            return; // todavía construyendo la pantalla
+        }
+        BigDecimal total = totalAPagar();
+        BigDecimal otras = totalOtrasFormas();
+        BigDecimal efectivo = total.subtract(otras);
+        if (efectivo.signum() < 0) {
+            lblEfectivo.setText("Se pasa del total por " + moneda(efectivo.negate()));
+            lblEfectivo.getStyle().set("color", "var(--lumo-error-text-color)");
+        } else {
+            lblEfectivo.setText("Efectivo (resto): " + moneda(efectivo));
+            lblEfectivo.getStyle().set("color", "var(--lumo-success-text-color)");
+        }
+    }
+
+    private void limpiarFormasDePago() {
+        txtTarjeta.clear();
+        txtRefTarjeta.clear();
+        txtTransferencia.clear();
+        txtRefTransferencia.clear();
+        txtCheque.clear();
+        txtRefCheque.clear();
     }
 
     private BigDecimal totalAPagar() {
@@ -450,16 +502,15 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
             return;
         }
 
-        if (cbFormaPago.getValue() == null) {
-            Notification.show("Debe seleccionar la forma de pago", 3000, Position.TOP_CENTER);
-            cbFormaPago.focus();
+        // En tarjeta la aprobación es opcional (como en el POS)
+        if (valor(txtTransferencia.getValue()).signum() > 0 && txtRefTransferencia.getValue().isBlank()) {
+            Notification.show("Escriba la referencia de la transferencia", 3500, Position.TOP_CENTER);
+            txtRefTransferencia.focus();
             return;
         }
-
-        if (!FORMA_EFECTIVO.equals(cbFormaPago.getValue())
-                && (txtReferencia.getValue() == null || txtReferencia.getValue().isBlank())) {
-            Notification.show("Indique el número de cheque o la referencia del pago", 3500, Position.TOP_CENTER);
-            txtReferencia.focus();
+        if (valor(txtCheque.getValue()).signum() > 0 && txtRefCheque.getValue().isBlank()) {
+            Notification.show("Escriba el número del cheque", 3500, Position.TOP_CENTER);
+            txtRefCheque.focus();
             return;
         }
 
@@ -510,14 +561,21 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
 //            recibo.setDetalleReciboDeIngresoCollection(detalles);
             
             // En efectivo el dinero entra a la gaveta (requiere caja abierta);
-            // cheque o transferencia solo rebajan la deuda.
-            ReciboDeIngreso guardado = this.reciboService.registrarCobroCliente(recibo, detalles,
-                    FORMA_EFECTIVO.equals(cbFormaPago.getValue()), sesion.nombre());
+            // tarjeta y transferencia quedan como referencia en la caja; el cheque solo rebaja la deuda.
+            // Formas combinadas: tarjeta, transferencia y cheque con sus montos; el resto es efectivo
+            List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos = com.maxsoft.application.util.PagoReciboUtil.armar(
+                    totalAPagar(),
+                    txtTarjeta.getValue(), txtRefTarjeta.getValue(),
+                    txtTransferencia.getValue(), txtRefTransferencia.getValue(),
+                    txtCheque.getValue(), txtRefCheque.getValue());
+            ReciboDeIngreso guardado = this.reciboService.registrarCobroCliente(recibo, detalles, pagos,
+                    sesion.nombre());
 
 //            ReciboDeIngreso guardado = this.reciboService.guardar(recibo);
 
                  ClaseUtil.mostrarNotificacion("Recibo de ingreso #" + guardado.getCodigo() + " registrado por "
-                    + moneda(guardado.getTotalPagado()) + ".", NotificationVariant.LUMO_SUCCESS, 3000);
+                    + moneda(guardado.getTotalPagado()) + ": "
+                    + com.maxsoft.application.util.PagoReciboUtil.detalle(pagos) + ".", NotificationVariant.LUMO_SUCCESS, 4000);
             
 
             limpiarDespuesDeGuardar();
@@ -538,10 +596,9 @@ public class RegistroReciboDeIngresoView extends VerticalLayout {
      */
     private void limpiarDespuesDeGuardar() {
 
-        txtReferencia.clear();
+        limpiarFormasDePago();
         txtObservacion.clear();
         dpFecha.setValue(LocalDate.now());
-        cbFormaPago.setValue(FORMA_EFECTIVO);
         cargarPendientes();
     }
 

@@ -79,12 +79,15 @@ public class DialogoCierreCaja extends Dialog {
                 fila(VaadinIcon.RECYCLE, "Depósitos de envases devueltos", r.getDepositosDevueltos()),
                 fila(VaadinIcon.EXCHANGE, "Avances con tarjeta", r.getAvancesEfectivo()),
                 fila(VaadinIcon.ELLIPSIS_DOTS_H, "Otros movimientos", r.getOtrosMovimientos()));
-        Div tarjeta = new Div(icono(VaadinIcon.CREDIT_CARD), new Span("Ventas con tarjeta (referencia, no está en la gaveta)"),
+        Div tarjeta = new Div(icono(VaadinIcon.CREDIT_CARD), new Span("Cobrado con tarjeta (referencia, no está en la gaveta)"),
                 monto(r.getVentasTarjeta(), "dc-monto dc-monto-ref"));
         tarjeta.addClassName("dc-tarjeta");
-        Div transferencia = new Div(icono(VaadinIcon.EXCHANGE), new Span("Ventas por transferencia (referencia, no está en la gaveta)"),
+        Div transferencia = new Div(icono(VaadinIcon.EXCHANGE), new Span("Cobrado por transferencia (referencia, no está en la gaveta)"),
                 monto(r.getVentasTransferencia(), "dc-monto dc-monto-ref"));
         transferencia.addClassName("dc-tarjeta");
+        Div cheque = new Div(icono(VaadinIcon.FILE_TEXT_O), new Span("Cobrado con cheque (referencia, no es efectivo)"),
+                monto(r.getCobrosCheque(), "dc-monto dc-monto-ref"));
+        cheque.addClassName("dc-tarjeta");
 
         Div columnas = new Div(entradas, salidas);
         columnas.addClassName("dc-columnas");
@@ -134,7 +137,7 @@ public class DialogoCierreCaja extends Dialog {
         Div conteo = new Div(efectivoRealField, panelDif);
         conteo.addClassName("dc-conteo");
 
-        Div cuerpo = new Div(banda, esperado, columnas, tarjeta, transferencia, conteo);
+        Div cuerpo = new Div(banda, esperado, columnas, tarjeta, transferencia, cheque, conteo);
         cuerpo.addClassName("dc-cuerpo");
         add(cuerpo);
 

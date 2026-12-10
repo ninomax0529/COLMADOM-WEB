@@ -74,6 +74,18 @@ public class CajaTurno implements Serializable {
     public void setVentasTransferencia(BigDecimal ventasTransferencia) {
         this.ventasTransferencia = ventasTransferencia;
     }
+
+    /** Abonos de CxC pagados con cheque en el turno (se guarda al cerrar). */
+    @Column(name = "cobros_cheque")
+    private BigDecimal cobrosCheque;
+
+    public BigDecimal getCobrosCheque() {
+        return cobrosCheque;
+    }
+
+    public void setCobrosCheque(BigDecimal cobrosCheque) {
+        this.cobrosCheque = cobrosCheque;
+    }
     @Column(name = "diferencia")
     private BigDecimal diferencia;
     @Basic(optional = false)

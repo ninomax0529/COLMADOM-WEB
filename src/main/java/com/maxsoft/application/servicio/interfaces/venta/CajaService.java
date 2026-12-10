@@ -52,6 +52,75 @@ public interface CajaService {
     String TIPO_ANULACION_VENTA_TARJETA = "ANULACION_VENTA_TARJETA";
     /** Reverso de lo cobrado por transferencia al anular la venta. */
     String TIPO_ANULACION_VENTA_TRANSFERENCIA = "ANULACION_VENTA_TRANSFERENCIA";
+    /** Abono de cliente (CxC) cobrado con tarjeta: no entra a la gaveta (referencia). */
+    String TIPO_COBRO_CXC_TARJETA = "COBRO_CXC_TARJETA";
+    /** Abono de cliente (CxC) cobrado por transferencia: no entra a la gaveta (referencia). */
+    String TIPO_COBRO_CXC_TRANSFERENCIA = "COBRO_CXC_TRANSFERENCIA";
+    String TIPO_ANULACION_COBRO_CXC_TARJETA = "ANULACION_COBRO_CXC_TARJETA";
+    String TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA = "ANULACION_COBRO_CXC_TRANSFERENCIA";
+    /** Abono de cliente (CxC) pagado con cheque: no es efectivo (referencia). */
+    String TIPO_COBRO_CXC_CHEQUE = "COBRO_CXC_CHEQUE";
+    String TIPO_ANULACION_COBRO_CXC_CHEQUE = "ANULACION_COBRO_CXC_CHEQUE";
+
+    /**
+     * +1 si el movimiento suma a lo cobrado con tarjeta (referencia, no toca
+     * la gaveta), -1 si lo resta (anulación), 0 si no es de tarjeta. El avance
+     * de efectivo no está aquí: además saca efectivo de la gaveta.
+     */
+    static int signoTarjeta(String tipo) {
+        if (tipo == null) {
+            return 0;
+        }
+        return switch (tipo) {
+            case "POS_" + TARJETA_CONSUMO, "POS_" + TIPO_VENTA_TARJETA, "POS_" + TIPO_COBRO_CXC_TARJETA -> 1;
+            case "POS_" + TARJETA_ANULACION, "POS_" + TIPO_ANULACION_VENTA_TARJETA,
+                    "POS_" + TIPO_ANULACION_COBRO_CXC_TARJETA -> -1;
+            default -> 0;
+        };
+    }
+
+    /** Igual que {@link #signoTarjeta} pero para lo cobrado por transferencia. */
+    static int signoTransferencia(String tipo) {
+        if (tipo == null) {
+            return 0;
+        }
+        return switch (tipo) {
+            case "POS_" + TIPO_VENTA_TRANSFERENCIA, "POS_" + TIPO_COBRO_CXC_TRANSFERENCIA -> 1;
+            case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA, "POS_" + TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA -> -1;
+            default -> 0;
+        };
+    }
+
+    /** Igual que {@link #signoTarjeta} pero para lo cobrado con cheque. */
+    static int signoCheque(String tipo) {
+        if (tipo == null) {
+            return 0;
+        }
+        return switch (tipo) {
+            case "POS_" + TIPO_COBRO_CXC_CHEQUE -> 1;
+            case "POS_" + TIPO_ANULACION_COBRO_CXC_CHEQUE -> -1;
+            default -> 0;
+        };
+    }
+
+    /** Tipo de movimiento de referencia para lo cobrado con tarjeta o transferencia; null si es efectivo o cheque. */
+    static String tipoReferencia(com.maxsoft.application.enums.FormaPago forma, String tipoTarjeta, String tipoTransferencia) {
+        return tipoReferencia(forma, tipoTarjeta, tipoTransferencia, null);
+    }
+
+    /** Tipo de movimiento de referencia para tarjeta, transferencia o cheque; null si es efectivo. */
+    static String tipoReferencia(com.maxsoft.application.enums.FormaPago forma, String tipoTarjeta,
+            String tipoTransferencia, String tipoCheque) {
+        if (forma == null) {
+            return null;
+        }
+        return switch (forma) {
+            case TARJETA -> tipoTarjeta;
+            case TRANSFERENCIA -> tipoTransferencia;
+            case CHEQUE -> tipoCheque;
+            default -> null;
+        };
+    }
 
     // Operaciones con tarjeta registradas desde el diálogo de movimientos POS
     String TARJETA_CONSUMO = "Consumo con Tarjeta / Datáfono";
@@ -111,6 +180,12 @@ public interface CajaService {
             case "POS_" + TIPO_VENTA_TRANSFERENCIA -> "Venta por transferencia";
             case "POS_" + TIPO_ANULACION_VENTA_TARJETA -> "Anulación de venta con tarjeta";
             case "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA -> "Anulación de venta por transferencia";
+            case "POS_" + TIPO_COBRO_CXC_TARJETA -> "Abono de cliente con tarjeta (CxC)";
+            case "POS_" + TIPO_COBRO_CXC_TRANSFERENCIA -> "Abono de cliente por transferencia (CxC)";
+            case "POS_" + TIPO_ANULACION_COBRO_CXC_TARJETA -> "Anulación abono con tarjeta (CxC)";
+            case "POS_" + TIPO_ANULACION_COBRO_CXC_TRANSFERENCIA -> "Anulación abono por transferencia (CxC)";
+            case "POS_" + TIPO_COBRO_CXC_CHEQUE -> "Abono de cliente con cheque (CxC)";
+            case "POS_" + TIPO_ANULACION_COBRO_CXC_CHEQUE -> "Anulación abono con cheque (CxC)";
             case "POS_" + TARJETA_CONSUMO -> "Tarjeta: consumo";
             case "POS_" + TARJETA_AVANCE -> "Tarjeta: avance de efectivo";
             case "POS_" + TARJETA_ANULACION -> "Tarjeta: anulación voucher";
@@ -130,11 +205,11 @@ public interface CajaService {
         BigDecimal monto = m.getMonto() != null ? m.getMonto() : BigDecimal.ZERO;
         String tipo = m.getTipo() != null ? m.getTipo() : "";
         String desc = m.getDescripcion() != null ? m.getDescripcion() : "";
+        // Tarjeta, transferencia y cheque: referencia, no tocan el efectivo de la gaveta
+        if (signoTarjeta(tipo) != 0 || signoTransferencia(tipo) != 0 || signoCheque(tipo) != 0) {
+            return BigDecimal.ZERO;
+        }
         return switch (tipo) {
-            case "POS_" + TARJETA_CONSUMO, "POS_" + TARJETA_ANULACION,
-                    "POS_" + TIPO_VENTA_TARJETA, "POS_" + TIPO_VENTA_TRANSFERENCIA,
-                    "POS_" + TIPO_ANULACION_VENTA_TARJETA, "POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA ->
-                BigDecimal.ZERO;
             case "POS_" + TARJETA_AVANCE, "POS_" + TIPO_PAGO_PROVEEDOR, "POS_" + TIPO_ANULACION_DELIVERY,
                     "RETIRO", "GASTO_MENOR" -> monto.abs().negate();
             case "POS_" + TIPO_ANULACION_PAGO_PROVEEDOR, "POS_" + TIPO_FONDO_EXTRA, "POS_" + TIPO_ABONO_MOTORISTA,
@@ -146,8 +221,12 @@ public interface CajaService {
 
     /** true si es una venta (o su anulación) cobrada por transferencia: no toca la gaveta. */
     static boolean esTransferencia(String tipo) {
-        return ("POS_" + TIPO_VENTA_TRANSFERENCIA).equals(tipo)
-                || ("POS_" + TIPO_ANULACION_VENTA_TRANSFERENCIA).equals(tipo);
+        return signoTransferencia(tipo) != 0;
+    }
+
+    /** true si es un abono (o su anulación) pagado con cheque: no toca el efectivo. */
+    static boolean esCheque(String tipo) {
+        return signoCheque(tipo) != 0;
     }
 
     /** true si el movimiento es de tarjeta (no mueve efectivo de la gaveta, salvo el avance). */

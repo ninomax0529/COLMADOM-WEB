@@ -233,6 +233,7 @@ public class ReciboDeIngresoView extends VerticalLayout {
                                     Comparator.nullsLast(Comparator.reverseOrder())))
                     .toList();
 
+            pagosPorRecibo = reciboDeIngresoService.formasDePago(resultado);
             listaRecibos.clear();
             listaRecibos.addAll(resultado);
             grid.getDataProvider().refreshAll();
@@ -301,6 +302,7 @@ public class ReciboDeIngresoView extends VerticalLayout {
                 "Recibo de ingreso #" + recibo.getCodigo(),
                 nombreCliente(recibo)
                 + (recibo.getFecha() != null ? "  ·  " + df.format(recibo.getFecha()) : "")
+                + (!textoPago(recibo).isEmpty() ? "  ·  " + textoPago(recibo) : "")
                 + (recibo.getConcepto() != null && !recibo.getConcepto().isBlank() ? "  ·  " + recibo.getConcepto() : ""),
                 chipEstado(recibo), chipOrigen(recibo));
 
@@ -314,6 +316,18 @@ public class ReciboDeIngresoView extends VerticalLayout {
                 EstiloConsulta.tarjetaPendiente("Quedó pendiente", despues));
 
         actualizarTotalesDetalle();
+    }
+
+    /** Formas de pago de los recibos de la búsqueda (por código). */
+    private java.util.Map<Integer, List<com.maxsoft.application.util.PagoVentaUtil.Pago>> pagosPorRecibo =
+            new java.util.HashMap<>();
+
+    /**
+     * "Transferencia (ref. 1234)", "Efectivo", "Transferencia RD$ 500.00 (ref. 1) + Cheque RD$ 300.00 (ref. 2)"...
+     * o vacío en los recibos automáticos.
+     */
+    private String textoPago(ReciboDeIngreso r) {
+        return com.maxsoft.application.util.PagoReciboUtil.detalle(pagosPorRecibo.get(r.getCodigo()));
     }
 
     private void limpiarDetalle() {
@@ -370,6 +384,11 @@ public class ReciboDeIngresoView extends VerticalLayout {
         grid.addComponentColumn(this::chipOrigen)
                 .setHeader("Origen")
                 .setKey("origen");
+
+        grid.addColumn(this::textoPago)
+                .setHeader("Pago")
+                .setKey("pago")
+                .setTooltipGenerator(this::textoPago);
 
         grid.addComponentColumn(this::chipEstado)
                 .setHeader("Estado")

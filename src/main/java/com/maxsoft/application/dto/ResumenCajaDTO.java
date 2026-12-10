@@ -31,6 +31,9 @@ public class ResumenCajaDTO {
     /** Ventas de contado cobradas por transferencia (referencia, no afecta la gaveta). */
     private final BigDecimal ventasTransferencia;
 
+    /** Abonos de clientes (CxC) pagados con cheque (referencia, no es efectivo). */
+    private final BigDecimal cobrosCheque;
+
     public ResumenCajaDTO(BigDecimal fondoInicial, BigDecimal fondoExtra, BigDecimal ventasEfectivo,
             BigDecimal cobrosDelivery, BigDecimal cobrosCxc, BigDecimal pagosProveedores,
             BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta,
@@ -43,6 +46,15 @@ public class ResumenCajaDTO {
             BigDecimal cobrosDelivery, BigDecimal cobrosCxc, BigDecimal pagosProveedores,
             BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta,
             BigDecimal depositosDevueltos, BigDecimal ventasTransferencia) {
+        this(fondoInicial, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores,
+                otrosMovimientos, avancesEfectivo, ventasTarjeta, depositosDevueltos, ventasTransferencia, BigDecimal.ZERO);
+    }
+
+    public ResumenCajaDTO(BigDecimal fondoInicial, BigDecimal fondoExtra, BigDecimal ventasEfectivo,
+            BigDecimal cobrosDelivery, BigDecimal cobrosCxc, BigDecimal pagosProveedores,
+            BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta,
+            BigDecimal depositosDevueltos, BigDecimal ventasTransferencia, BigDecimal cobrosCheque) {
+        this.cobrosCheque = cobrosCheque != null ? cobrosCheque : BigDecimal.ZERO;
         this.ventasTransferencia = ventasTransferencia != null ? ventasTransferencia : BigDecimal.ZERO;
         this.depositosDevueltos = depositosDevueltos != null ? depositosDevueltos : BigDecimal.ZERO;
         this.fondoInicial = fondoInicial;
@@ -94,6 +106,10 @@ public class ResumenCajaDTO {
 
     public BigDecimal getVentasTransferencia() {
         return ventasTransferencia;
+    }
+
+    public BigDecimal getCobrosCheque() {
+        return cobrosCheque;
     }
 
     public BigDecimal getDepositosDevueltos() {
