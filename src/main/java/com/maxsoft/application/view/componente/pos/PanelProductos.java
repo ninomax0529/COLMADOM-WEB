@@ -26,10 +26,12 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.maxsoft.application.modelo.Categoria;
 import com.maxsoft.application.util.LineaPosUtil;
+import com.vaadin.flow.component.html.Span;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -77,6 +79,10 @@ public class PanelProductos extends VerticalLayout {
     private final Div gridContainer = new Div();
     private final Button btnMostrarMas = new Button();
     private int tarjetasCargadas = 0;
+    /** Tarjetas ya creadas por artículo: al cambiar de categoría se reutilizan. */
+    private final Map<Object, TarjetaProductoCompo> tarjetasHechas = new java.util.HashMap<>();
+    /** Contenedor con scroll del catálogo (vuelve arriba al cambiar de categoría). */
+    private final Div scrollCatalogo = new Div();
 
     // Botones de caja: se muestran u ocultan según el estado de la caja
     // (ver actualizarEstadoCaja)
@@ -257,7 +263,7 @@ public class PanelProductos extends VerticalLayout {
         // llegar al final del scroll (antes quedaba cortada contra el borde).
         contenidoCatalogo.getStyle().set("padding-bottom", "var(--lumo-space-l)");
 
-        Div scrollCatalogo = new Div(contenidoCatalogo);
+        scrollCatalogo.add(contenidoCatalogo);
         scrollCatalogo.setWidthFull();
         scrollCatalogo.getStyle().set("overflow-y", "auto").set("min-height", "0");
 
@@ -403,21 +409,24 @@ public class PanelProductos extends VerticalLayout {
 
         barraCategorias.setSpacing(false);
         barraCategorias.setWidthFull();
-        barraCategorias.getStyle().set("flex-wrap", "wrap").set("gap", "var(--lumo-space-xs)");
+        barraCategorias.addClassName("pos-categorias");
 
-        Set<Integer> conProductos = new HashSet<>();
-        boolean haySinCategoria = false;
+        // Productos (tarjetas) por categoría: el número que lleva cada botón
+        Map<Integer, Set<Object>> porCategoria = new HashMap<>();
+        Set<Object> sinCategoria = new HashSet<>();
+        Set<Object> todosLosArticulos = new HashSet<>();
         for (ArticuloEmpaque ae : catalogo) {
             Integer cat = categoriaDe(ae);
+            todosLosArticulos.add(claveGrupo(ae));
             if (cat == null) {
-                haySinCategoria = true;
+                sinCategoria.add(claveGrupo(ae));
             } else {
-                conProductos.add(cat);
+                porCategoria.computeIfAbsent(cat, k -> new HashSet<>()).add(claveGrupo(ae));
             }
         }
 
         List<Categoria> visibles = categorias == null ? List.of()
-                : categorias.stream().filter(c -> conProductos.contains(c.getCodigo())).toList();
+                : categorias.stream().filter(c -> porCategoria.containsKey(c.getCodigo())).toList();
 
         if (visibles.isEmpty()) {
             barraCategorias.setVisible(false);
@@ -426,37 +435,108 @@ public class PanelProductos extends VerticalLayout {
 
         List<Button> botones = new ArrayList<>();
 
-        Button todos = crearBotonCategoria("Todos", ae -> true, botones);
-        todos.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        Button todos = crearBotonCategoria("Todos", VaadinIcon.GRID_BIG, "#334155",
+                todosLosArticulos.size(), ae -> true, botones);
+        todos.addClassName("pos-cat-activa");
         barraCategorias.add(todos);
 
         for (Categoria c : visibles) {
-            barraCategorias.add(crearBotonCategoria(c.getNombre(),
+            barraCategorias.add(crearBotonCategoria(c.getNombre(), iconoCategoria(c.getNombre()),
+                    colorCategoria(c.getCodigo()), porCategoria.get(c.getCodigo()).size(),
                     ae -> c.getCodigo().equals(categoriaDe(ae)), botones));
         }
 
-        if (haySinCategoria) {
-            barraCategorias.add(crearBotonCategoria("Sin categoría",
-                    ae -> categoriaDe(ae) == null, botones));
+        if (!sinCategoria.isEmpty()) {
+            barraCategorias.add(crearBotonCategoria("Sin categoría", VaadinIcon.QUESTION_CIRCLE_O, "#64748b",
+                    sinCategoria.size(), ae -> categoriaDe(ae) == null, botones));
         }
     }
 
-    private Button crearBotonCategoria(String texto, Predicate<ArticuloEmpaque> filtro, List<Button> botones) {
+    /**
+     * Botón de categoría: ícono en un círculo del color de la categoría, el
+     * nombre y cuántos productos tiene. El elegido se rellena con su color.
+     * Estilo en venta-view.css (clases pos-cat-*).
+     */
+    private Button crearBotonCategoria(String texto, VaadinIcon icono, String color, int cantidad,
+            Predicate<ArticuloEmpaque> filtro, List<Button> botones) {
 
-        Button boton = new Button(texto);
-        boton.addThemeVariants(ButtonVariant.LUMO_SMALL);
-        boton.getStyle().set("border-radius", "999px");
+        Icon ic = icono.create();
+        ic.addClassName("pos-cat-icono");
+        Button boton = new Button(texto, ic);
+        boton.addClassName("pos-cat");
+        boton.getStyle().set("--cat-color", color);
+        boton.setTooltipText(texto + ": " + cantidad + (cantidad == 1 ? " producto" : " productos"));
+
+        Span contador = new Span(String.valueOf(cantidad));
+        contador.addClassName("pos-cat-cantidad");
+        contador.getElement().setAttribute("slot", "suffix");
+        boton.getElement().appendChild(contador.getElement());
+
         botones.add(boton);
-
         boton.addClickListener(e -> {
-            botones.forEach(b -> b.removeThemeVariants(ButtonVariant.LUMO_PRIMARY));
-            boton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+            botones.forEach(b -> b.removeClassName("pos-cat-activa"));
+            boton.addClassName("pos-cat-activa");
             mostrarCatalogo(catalogo.stream().filter(filtro).toList());
+            // Al principio de la lista de la categoría elegida
+            scrollCatalogo.getElement().executeJs("this.scrollTop = 0");
             // El foco vuelve al buscador / lector de códigos
             searchBox.focus();
         });
 
         return boton;
+    }
+
+    /** Colores bien distintos entre sí; cada categoría conserva el suyo (por su código). */
+    private static final String[] COLORES_CATEGORIA = {
+        "#2563eb", "#16a34a", "#d97706", "#db2777", "#7c3aed",
+        "#0891b2", "#dc2626", "#65a30d", "#c2410c", "#4f46e5", "#0d9488", "#9333ea"};
+
+    private static String colorCategoria(Integer codigo) {
+        int i = codigo == null ? 0 : Math.floorMod(codigo - 1, COLORES_CATEGORIA.length);
+        return COLORES_CATEGORIA[i];
+    }
+
+    /** Ícono según el nombre de la categoría (las de un colmado); si no se reconoce, una etiqueta. */
+    private static VaadinIcon iconoCategoria(String nombre) {
+        String n = nombre == null ? "" : java.text.Normalizer.normalize(nombre, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase();
+        if (n.contains("cerveza") || n.contains("licor") || n.contains("ron") || n.contains("vino")) {
+            return VaadinIcon.GLASS;
+        }
+        if (n.contains("bebida") || n.contains("refresco") || n.contains("jugo") || n.contains("agua")) {
+            return VaadinIcon.COFFEE;
+        }
+        if (n.contains("lacteo") || n.contains("huevo") || n.contains("leche")) {
+            return VaadinIcon.DROP;
+        }
+        if (n.contains("embutido") || n.contains("carne") || n.contains("pollo")) {
+            return VaadinIcon.CUTLERY;
+        }
+        if (n.contains("fruta") || n.contains("vegetal") || n.contains("verdura")) {
+            return VaadinIcon.PANEL;
+        }
+        if (n.contains("pan")) {
+            return VaadinIcon.SHOP;
+        }
+        if (n.contains("picadera") || n.contains("dulce") || n.contains("galleta") || n.contains("snack")) {
+            return VaadinIcon.GIFT;
+        }
+        if (n.contains("limpieza")) {
+            return VaadinIcon.MAGIC;
+        }
+        if (n.contains("higiene") || n.contains("personal")) {
+            return VaadinIcon.HEART;
+        }
+        if (n.contains("cigarr") || n.contains("tabaco")) {
+            return VaadinIcon.FIRE;
+        }
+        if (n.contains("viver")) {
+            return VaadinIcon.CART;
+        }
+        if (n.contains("otro")) {
+            return VaadinIcon.ELLIPSIS_DOTS_H;
+        }
+        return VaadinIcon.TAG;
     }
 
     /**
@@ -482,10 +562,7 @@ public class PanelProductos extends VerticalLayout {
     private List<List<ArticuloEmpaque>> agruparPorArticulo(List<ArticuloEmpaque> lista) {
         Map<Object, List<ArticuloEmpaque>> grupos = new LinkedHashMap<>();
         for (ArticuloEmpaque ae : lista) {
-            Object clave = (ae.getArticulo() != null && ae.getArticulo().getCodigo() != null)
-                    ? ae.getArticulo().getCodigo()
-                    : "empaque-" + ae.getCodigo();
-            grupos.computeIfAbsent(clave, k -> new ArrayList<>()).add(ae);
+            grupos.computeIfAbsent(claveGrupo(ae), k -> new ArrayList<>()).add(ae);
         }
         List<List<ArticuloEmpaque>> resultado = new ArrayList<>(grupos.values());
         // Los agotados al final: primero lo que se puede vender. El orden es
@@ -504,6 +581,13 @@ public class PanelProductos extends VerticalLayout {
         }
         BigDecimal existencia = existencias.get(ae.getArticulo().getCodigo());
         return existencia == null || existencia.signum() <= 0;
+    }
+
+    /** Una tarjeta por artículo (con todas sus presentaciones). */
+    private static Object claveGrupo(ArticuloEmpaque ae) {
+        return (ae.getArticulo() != null && ae.getArticulo().getCodigo() != null)
+                ? ae.getArticulo().getCodigo()
+                : "empaque-" + ae.getCodigo();
     }
 
     private static Integer categoriaDe(ArticuloEmpaque ae) {
@@ -526,7 +610,9 @@ public class PanelProductos extends VerticalLayout {
         int hasta = Math.min(tarjetasCargadas + TARJETAS_POR_LOTE, catalogoFiltrado.size());
 
         for (int i = tarjetasCargadas; i < hasta; i++) {
-            gridContainer.add(crearTarjeta(catalogoFiltrado.get(i)));
+            // Cambiar de categoría reutiliza las tarjetas ya hechas (más rápido)
+            List<ArticuloEmpaque> grupo = catalogoFiltrado.get(i);
+            gridContainer.add(tarjetasHechas.computeIfAbsent(claveGrupo(grupo.get(0)), k -> crearTarjeta(grupo)));
         }
 
         tarjetasCargadas = hasta;
@@ -574,10 +660,8 @@ public class PanelProductos extends VerticalLayout {
         try {
             existencias = inventarioService.existenciasPorArticulo();
             estadosMostrador = leerEstadosMostrador();
-            gridContainer.getChildren()
-                    .filter(TarjetaProductoCompo.class::isInstance)
-                    .map(TarjetaProductoCompo.class::cast)
-                    .forEach(TarjetaProductoCompo::actualizarExistencia);
+            // Todas las tarjetas hechas, también las de otras categorías que no están a la vista
+            tarjetasHechas.values().forEach(TarjetaProductoCompo::actualizarExistencia);
         } catch (Exception ex) {
             // Mostrar existencia es informativo: nunca debe frenar la venta
             log.warn("No se pudo refrescar la existencia del catálogo", ex);

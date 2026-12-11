@@ -351,3 +351,74 @@ vaadin-grid::part(pos-total-linea) {
     font-weight: 600;
     color: var(--lumo-primary-text-color);
 }
+
+/* =====================================================================
+   Categorías del catálogo del POS (PanelProductos): cada una con su
+   color (--cat-color), ícono y cuántos productos tiene. La elegida se
+   rellena con su color.
+   ===================================================================== */
+.pos-categorias {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px 2px 8px;
+}
+vaadin-button.pos-cat {
+    --cat-color: #2563eb;
+    margin: 0;
+    height: 42px;
+    padding: 0 8px 0 6px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 2px solid color-mix(in srgb, var(--cat-color) 35%, transparent);
+    color: #1e293b;
+    font-size: 0.98rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+vaadin-button.pos-cat:hover {
+    background: color-mix(in srgb, var(--cat-color) 10%, #ffffff);
+    border-color: var(--cat-color);
+    box-shadow: 0 3px 8px color-mix(in srgb, var(--cat-color) 30%, transparent);
+    transform: translateY(-1px);
+}
+vaadin-button.pos-cat:active { transform: translateY(0); }
+vaadin-button.pos-cat .pos-cat-icono {
+    width: 28px;
+    height: 28px;
+    padding: 6px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--cat-color) 14%, #ffffff);
+    color: var(--cat-color);
+}
+vaadin-button.pos-cat .pos-cat-cantidad {
+    min-width: 1.7em;
+    height: 1.7em;
+    padding: 0 6px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cat-color) 14%, #ffffff);
+    color: var(--cat-color);
+    font-size: 0.8rem;
+    font-weight: 800;
+}
+/* La categoría elegida: rellena con su color */
+vaadin-button.pos-cat.pos-cat-activa {
+    background: var(--cat-color);
+    border-color: var(--cat-color);
+    color: #ffffff;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--cat-color) 45%, transparent);
+}
+vaadin-button.pos-cat.pos-cat-activa .pos-cat-icono {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+vaadin-button.pos-cat.pos-cat-activa .pos-cat-cantidad {
+    background: #ffffff;
+    color: var(--cat-color);
+}
