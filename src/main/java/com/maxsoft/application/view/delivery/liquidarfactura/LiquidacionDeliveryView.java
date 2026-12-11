@@ -65,7 +65,27 @@ import java.util.Objects;
 @com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.DELIVERY_LIQUIDAR)
 @jakarta.annotation.security.PermitAll
 @Route(value = "delivery/liquidacionDelivery")
-public class LiquidacionDeliveryView extends VerticalLayout {
+public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadin.flow.router.BeforeEnterObserver {
+
+    /** ?motorista=codigo (desde el Monitor de Deliveries) entra con ese motorista elegido. */
+    public static final String PARAM_MOTORISTA = "motorista";
+
+    @Override
+    public void beforeEnter(com.vaadin.flow.router.BeforeEnterEvent event) {
+        List<String> valores = event.getLocation().getQueryParameters().getParameters().get(PARAM_MOTORISTA);
+        if (valores == null || valores.isEmpty()) {
+            return;
+        }
+        try {
+            Integer codigo = Integer.valueOf(valores.get(0));
+            motoristaCombo.getListDataView().getItems()
+                    .filter(d -> Objects.equals(d.getCodigo(), codigo))
+                    .findFirst()
+                    .ifPresent(motoristaCombo::setValue);
+        } catch (NumberFormatException ignorado) {
+            // parámetro inválido: se queda sin motorista
+        }
+    }
 
     /** Quien está conectado: queda en lo que se registra. */
     @org.springframework.beans.factory.annotation.Autowired

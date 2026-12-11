@@ -17,6 +17,9 @@ public interface LiquidacionDeliveryService {
      */
     List<PedidoDeliveryDTO> getPedidosPendientes(Integer codigoDelivery);
 
+    /** Todos los pedidos sin liquidar, de todos los motoristas, los más viejos primero (monitor). */
+    List<com.maxsoft.application.dto.PedidoEnCalleDTO> getPedidosEnCalle();
+
     /** Código de motorista -> pedidos y monto pendientes de liquidar (solo los que tienen). */
     Map<Integer, com.maxsoft.application.dto.PendientesMotoristaDTO> getPendientesPorMotorista();
 

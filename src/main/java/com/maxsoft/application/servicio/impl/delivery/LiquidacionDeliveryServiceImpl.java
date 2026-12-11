@@ -152,6 +152,24 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
 
     @Override
     @Transactional(readOnly = true)
+    public List<com.maxsoft.application.dto.PedidoEnCalleDTO> getPedidosEnCalle() {
+
+        return liquidacionRepo.findPendientesTodos(ESTADO_FACTURA_DELIVERY).stream()
+                .map(f -> new com.maxsoft.application.dto.PedidoEnCalleDTO(
+                        f.getCodigo(),
+                        f.getDelivery().getCodigo(),
+                        f.getNombreCliente(),
+                        f.getDireccion(),
+                        esFiado(f),
+                        netoFactura(f),
+                        f.getFechaCreacion())) // con hora; "fecha" es solo el día
+                .sorted(java.util.Comparator.comparing(com.maxsoft.application.dto.PedidoEnCalleDTO::fechaSalida,
+                        java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Integer, PendientesMotoristaDTO> getPendientesPorMotorista() {
 
         Map<Integer, PendientesMotoristaDTO> resumen = new LinkedHashMap<>();
