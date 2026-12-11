@@ -57,7 +57,7 @@ public class DialogoDelivery extends Dialog {
     ) {
         addClassName("pos-dialogo");
         setHeaderTitle("Enviar por Delivery - " + ticket.getId());
-        setWidth("min(600px, 95vw)");
+        setWidth("min(900px, 95vw)");
         setCloseOnEsc(true);
         setCloseOnOutsideClick(false);
 
@@ -77,14 +77,18 @@ public class DialogoDelivery extends Dialog {
         gridMotoristas.setWidthFull();
         gridMotoristas.getStyle()
                 .set("display", "grid")
-                .set("grid-template-columns", "repeat(auto-fill, minmax(130px, 1fr))")
-                .set("gap", "var(--lumo-space-xs)");
+                .set("grid-template-columns", "repeat(auto-fill, minmax(220px, 1fr))")
+                .set("gap", "var(--lumo-space-s)");
 
         for (Delivery d : motoristas) {
             Button b = new Button(d.getNombre() != null ? d.getNombre() : "Motorista " + d.getCodigo(),
                     VaadinIcon.TRUCK.create());
-            b.addThemeVariants(ButtonVariant.LUMO_CONTRAST);
-            b.getStyle().set("margin", "0");
+            b.addThemeVariants(ButtonVariant.LUMO_CONTRAST, ButtonVariant.LUMO_LARGE);
+            // El nombre completo baja a otra línea en vez de cortarse con "..."
+            b.addClassName("dlv-motorista");
+            b.setTooltipText(b.getText());
+            b.getStyle().set("margin", "0").set("height", "auto").set("min-height", "3.5rem")
+                    .set("font-size", "1.15rem").set("font-weight", "600");
             b.addClickListener(e -> elegirMotorista(d, b));
             botonesMotorista.add(b);
             gridMotoristas.add(b);
@@ -146,8 +150,9 @@ public class DialogoDelivery extends Dialog {
         for (int i = 0; i < montos.size(); i++) {
             BigDecimal monto = montos.get(i);
             Button b = new Button(i == 0 ? "Exacto" : MONEDA_ENTERA.format(monto));
-            b.addThemeVariants(ButtonVariant.LUMO_SMALL);
-            b.getStyle().set("flex", "1 1 0").set("min-width", "4em").set("margin", "0");
+            b.addThemeVariants(ButtonVariant.LUMO_LARGE);
+            b.getStyle().set("flex", "1 1 0").set("min-width", "5em").set("margin", "0")
+                    .set("height", "3.2rem").set("font-size", "1.2rem").set("font-weight", "700");
             b.addClickListener(e -> {
                 botonesBillete.forEach(x -> x.removeThemeVariants(ButtonVariant.LUMO_PRIMARY));
                 b.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -170,7 +175,11 @@ public class DialogoDelivery extends Dialog {
         // =========================================================
         Button cancelar = new Button("Cancelar [Esc]", e -> close());
         Button confirmar = new Button("Enviar Delivery [Enter]", VaadinIcon.TRUCK.create());
-        confirmar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        confirmar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_LARGE);
+        cancelar.addThemeVariants(ButtonVariant.LUMO_LARGE);
+        cancelar.getStyle().set("height", "3.2rem").set("font-size", "1.1rem");
+        confirmar.getStyle().set("height", "3.2rem").set("font-size", "1.15rem").set("font-weight", "700")
+                .set("padding", "0 1.6rem");
 
         confirmar.addClickListener(e -> {
             if (procesando) {

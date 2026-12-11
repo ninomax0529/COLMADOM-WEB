@@ -31,6 +31,12 @@ vaadin-dialog-overlay.dc-dialogo::part(title) {
     letter-spacing: 0.5px;
     color: #ffffff;
 }
+/* El título es un <h2 slot="title"> en el DOM normal: el color de títulos de
+   Lumo le ganaba al blanco del encabezado verde. */
+vaadin-dialog-overlay.dc-dialogo [slot="title"],
+vaadin-dialog-overlay.dc-dialogo h2[slot="title"] {
+    color: #ffffff;
+}
 vaadin-dialog-overlay.dc-dialogo::part(content) {
     background: linear-gradient(180deg, #f7fcf8, #ffffff 40%);
 }
@@ -563,4 +569,99 @@ vaadin-dialog-overlay.dc-cierre::part(title) { font-size: 1.7rem; }
     .dc-cierre .dc-billete-valor { font-size: 2.1rem; }
     .dc-rapidos { grid-template-columns: repeat(2, 1fr); }
     .dc-cierre .dc-confirma { min-width: 0; }
+}
+
+/* Total a cobrar en el encabezado verde, al lado del número del pedido */
+.dc-header-total {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 2px solid var(--dc-dorado);
+    white-space: nowrap;
+}
+.dc-header-total-etiqueta {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--dc-dorado-claro);
+}
+.dc-header-total-valor {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+/* Liquidar pedido: efectivo recibido con Exacto y Borrar al lado */
+.dc-fila-efectivo {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    width: 100%;
+}
+.dc-fila-efectivo > vaadin-big-decimal-field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.dc-efectivo-botones {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+    padding-bottom: var(--lumo-space-xs);
+}
+.dc-efectivo-botones .dc-rapido {
+    height: 58px;
+    min-width: 110px;
+}
+
+/* Liquidar pedido: tarjeta, transferencia y cheque en columnas iguales que
+   nunca pasan del ancho del diálogo (bajan de fila si no caben). */
+.dc-otros-pagos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    gap: 12px;
+    width: 100%;
+    box-sizing: border-box;
+}
+/* Monto y referencia juntos, en la misma fila */
+.dc-otro-pago {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: end;
+    min-width: 0;
+    padding: 6px 12px 10px 12px;
+    border: 1px solid var(--dc-menta);
+    border-radius: 12px;
+    background: #ffffff;
+    box-sizing: border-box;
+}
+.dc-otro-pago > * {
+    width: 100%;
+    min-width: 0;
+}
+/* Título de cada forma de pago (Tarjeta, Transferencias, Cheques) en verde */
+.dc-otro-pago > vaadin-big-decimal-field::part(label) {
+    color: var(--dc-verde);
+    font-weight: 800;
+    font-size: 1rem;
+}
+.dc-otro-pago > vaadin-text-field::part(label) {
+    color: var(--dc-verde-oscuro);
+    font-weight: 600;
+}
+
+/* Delivery: el nombre del motorista se ve completo (baja de línea, sin "...") */
+vaadin-button.dlv-motorista {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+vaadin-button.dlv-motorista::part(label) {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.2;
+    text-align: left;
 }

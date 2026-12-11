@@ -319,6 +319,8 @@ public class CuentaMotoristasView extends VerticalLayout {
         rapidos.addClassName("dc-rapidos");
         Button todo = new Button("Toda la deuda", e -> monto.setValue(deuda));
         todo.addClassName("dc-rapido");
+        // Ocupa todo el ancho (la grilla de rápidos tiene 3 columnas)
+        todo.getStyle().set("grid-column", "1 / -1");
         rapidos.add(todo);
         TextField nota = new TextField("Nota (opcional)");
         nota.setWidthFull();

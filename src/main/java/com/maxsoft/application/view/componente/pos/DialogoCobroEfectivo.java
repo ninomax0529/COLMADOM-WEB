@@ -116,7 +116,7 @@ public class DialogoCobroEfectivo extends Dialog {
         addClassName("pos-dialogo");
         setHeaderTitle("Cobrar - " + ticket.getId());
         // Se ajusta a la pantalla (antes 470 px fijos)
-        setWidth("min(600px, 95vw)");
+        setWidth("min(1100px, 95vw)");
 
         VerticalLayout dialogLayout = new VerticalLayout();
         dialogLayout.setSpacing(true);
@@ -126,17 +126,21 @@ public class DialogoCobroEfectivo extends Dialog {
 
         // Total grande, para leerlo de lejos
         Span lblTotalTitulo = new Span("Total a pagar");
-        lblTotalTitulo.getStyle().set("font-size", "var(--lumo-font-size-s)")
-                .set("color", "var(--lumo-secondary-text-color)");
+        lblTotalTitulo.getStyle().set("font-size", "var(--lumo-font-size-m)")
+                .set("font-weight", "600").set("letter-spacing", "0.5px")
+                .set("color", "#d1fae5");
         Span lblTotal = new Span("RD$ " + MONEDA_FORMAT.format(total));
-        lblTotal.getStyle().set("font-size", "2.2rem").set("font-weight", "800").set("line-height", "1.1");
+        lblTotal.getStyle().set("font-size", "2.6rem").set("font-weight", "800").set("line-height", "1.1")
+                .set("color", "#ffffff");
         Div cajaTotal = new Div(lblTotalTitulo, lblTotal);
         cajaTotal.setWidthFull();
+        // Total en verde: se distingue de un vistazo
         cajaTotal.getStyle()
                 .set("display", "flex").set("flex-direction", "column").set("align-items", "center")
-                .set("padding", "var(--lumo-space-s)")
+                .set("padding", "var(--lumo-space-m)")
                 .set("border-radius", "var(--lumo-border-radius-l)")
-                .set("background", "var(--lumo-contrast-5pct)")
+                .set("background", "linear-gradient(120deg, #0b4d2c, #13804a 70%, #1f9d5c)")
+                .set("box-shadow", "0 4px 12px rgba(11, 77, 44, 0.25)")
                 .set("box-sizing", "border-box");
 
         // Tarjeta / transferencia: un toque (o su tecla) lo activa; otro toque vuelve a solo efectivo
