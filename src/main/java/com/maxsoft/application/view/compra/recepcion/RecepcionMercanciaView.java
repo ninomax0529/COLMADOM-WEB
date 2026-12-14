@@ -256,6 +256,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
         cbCondicionPago.setPlaceholder("Seleccione...");
 
         dtFecha.setValue(LocalDate.now());
+        dtFecha.setMax(LocalDate.now()); // no se recibe mercancía en el futuro
+        dtFecha.setRequired(true);
         dtFecha.setWidth("150px");
 
         txtComentario.setWidth("300px");
@@ -425,7 +427,9 @@ public class RecepcionMercanciaView extends VerticalLayout {
         cbSuplidor.setReadOnly(false);
         cbSuplidor.setValue(oc.getProveedor());
         cbSuplidor.setReadOnly(true);
-        txtDocOrigen.setValue(oc.getNumero() != null ? oc.getNumero() : "");
+        // El número es el del conduce/NCF que trae el proveedor, no el de la orden
+        txtDocOrigen.clear();
+        txtDocOrigen.setInvalid(false);
 
         // Líneas en base al detalle pendiente de la orden
         detalles.clear();
@@ -710,9 +714,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
             cbSuplidor.focus();
             return;
         }
-        // Sin orden de compra el número del conduce / NCF es el número de la recepción
-        if (cbOrdenCompra.getValue() == null
-                && (txtDocOrigen.getValue() == null || txtDocOrigen.getValue().isBlank())) {
+        // El número del conduce / NCF del proveedor (con o sin orden de compra) pasa a la factura
+        if (txtDocOrigen.getValue() == null || txtDocOrigen.getValue().isBlank()) {
             ClaseUtil.mostrarNotificacion("Digite el número del conduce o NCF del proveedor",
                     NotificationVariant.LUMO_WARNING);
             txtDocOrigen.setInvalid(true);
@@ -721,6 +724,12 @@ public class RecepcionMercanciaView extends VerticalLayout {
             return;
         }
         txtDocOrigen.setInvalid(false);
+        if (dtFecha.getValue() == null || dtFecha.getValue().isAfter(LocalDate.now())) {
+            ClaseUtil.mostrarNotificacion("Indique la fecha de la recepción (no puede ser futura)",
+                    NotificationVariant.LUMO_WARNING);
+            dtFecha.focus();
+            return;
+        }
         if (cbAlmacenDestino.isEmpty()) {
             ClaseUtil.mostrarNotificacion("Seleccione el almacén destino", NotificationVariant.LUMO_WARNING);
             cbAlmacenDestino.focus();
@@ -834,12 +843,10 @@ public class RecepcionMercanciaView extends VerticalLayout {
             rec.setNombreProveedor(cbSuplidor.getValue().getNombre());
             rec.setComentario(txtComentario.getValue().trim());
 
+            rec.setNumeroDocumento(txtDocOrigen.getValue().trim());
             if (oc != null) {
-                rec.setNumeroDocumento("REC-" + System.currentTimeMillis() / 1000);
                 rec.setOrdenCompra(oc);
                 rec.setNumeroOc(oc.getCodigo().toString());
-            } else {
-                rec.setNumeroDocumento(txtDocOrigen.getValue().trim());
             }
 
             BigDecimal sub = BigDecimal.ZERO;
@@ -931,6 +938,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
         txtDocOrigen.clear();
         cbSuplidor.clear();
         cbSuplidor.setReadOnly(false);
+        dtFecha.setMax(LocalDate.now());
         dtFecha.setValue(LocalDate.now());
         txtComentario.clear();
 

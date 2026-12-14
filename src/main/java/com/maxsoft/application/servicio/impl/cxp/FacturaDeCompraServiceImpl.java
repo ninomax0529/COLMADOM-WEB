@@ -72,51 +72,28 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
         factura.setNumeroFactura(recepcionGuardada.getNumeroDocumento());
         factura.setNcf(recepcionGuardada.getNumeroDocumento());
         factura.setCondicionPago(recepcionGuardada.getCondicionPago());
-        factura.setFecha(new Date());
+        // La factura lleva la fecha de la recepción (la que se eligió en pantalla)
+        Date fecha = fechaDe(recepcionGuardada);
+        factura.setFecha(fecha);
 
         Proveedor proveedor = recepcionGuardada.getProveedor();
-        int diasCredito = proveedor.getPlazo().getDias();
-        Date fechaVenci = ClaseUtil.asDate(LocalDate.now().plusDays(diasCredito));
         // Asignación de estados según condición de pago
         // Estado: 1 = PENDIENTE, 2 = PAGADA. Nace pendiente; si es de contado, el
         // recibo de egreso que se genera enseguida la pasa a PAGADA.
         if (recepcionGuardada.getCondicionPago().getCodigo() == 2) {//Credito
-            factura.setFechaVencimiento(fechaVenci);
+            int diasCredito = proveedor.getPlazo() != null ? proveedor.getPlazo().getDias() : 0;
+            factura.setFechaVencimiento(vencimiento(fecha, diasCredito));
         } else {
-            factura.setFechaVencimiento(new Date());
+            factura.setFechaVencimiento(fecha);
         }
         factura.setEstado(new EstadoFactura(1));
 
         List<DetalleFacturaDeCompra> detallesFact = new ArrayList<>();
-
         for (DetalleRecepcionMercancia item : listaDet) {
-
-            DetalleFacturaDeCompra detFact = new DetalleFacturaDeCompra();
-
-            detFact.setFacturaDeCompra(factura);
-            detFact.setSubTotal(item.getSubTotal());
-            detFact.setTotalItbis(item.getItbis());
-            detFact.setTotalIsr(item.getItbis());
-            detFact.setTotal(item.getTotal());
-            detFact.setTotalAPagar(item.getTotal());
-            detFact.setTotalDescuento(BigDecimal.TEN);
-            detFact.setOtrosImpuesto(BigDecimal.ZERO);
-            detFact.setCantidadFisicaBase(item.getCantidadFisicaBase());
-            detFact.setFactorConversion(item.getFactorConversion());
-            detFact.setArticuloEmpaque(item.getArticuloEmpaque());
-            detFact.setArticulo(item.getArticulo());
-            detFact.setCantidad(item.getCantidadRecibida());
-            detFact.setDescripcionArticulo(item.getDescripcionArticulo());
-            detFact.setPorcientoDescuento(BigDecimal.ZERO);
-            detFact.setPorcientoIsr(BigDecimal.ZERO);
-            detFact.setPorcientoItbis(BigDecimal.valueOf(18));
-            detFact.setPrecioUnitario(item.getPrecioUnitario());
-            detFact.setUnidad(item.getUnidad().getCodigo());
-
-            detallesFact.add(detFact);
+            detallesFact.add(lineaDeRecepcion(factura, item));
         }
 
-        
+
         factura.setTipoCompra(new TipoCompra(proveedor.getTipoSuplidor().getCodigo()));
         factura.setNombreProveedor(proveedor.getNombre());
         factura.setAnulada(false);
@@ -200,12 +177,13 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
         factura.setNumeroFactura(codigoInformal);
         factura.setNcf(recepcionGuardada.getNumeroDocumento());
         factura.setCondicionPago(new CondicionPago(1));
-        factura.setFecha(new Date());
+        Date fecha = fechaDe(recepcionGuardada);
+        factura.setFecha(fecha);
 
         Proveedor proveedor = recepcionGuardada.getProveedor();
         // Asignación de estados según condición de pago
 
-        factura.setFechaVencimiento(new Date());
+        factura.setFechaVencimiento(fecha);
         factura.setEstado(new EstadoFactura(1));
 
         List<DetalleFacturaDeCompra> detallesFact = new ArrayList<>();
@@ -213,32 +191,8 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
         BigDecimal montoTotal = BigDecimal.ZERO;
 
         for (DetalleRecepcionMercancia item : listaDet) {
-
-            DetalleFacturaDeCompra detFact = new DetalleFacturaDeCompra();
-
-            detFact.setFacturaDeCompra(factura);
-            detFact.setSubTotal(item.getSubTotal());
-            detFact.setTotalItbis(item.getItbis());
-            detFact.setTotalIsr(item.getItbis());
-            detFact.setTotal(item.getTotal());
-            detFact.setTotalAPagar(item.getTotal());
-            detFact.setTotalDescuento(BigDecimal.TEN);
-            detFact.setOtrosImpuesto(BigDecimal.ZERO);
-            detFact.setCantidadFisicaBase(item.getCantidadFisicaBase());
-            detFact.setFactorConversion(item.getFactorConversion());
-            detFact.setArticuloEmpaque(item.getArticuloEmpaque());
-            detFact.setArticulo(item.getArticulo());
-            detFact.setCantidad(item.getCantidadRecibida());
-            detFact.setDescripcionArticulo(item.getDescripcionArticulo());
-            detFact.setPorcientoDescuento(BigDecimal.ZERO);
-            detFact.setPorcientoIsr(BigDecimal.ZERO);
-            detFact.setPorcientoItbis(BigDecimal.valueOf(18));
-            detFact.setPrecioUnitario(item.getPrecioUnitario());
-            detFact.setUnidad(item.getUnidad().getCodigo());
-
             montoTotal = montoTotal.add(item.getTotal());
-
-            detallesFact.add(detFact);
+            detallesFact.add(lineaDeRecepcion(factura, item));
         }
 
         factura.setTipoCompra(new TipoCompra(2));
@@ -265,6 +219,54 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
         // también aquí la contaba dos veces en la caja.
         return factDb;
 
+    }
+
+    /** Fecha de la recepción (la elegida en pantalla); si no trae, hoy. */
+    static Date fechaDe(RecepcionMercancia recepcion) {
+        return recepcion.getFecha() != null ? recepcion.getFecha() : new Date();
+    }
+
+    /** Vencimiento del crédito contado desde la fecha de la factura. */
+    static Date vencimiento(Date fecha, int dias) {
+        LocalDate base = fecha.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        return ClaseUtil.asDate(base.plusDays(Math.max(dias, 0)));
+    }
+
+    /** % de ITBIS real de la línea (0 si es exenta), calculado de sus montos. */
+    static BigDecimal porcientoItbis(BigDecimal subTotal, BigDecimal itbis) {
+        if (subTotal == null || itbis == null || subTotal.signum() <= 0 || itbis.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return itbis.multiply(BigDecimal.valueOf(100)).divide(subTotal, 0, java.math.RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Línea de la factura a partir de la línea recibida. La recepción no maneja
+     * descuento ni ISR: van en cero (antes se grababa un descuento fijo de 10 y el
+     * ISR igual al ITBIS).
+     */
+    static DetalleFacturaDeCompra lineaDeRecepcion(FacturaDeCompra factura, DetalleRecepcionMercancia item) {
+        DetalleFacturaDeCompra detFact = new DetalleFacturaDeCompra();
+        detFact.setFacturaDeCompra(factura);
+        detFact.setSubTotal(item.getSubTotal());
+        detFact.setTotalItbis(item.getItbis());
+        detFact.setTotalIsr(BigDecimal.ZERO);
+        detFact.setTotal(item.getTotal());
+        detFact.setTotalAPagar(item.getTotal());
+        detFact.setTotalDescuento(BigDecimal.ZERO);
+        detFact.setOtrosImpuesto(BigDecimal.ZERO);
+        detFact.setCantidadFisicaBase(item.getCantidadFisicaBase());
+        detFact.setFactorConversion(item.getFactorConversion());
+        detFact.setArticuloEmpaque(item.getArticuloEmpaque());
+        detFact.setArticulo(item.getArticulo());
+        detFact.setCantidad(item.getCantidadRecibida());
+        detFact.setDescripcionArticulo(item.getDescripcionArticulo());
+        detFact.setPorcientoDescuento(BigDecimal.ZERO);
+        detFact.setPorcientoIsr(BigDecimal.ZERO);
+        detFact.setPorcientoItbis(porcientoItbis(item.getSubTotal(), item.getItbis()));
+        detFact.setPrecioUnitario(item.getPrecioUnitario());
+        detFact.setUnidad(item.getUnidad() != null ? item.getUnidad().getCodigo() : null);
+        return detFact;
     }
 
     @Override

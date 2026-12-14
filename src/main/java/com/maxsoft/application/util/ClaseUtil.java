@@ -298,8 +298,8 @@ public class ClaseUtil {
      * notificación al centro.
      */
     public static void mostrarErrorNegocio(String mensaje) {
-        if (com.maxsoft.application.servicio.interfaces.venta.EfectivoInsuficienteException.esMensaje(mensaje)) {
-            mostrarEfectivoInsuficiente(mensaje);
+        if (MensajeDetallado.esMensaje(mensaje)) {
+            mostrarMensajeDetallado(mensaje);
             return;
         }
         Notification.show(mensaje, 5000, Notification.Position.MIDDLE)
@@ -307,10 +307,11 @@ public class ClaseUtil {
     }
 
     /**
-     * Diálogo centrado de "Efectivo insuficiente en caja": una fila por cada
-     * línea "Etiqueta: valor" del mensaje (para, se necesita, hay, falta).
+     * Diálogo centrado de un {@link MensajeDetallado} (efectivo insuficiente,
+     * documento ya recibido...): una fila por cada línea "Etiqueta: valor"; la
+     * última se resalta en rojo.
      */
-    public static void mostrarEfectivoInsuficiente(String mensaje) {
+    public static void mostrarMensajeDetallado(String mensaje) {
         String[] lineas = mensaje.split("\n");
         com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog();
         dialog.addClassName("dc-dialogo");
@@ -325,7 +326,7 @@ public class ClaseUtil {
             int dosPuntos = lineas[i].indexOf(':');
             String etiqueta = dosPuntos > 0 ? lineas[i].substring(0, dosPuntos) : lineas[i];
             String valor = dosPuntos > 0 ? lineas[i].substring(dosPuntos + 1).trim() : "";
-            boolean falta = etiqueta.startsWith("Falta");
+            boolean falta = i == lineas.length - 1; // la última fila es el dato clave
             com.vaadin.flow.component.html.Span l = new com.vaadin.flow.component.html.Span(etiqueta);
             com.vaadin.flow.component.html.Span v = new com.vaadin.flow.component.html.Span(valor);
             l.getStyle().set("font-weight", "600").set("color", "var(--lumo-secondary-text-color)");
@@ -340,7 +341,7 @@ public class ClaseUtil {
             cuerpo.add(fila);
         }
         com.vaadin.flow.component.html.Span ayuda = new com.vaadin.flow.component.html.Span(
-                "Registre un fondo extra en la caja o hágalo a crédito.");
+                MensajeDetallado.ayuda(lineas[0]));
         ayuda.getStyle().set("font-size", "0.95rem").set("color", "var(--lumo-secondary-text-color)");
         cuerpo.add(ayuda);
         dialog.add(cuerpo);
@@ -355,8 +356,8 @@ public class ClaseUtil {
     }
 
     public static void mostrarNotificacion(String mensaje, NotificationVariant variante) {
-        if (com.maxsoft.application.servicio.interfaces.venta.EfectivoInsuficienteException.esMensaje(mensaje)) {
-            mostrarEfectivoInsuficiente(mensaje);
+        if (MensajeDetallado.esMensaje(mensaje)) {
+            mostrarMensajeDetallado(mensaje);
             return;
         }
 
@@ -403,8 +404,8 @@ public class ClaseUtil {
     }
 
     public static void mostrarNotificacion(String mensaje, NotificationVariant variante, Integer duracion) {
-        if (com.maxsoft.application.servicio.interfaces.venta.EfectivoInsuficienteException.esMensaje(mensaje)) {
-            mostrarEfectivoInsuficiente(mensaje);
+        if (MensajeDetallado.esMensaje(mensaje)) {
+            mostrarMensajeDetallado(mensaje);
             return;
         }
 

@@ -279,6 +279,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
             throw new IllegalArgumentException("Digite el número del conduce o NCF del proveedor.");
         }
         recepcion.setNumeroDocumento(recepcion.getNumeroDocumento().trim());
+        validarDocumentoNoRecibido(recepcion);
 
         // 1. Asignar la relación bidireccional en el detalle
         if (recepcion.getDetalleRecepcionMercanciaCollection() != null) {
@@ -327,6 +328,25 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
                 recepcionDB.getNombreProveedor(), recepcionDB.getNombreUsuario());
 
         return recepcionDB;
+    }
+
+    /** El mismo conduce/NCF del mismo proveedor no se recibe dos veces (inventario y deuda dobles). */
+    private void validarDocumentoNoRecibido(RecepcionMercancia recepcion) {
+        if (recepcion.getProveedor() == null || recepcion.getProveedor().getCodigo() == null) {
+            return;
+        }
+        List<RecepcionMercancia> previas = recepcionRepo.vigentesConDocumento(recepcion.getProveedor().getCodigo(),
+                recepcion.getNumeroDocumento(), ESTADO_DOCUMENTO_ANULADO);
+        if (!previas.isEmpty()) {
+            RecepcionMercancia p = previas.get(0);
+            String fecha = p.getFecha() != null
+                    ? new java.text.SimpleDateFormat("dd/MM/yyyy").format(p.getFecha()) : "";
+            throw new IllegalStateException(com.maxsoft.application.util.MensajeDetallado.de(
+                    com.maxsoft.application.util.MensajeDetallado.DOCUMENTO_YA_RECIBIDO,
+                    "Proveedor", recepcion.getProveedor().getNombre(),
+                    "N° conduce / NCF", recepcion.getNumeroDocumento(),
+                    "Recibido en", "Recepción #" + p.getCodigo() + (fecha.isEmpty() ? "" : " del " + fecha)));
+        }
     }
 
     private void actualizarOrdenDeCompra1(RecepcionMercancia rec) {
