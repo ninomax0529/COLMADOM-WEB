@@ -596,11 +596,13 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                 throw new IllegalStateException("La factura " + codigo
                         + " ya fue liquidada o no está pendiente para este motorista.");
             }
-            // Regresó sin entregar: el motorista no cobró nada
-            if (com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())
-                    == com.maxsoft.application.enums.EstadoEntrega.DEVUELTO) {
-                throw new IllegalStateException("El pedido #" + codigo
+            // Solo se liquida lo que se marcó entregado
+            switch (com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())) {
+                case DEVUELTO -> throw new IllegalStateException("El pedido #" + codigo
                         + " regresó sin entregar: reenvíelo o anule la factura antes de liquidar.");
+                case EN_RUTA -> throw new IllegalStateException("El pedido #" + codigo
+                        + " todavía está en ruta: márquelo como entregado antes de liquidar.");
+                case ENTREGADO -> { }
             }
             aLiquidar.add(f);
         }

@@ -170,9 +170,10 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
         btnLiquidarSeleccion.addClickListener(e -> abrirDialogoLiquidacion(
                 new ArrayList<>(gridPedidos.getSelectedItems())));
         btnLiquidarTodo.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
-        // Todo el lote menos los que regresaron sin entregar
+        // Todos los que se marcaron entregados
+        btnLiquidarTodo.setText("Liquidar entregados");
         btnLiquidarTodo.addClickListener(e -> abrirDialogoLiquidacion(
-                pedidosActuales.stream().filter(p -> !p.regreso()).toList()));
+                pedidosActuales.stream().filter(PedidoDeliveryDTO::liquidable).toList()));
 
         HorizontalLayout acciones = new HorizontalLayout(btnLiquidarSeleccion, btnLiquidarTodo);
         acciones.setWidthFull();
@@ -360,12 +361,24 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
                 .setComparator(Comparator.comparing(PedidoDeliveryDTO::getMontoTotal));
 
         gridPedidos.addComponentColumn(pedido -> {
+            // En ruta: primero se marca entregado (aquí mismo, si tiene permiso)
+            if (!pedido.liquidable() && !pedido.regreso()
+                    && com.maxsoft.application.seguridad.AccesoVista.tienePermiso(
+                            com.maxsoft.application.enums.Permiso.DELIVERY_CAMBIAR_ESTADO)) {
+                Button entregado = new Button("Entregado", VaadinIcon.CHECK.create(),
+                        e -> marcarEntregado(pedido));
+                entregado.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_SUCCESS);
+                entregado.setTooltipText("Marcar que el motorista lo entregó; luego se puede liquidar");
+                return entregado;
+            }
             Button b = new Button("Liquidar", VaadinIcon.CHECK.create(),
                     e -> abrirDialogoLiquidacion(List.of(pedido)));
             b.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
-            b.setEnabled(cajaAbierta != null && !pedido.regreso());
+            b.setEnabled(cajaAbierta != null && pedido.liquidable());
             if (pedido.regreso()) {
                 b.setTooltipText("Regresó sin entregar: reenvíelo desde el monitor o anule la factura");
+            } else if (!pedido.liquidable()) {
+                b.setTooltipText("Todavía en ruta: márquelo como entregado en el monitor");
             }
             return b;
         }).setHeader("Acción").setAutoWidth(true);
@@ -401,6 +414,23 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
     // ============================================================
     // PEDIDOS PENDIENTES
     // ============================================================
+    private void marcarEntregado(PedidoDeliveryDTO pedido) {
+        try {
+            liquidacionService.marcarEntregado(pedido.getCodigoFactura(), usuarioActual());
+            notificar("Pedido #" + pedido.getNumeroFactura() + " entregado", NotificationVariant.LUMO_SUCCESS);
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            notificar(ex.getMessage(), NotificationVariant.LUMO_WARNING);
+        } catch (Exception ex) {
+            log.error("Error marcando entregado el pedido " + pedido.getCodigoFactura(), ex);
+            notificar("No se pudo marcar entregado: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+        }
+        // Conserva la selección de los demás
+        java.util.Set<Integer> seleccion = new java.util.HashSet<>();
+        gridPedidos.getSelectedItems().forEach(p -> seleccion.add(p.getCodigoFactura()));
+        cargarPedidosPendientes();
+        pedidosActuales.stream().filter(p -> seleccion.contains(p.getCodigoFactura())).forEach(gridPedidos::select);
+    }
+
     private void cargarPedidosPendientes() {
 
         Delivery motorista = motoristaCombo.getValue();
@@ -426,19 +456,22 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
 
     private void actualizarTotales() {
 
-        // Los que regresaron sin entregar no traen dinero
-        List<PedidoDeliveryDTO> cobrables = pedidosActuales.stream().filter(p -> !p.regreso()).toList();
+        // Solo los entregados traen dinero; los en ruta o que regresaron todavía no
+        List<PedidoDeliveryDTO> cobrables = pedidosActuales.stream().filter(PedidoDeliveryDTO::liquidable).toList();
         BigDecimal efectivo = sumar(cobrables, false);
         BigDecimal fiado = sumar(cobrables, true);
+        long sinEntregar = pedidosActuales.size() - cobrables.size();
 
         resumen.removeAll();
         resumen.add(
-                tarjeta("Pedidos en ruta", String.valueOf(pedidosActuales.size()), "fv-tarjeta-total", VaadinIcon.TRUCK),
+                tarjeta("Entregados", cobrables.size() + " de " + pedidosActuales.size(), "fv-tarjeta-total",
+                        VaadinIcon.TRUCK),
+                tarjeta("Sin marcar entregado", String.valueOf(sinEntregar),
+                        sinEntregar > 0 ? "fv-tarjeta-devuelto" : "fv-tarjeta-saldada", VaadinIcon.CLOCK),
                 tarjeta("Efectivo a entregar", moneda(efectivo), "fv-tarjeta-pagado", VaadinIcon.MONEY),
-                tarjeta("Fiado en ruta", moneda(fiado), "fv-tarjeta-devuelto", VaadinIcon.BOOK),
-                // (Antes decía "Monto Global Liquidado" aunque aún no se había liquidado)
-                tarjeta("Total en ruta", moneda(efectivo.add(fiado)),
-                        pedidosActuales.isEmpty() ? "fv-tarjeta-saldada" : "fv-tarjeta-pendiente", VaadinIcon.WALLET));
+                tarjeta("Fiado entregado", moneda(fiado), "fv-tarjeta-devuelto", VaadinIcon.BOOK),
+                tarjeta("Total a liquidar", moneda(efectivo.add(fiado)),
+                        cobrables.isEmpty() ? "fv-tarjeta-saldada" : "fv-tarjeta-pendiente", VaadinIcon.WALLET));
         Delivery motorista = motoristaCombo.getValue();
         if (motorista != null) {
             BigDecimal deuda = deudaSeleccionado();
@@ -457,7 +490,7 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
         btnLiquidarSeleccion.setText(seleccionados > 0
                 ? "Liquidar seleccionados (" + seleccionados + ")" : "Liquidar seleccionados");
         btnLiquidarSeleccion.setEnabled(hayCaja && seleccionados > 0);
-        btnLiquidarTodo.setEnabled(hayCaja && pedidosActuales.stream().anyMatch(p -> !p.regreso()));
+        btnLiquidarTodo.setEnabled(hayCaja && pedidosActuales.stream().anyMatch(PedidoDeliveryDTO::liquidable));
         boolean hayMotorista = motoristaCombo.getValue() != null;
         btnCuenta.setEnabled(hayMotorista);
         btnCobrarDeuda.setEnabled(hayCaja && hayMotorista && deudaSeleccionado().signum() > 0);
@@ -631,6 +664,13 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
             notificar("Regresaron sin entregar: " + String.join(", ", regresaron)
                     + ". Quítelos de la selección (reenvíelos desde el monitor o anule la factura).",
                     NotificationVariant.LUMO_WARNING);
+            return;
+        }
+        List<String> enRuta = pedidos.stream().filter(p -> !p.liquidable() && !p.regreso())
+                .map(p -> "#" + p.getNumeroFactura()).toList();
+        if (!enRuta.isEmpty()) {
+            notificar("Todavía en ruta: " + String.join(", ", enRuta)
+                    + ". Márquelos como entregados antes de liquidar.", NotificationVariant.LUMO_WARNING);
             return;
         }
         verificarCaja();

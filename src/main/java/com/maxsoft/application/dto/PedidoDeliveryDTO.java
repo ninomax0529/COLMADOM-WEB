@@ -90,6 +90,11 @@ public class PedidoDeliveryDTO implements Serializable {
     }
 
     /** Regresó sin entregar: no se puede liquidar. */
+    /** Solo se liquida lo que se marcó entregado. */
+    public boolean liquidable() {
+        return estadoEntrega == com.maxsoft.application.enums.EstadoEntrega.ENTREGADO;
+    }
+
     public boolean regreso() {
         return estadoEntrega == com.maxsoft.application.enums.EstadoEntrega.DEVUELTO;
     }

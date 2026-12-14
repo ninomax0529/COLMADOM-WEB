@@ -452,7 +452,8 @@ public class MonitorDeliveryView extends VerticalLayout {
         // Acciones
         Div acciones = new Div();
         acciones.addClassName("md-acciones");
-        boolean hayLiquidable = suyos.stream().anyMatch(p -> p.estado() != EstadoEntrega.DEVUELTO);
+        // Solo se liquida lo entregado
+        boolean hayLiquidable = suyos.stream().anyMatch(p -> p.estado() == EstadoEntrega.ENTREGADO);
         if (hayLiquidable && AccesoVista.tienePermiso(Permiso.DELIVERY_LIQUIDAR)) {
             Button liquidar = new Button("Liquidar", VaadinIcon.CHECK_CIRCLE.create(), e -> irALiquidar(d));
             liquidar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
@@ -817,7 +818,7 @@ public class MonitorDeliveryView extends VerticalLayout {
         Button cerrar = new Button("Cerrar", e -> dialog.close());
         cerrar.addClassName("dc-btn-secundario");
         dialog.getFooter().add(cerrar);
-        if (p.estado() != EstadoEntrega.DEVUELTO && AccesoVista.tienePermiso(Permiso.DELIVERY_LIQUIDAR)) {
+        if (p.estado() == EstadoEntrega.ENTREGADO && AccesoVista.tienePermiso(Permiso.DELIVERY_LIQUIDAR)) {
             Button liquidar = new Button("Liquidar a " + nombre(motorista), VaadinIcon.CHECK_CIRCLE.create(), e -> {
                 dialog.close();
                 irALiquidar(motorista);
