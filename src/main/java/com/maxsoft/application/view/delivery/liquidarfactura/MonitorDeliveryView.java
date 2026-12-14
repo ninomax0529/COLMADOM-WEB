@@ -1,6 +1,8 @@
 package com.maxsoft.application.view.delivery.liquidarfactura;
 
 import com.maxsoft.application.dto.PedidoEnCalleDTO;
+import com.maxsoft.application.dto.PromedioEntregaDTO;
+import com.maxsoft.application.util.ImpresionHtmlUtil;
 import com.maxsoft.application.enums.EstadoEntrega;
 import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Delivery;
@@ -90,7 +92,42 @@ public class MonitorDeliveryView extends VerticalLayout {
     private List<Delivery> motoristas = new ArrayList<>();
     private List<PedidoEnCalleDTO> pedidos = new ArrayList<>();
     private Map<Integer, BigDecimal> deudas = new HashMap<>();
+    private Map<Integer, PromedioEntregaDTO> promedios = new HashMap<>();
     private Registration registroPoll;
+
+    /** Pedidos que ya están en rojo y ya se avisaron (no se repite el sonido). */
+    private final java.util.Set<Integer> rojosAvisados = new java.util.HashSet<>();
+    private boolean primeraCarga = true;
+    private boolean sonidoActivo = true;
+    private final Button btnSonido = new Button();
+
+    /** Tres pitidos cortos con el audio del navegador. */
+    private static final String JS_PITIDO = """
+            try {
+              const C = window.AudioContext || window.webkitAudioContext;
+              const c = new C();
+              [0, 0.35, 0.7].forEach(t => {
+                const o = c.createOscillator(), g = c.createGain();
+                o.type = 'square'; o.frequency.value = 880; g.gain.value = 0.15;
+                o.connect(g); g.connect(c.destination);
+                o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.2);
+              });
+              setTimeout(() => c.close(), 1500);
+            } catch (e) { }
+            // Luego la voz, en español si el navegador tiene una voz en español
+            setTimeout(() => {
+              try {
+                const s = window.speechSynthesis;
+                if (!s) return;
+                const u = new SpeechSynthesisUtterance('Pedidos en atraso');
+                u.lang = 'es-ES'; u.rate = 0.95; u.volume = 1;
+                const voz = s.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('es'));
+                if (voz) u.voice = voz;
+                s.cancel();
+                s.speak(u);
+              } catch (e) { }
+            }, 1100);
+            """;
 
     public MonitorDeliveryView(LiquidacionDeliveryService liquidacionService, DeliveryService deliveryService,
             FacturaDeVentaService facturaService) {
@@ -122,8 +159,17 @@ public class MonitorDeliveryView extends VerticalLayout {
 
         Button btnRefrescar = new Button("Refrescar", VaadinIcon.REFRESH.create(), e -> cargar());
         lblActualizado.addClassName("fv-ayuda");
+        btnSonido.addClickListener(e -> {
+            sonidoActivo = !sonidoActivo;
+            pintarBotonSonido();
+            if (sonidoActivo) {
+                pitar(); // de prueba; además habilita el audio en el navegador
+            }
+        });
+        pintarBotonSonido();
 
-        HorizontalLayout barra = new HorizontalLayout(filtroMotorista, txtBuscar, btnRefrescar, lblActualizado);
+        HorizontalLayout barra = new HorizontalLayout(filtroMotorista, txtBuscar, btnRefrescar, btnSonido,
+                lblActualizado);
         barra.setAlignItems(Alignment.CENTER);
         barra.setWidthFull();
         barra.getStyle().set("flex-wrap", "wrap");
@@ -166,6 +212,7 @@ public class MonitorDeliveryView extends VerticalLayout {
             pedidos = liquidacionService.getPedidosEnCalle();
             deudas = liquidacionService.getDeudasMotoristas();
             motoristas = deliveryService.getLista();
+            promedios = liquidacionService.getPromediosEntregaHoy();
         } catch (Exception ex) {
             log.error("Error cargando el monitor de deliveries", ex);
             notificar("No se pudo cargar el monitor: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
@@ -181,6 +228,58 @@ public class MonitorDeliveryView extends VerticalLayout {
         lblActualizado.setText("Se actualiza solo cada 30 s · última: "
                 + new SimpleDateFormat("hh:mm:ss a").format(new Date()));
         pintar();
+        avisarRojos();
+    }
+
+    // ============================================================
+    // ALERTA DE PEDIDOS QUE PASAN A ROJO
+    // ============================================================
+    /** Pedidos en ruta que pasaron a rojo desde la última vez que se avisó. */
+    static List<Integer> nuevosRojos(List<PedidoEnCalleDTO> pedidos, java.util.Set<Integer> yaAvisados, long ahora) {
+        return pedidos.stream()
+                .filter(p -> "md-rojo".equals(claseColor(p, ahora)))
+                .map(PedidoEnCalleDTO::codigoFactura)
+                .filter(c -> !yaAvisados.contains(c))
+                .toList();
+    }
+
+    private void avisarRojos() {
+        long ahora = System.currentTimeMillis();
+        List<Integer> nuevos = nuevosRojos(pedidos, rojosAvisados, ahora);
+        // Olvida los que ya no están en rojo (entregados, liquidados, reenviados)
+        java.util.Set<Integer> rojosActuales = new java.util.HashSet<>();
+        pedidos.stream().filter(p -> "md-rojo".equals(claseColor(p, ahora)))
+                .forEach(p -> rojosActuales.add(p.codigoFactura()));
+        rojosAvisados.retainAll(rojosActuales);
+        rojosAvisados.addAll(nuevos);
+        // Al abrir la pantalla no suena por los que ya estaban en rojo
+        if (primeraCarga) {
+            primeraCarga = false;
+            return;
+        }
+        if (nuevos.isEmpty()) {
+            return;
+        }
+        String lista = nuevos.stream().map(c -> "#" + c).collect(java.util.stream.Collectors.joining(", "));
+        Notification n = Notification.show((nuevos.size() == 1 ? "El pedido " + lista + " lleva"
+                : "Los pedidos " + lista + " llevan") + " más de " + MINUTOS_ROJO + " min en la calle.",
+                8000, Notification.Position.TOP_CENTER);
+        n.addThemeVariants(NotificationVariant.LUMO_ERROR);
+        if (sonidoActivo) {
+            pitar();
+        }
+    }
+
+    private void pitar() {
+        getUI().ifPresent(ui -> ui.getPage().executeJs(JS_PITIDO));
+    }
+
+    private void pintarBotonSonido() {
+        btnSonido.setText(sonidoActivo ? "Sonido" : "Sin sonido");
+        btnSonido.setIcon(sonidoActivo ? VaadinIcon.BELL.create() : VaadinIcon.BELL_SLASH.create());
+        btnSonido.getElement().setAttribute("title", sonidoActivo
+                ? "Suena cuando un pedido pasa de " + MINUTOS_ROJO + " min. Clic para silenciar."
+                : "Clic para activar el aviso con sonido.");
     }
 
     /** Orden dentro de la columna: en ruta (más viejo primero), los que regresaron y los entregados. */
@@ -282,6 +381,22 @@ public class MonitorDeliveryView extends VerticalLayout {
                         "fv-tarjeta-total", VaadinIcon.USERS),
                 tarjeta("Pedido más viejo", masViejo < 0 ? "—" : tiempo(masViejo),
                         masViejo >= MINUTOS_ROJO ? "fv-tarjeta-pendiente" : "fv-tarjeta-saldada", VaadinIcon.CLOCK));
+        PromedioEntregaDTO general = promedioGeneral(promedios.values());
+        resumen.add(tarjeta("Entrega promedio hoy",
+                general == null ? "—" : tiempo(general.minutos()) + " (" + general.entregas() + ")",
+                general != null && general.minutos() >= MINUTOS_AMARILLO ? "fv-tarjeta-devuelto" : "fv-tarjeta-saldada",
+                VaadinIcon.TIMER));
+    }
+
+    /** Promedio de todos los motoristas, pesado por la cantidad de entregas de cada uno. */
+    static PromedioEntregaDTO promedioGeneral(java.util.Collection<PromedioEntregaDTO> porMotorista) {
+        long suma = 0;
+        int entregas = 0;
+        for (PromedioEntregaDTO p : porMotorista) {
+            suma += p.minutos() * p.entregas();
+            entregas += p.entregas();
+        }
+        return entregas == 0 ? null : new PromedioEntregaDTO(entregas, Math.round((double) suma / entregas));
     }
 
     // ============================================================
@@ -305,6 +420,13 @@ public class MonitorDeliveryView extends VerticalLayout {
         info.addClassName("md-motorista-info");
         Div textos = new Div(nombre, info);
         textos.addClassName("md-motorista-textos");
+        PromedioEntregaDTO prom = promedios.get(d.getCodigo());
+        if (prom != null) {
+            Span promedio = new Span("Promedio hoy: " + tiempo(prom.minutos()) + " · "
+                    + prom.entregas() + (prom.entregas() == 1 ? " entrega" : " entregas"));
+            promedio.addClassName("md-motorista-promedio");
+            textos.add(promedio);
+        }
         Div cabecera = new Div(ic, textos);
         cabecera.addClassName("md-motorista-cabecera");
         col.add(cabecera);
@@ -335,6 +457,11 @@ public class MonitorDeliveryView extends VerticalLayout {
             Button liquidar = new Button("Liquidar", VaadinIcon.CHECK_CIRCLE.create(), e -> irALiquidar(d));
             liquidar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
             acciones.add(liquidar);
+        }
+        if (enRuta > 0) {
+            Button hoja = new Button("Hoja de ruta", VaadinIcon.PRINT.create(), e -> imprimirHojaRuta(d));
+            hoja.getElement().setAttribute("title", "Imprimir los pedidos en ruta con direcciones y devueltas");
+            acciones.add(hoja);
         }
         String wa = enlaceWhatsApp(d.getCelular());
         if (wa != null) {
@@ -733,6 +860,17 @@ public class MonitorDeliveryView extends VerticalLayout {
 
     private String usuario() {
         return sesion != null ? sesion.nombre() : null;
+    }
+
+    private void imprimirHojaRuta(Delivery d) {
+        try {
+            ImpresionHtmlUtil.imprimir(UI.getCurrent(), liquidacionService.generarHojaRutaHtml(d.getCodigo()));
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            notificar(ex.getMessage(), NotificationVariant.LUMO_WARNING);
+        } catch (Exception ex) {
+            log.error("Error imprimiendo la hoja de ruta del motorista " + d.getCodigo(), ex);
+            notificar("No se pudo imprimir la hoja de ruta: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+        }
     }
 
     private void irALiquidar(Delivery d) {

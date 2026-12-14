@@ -14,6 +14,7 @@ import com.maxsoft.application.repo.EmpresaRepo;
 import java.text.SimpleDateFormat;
 import com.maxsoft.application.modelo.Cliente;
 import com.maxsoft.application.modelo.Delivery;
+import com.maxsoft.application.modelo.DetalleFacturaDeVenta;
 import com.maxsoft.application.modelo.DetalleLiquidacionDelivery;
 import com.maxsoft.application.modelo.FacturaDeVenta;
 import com.maxsoft.application.modelo.LiquidacionDelivery;
@@ -362,6 +363,85 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             h.append("<hr><div>Observación:</div><div>").append(esc(l.getObservacion())).append("</div>");
         }
         h.append("<hr><div class='f'>Firma del motorista</div><div class='f'>Recibido por (cajero)</div></body></html>");
+        return h.toString();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String generarHojaRutaHtml(Integer codigoDelivery) {
+
+        Delivery motorista = deliveryRepo.findById(codigoDelivery)
+                .orElseThrow(() -> new IllegalArgumentException("Motorista #" + codigoDelivery + " no encontrado."));
+        List<FacturaDeVenta> enRuta = liquidacionRepo.findPendientes(codigoDelivery, ESTADO_FACTURA_DELIVERY).stream()
+                .filter(f -> com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())
+                        == com.maxsoft.application.enums.EstadoEntrega.EN_RUTA)
+                .sorted(java.util.Comparator.comparing(LiquidacionDeliveryServiceImpl::salida,
+                        java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .toList();
+        if (enRuta.isEmpty()) {
+            throw new IllegalStateException(motorista.getNombre() + " no tiene pedidos en ruta.");
+        }
+        SimpleDateFormat hora = new SimpleDateFormat("hh:mm a");
+
+        StringBuilder h = encabezadoTicket("Hoja de ruta " + motorista.getNombre());
+        h.append("<hr><div class='c b g'>HOJA DE RUTA</div><table>")
+                .append(fila("Motorista:", "<b>" + esc(motorista.getNombre()) + "</b>", false))
+                .append(fila("Impresa:", new SimpleDateFormat("dd/MM/yyyy hh:mm a").format(new Date()), false))
+                .append("</table>");
+
+        BigDecimal aCobrar = BigDecimal.ZERO;
+        BigDecimal fiado = BigDecimal.ZERO;
+        BigDecimal devueltas = BigDecimal.ZERO;
+        int n = 0;
+        for (FacturaDeVenta f : enRuta) {
+            n++;
+            boolean esFiado = esFiado(f);
+            BigDecimal monto = netoFactura(f);
+            h.append("<hr><table><tr><td class='b g'>").append(n).append(". #").append(f.getCodigo())
+                    .append("</td><td class='r'>").append(salida(f) != null ? hora.format(salida(f)) : "")
+                    .append("</td></tr></table>");
+            if (f.getNombreCliente() != null && !f.getNombreCliente().isBlank()) {
+                h.append("<div>Cliente: ").append(esc(f.getNombreCliente())).append("</div>");
+            }
+            if (f.getDireccion() != null && !f.getDireccion().isBlank()) {
+                h.append("<div class='b'>Dir: ").append(esc(f.getDireccion())).append("</div>");
+            }
+            h.append("<table>");
+            if (f.getDetalleFacturaDeVentaCollection() != null) {
+                for (DetalleFacturaDeVenta d : f.getDetalleFacturaDeVentaCollection()) {
+                    String cant = d.getCantidad() != null ? d.getCantidad().stripTrailingZeros().toPlainString() : "";
+                    h.append("<tr><td>").append(cant).append(" ").append(esc(d.getDescripcionArticulo()))
+                            .append("</td><td class='r'>").append(String.format("%,.2f", valor(d.getTotal())))
+                            .append("</td></tr>");
+                }
+            }
+            if (esFiado) {
+                fiado = fiado.add(monto);
+                h.append(fila("FIADO (no cobra):", "RD$ " + String.format("%,.2f", monto), true));
+            } else {
+                aCobrar = aCobrar.add(monto);
+                h.append(fila("COBRAR:", "RD$ " + String.format("%,.2f", monto), true));
+                BigDecimal pagaCon = f.getPagaCon();
+                if (pagaCon != null && pagaCon.compareTo(monto) > 0) {
+                    BigDecimal devuelta = pagaCon.subtract(monto);
+                    devueltas = devueltas.add(devuelta);
+                    h.append(fila("Paga con:", "RD$ " + String.format("%,.2f", pagaCon), false))
+                            .append(fila("Lleva devuelta:", "RD$ " + String.format("%,.2f", devuelta), true));
+                }
+            }
+            h.append("</table><div>[ ] Entregado &nbsp; [ ] Regresó</div>");
+        }
+
+        h.append("<hr><table>")
+                .append(fila("Pedidos:", String.valueOf(n), false))
+                .append(fila("Total a cobrar:", "RD$ " + String.format("%,.2f", aCobrar), true));
+        if (fiado.signum() > 0) {
+            h.append(fila("Fiado:", "RD$ " + String.format("%,.2f", fiado), false));
+        }
+        if (devueltas.signum() > 0) {
+            h.append(fila("Devuelta que lleva:", "RD$ " + String.format("%,.2f", devueltas), true));
+        }
+        h.append("</table><div class='f'>Firma del motorista</div></body></html>");
         return h.toString();
     }
 
@@ -876,6 +956,29 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     @Transactional(readOnly = true)
     public BigDecimal getDeudaMotorista(Integer codigoDelivery) {
         return codigoDelivery == null ? BigDecimal.ZERO : valor(cuentaMotoristaRepo.saldo(codigoDelivery));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Integer, com.maxsoft.application.dto.PromedioEntregaDTO> getPromediosEntregaHoy() {
+        Date hoy = Date.from(java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        Map<Integer, List<Long>> tiempos = new LinkedHashMap<>();
+        for (Object[] fila : liquidacionRepo.findEntregasDesde(hoy)) {
+            Date salida = fila[1] != null ? (Date) fila[1] : (Date) fila[2];
+            Date entrega = (Date) fila[3];
+            if (salida != null && entrega != null) {
+                tiempos.computeIfAbsent((Integer) fila[0], k -> new ArrayList<>())
+                        .add((entrega.getTime() - salida.getTime()) / 60_000L);
+            }
+        }
+        Map<Integer, com.maxsoft.application.dto.PromedioEntregaDTO> promedios = new LinkedHashMap<>();
+        tiempos.forEach((motorista, lista) -> {
+            com.maxsoft.application.dto.PromedioEntregaDTO p = com.maxsoft.application.dto.PromedioEntregaDTO.de(lista);
+            if (p != null) {
+                promedios.put(motorista, p);
+            }
+        });
+        return promedios;
     }
 
     @Override

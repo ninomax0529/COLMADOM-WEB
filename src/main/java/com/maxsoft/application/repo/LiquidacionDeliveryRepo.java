@@ -45,6 +45,16 @@ public interface LiquidacionDeliveryRepo extends JpaRepository<LiquidacionDelive
             @Param("estado") Integer codigoEstadoDelivery);
 
     /**
+     * Pedidos marcados entregados desde una fecha (liquidados o no), no anulados.
+     * Cada fila: { codigo del motorista, fechaSalida, fechaCreacion, fechaEntrega }.
+     */
+    @Query("select f.delivery.codigo, f.fechaSalida, f.fechaCreacion, f.fechaEntrega from FacturaDeVenta f "
+            + "where f.delivery is not null and f.estadoEntrega = 'ENTREGADO' "
+            + "and f.fechaEntrega >= :desde "
+            + "and (f.anulada is null or f.anulada = false)")
+    List<Object[]> findEntregasDesde(@Param("desde") Date desde);
+
+    /**
      * Facturas con motorista en un rango de fechas ([desde, hasta) ), cada una
      * con su línea de liquidación vigente (null si todavía no se liquidó o si
      * su liquidación se anuló). Cada fila es un Object[] { FacturaDeVenta,

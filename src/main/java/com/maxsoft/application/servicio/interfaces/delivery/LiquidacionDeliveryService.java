@@ -20,6 +20,9 @@ public interface LiquidacionDeliveryService {
     /** Todos los pedidos sin liquidar, de todos los motoristas, los más viejos primero (monitor). */
     List<com.maxsoft.application.dto.PedidoEnCalleDTO> getPedidosEnCalle();
 
+    /** Código de motorista -> tiempo promedio de entrega de hoy (solo los que entregaron algo). */
+    Map<Integer, com.maxsoft.application.dto.PromedioEntregaDTO> getPromediosEntregaHoy();
+
     // SEGUIMIENTO DE LA ENTREGA (solo pedidos sin liquidar; ver EstadoEntrega)
 
     /** El motorista entregó el pedido: se detiene el reloj. */
@@ -42,6 +45,12 @@ public interface LiquidacionDeliveryService {
 
     /** Ticket (HTML de 80 mm) del comprobante de una liquidación, listo para imprimir. */
     String generarComprobanteHtml(Integer codigoLiquidacion);
+
+    /**
+     * Hoja de ruta (HTML de 80 mm) con los pedidos en ruta del motorista:
+     * dirección, artículos, lo que debe cobrar y la devuelta que lleva.
+     */
+    String generarHojaRutaHtml(Integer codigoDelivery);
 
     /**
      * Deliveries realizados en un rango de fechas con su estado: PENDIENTE

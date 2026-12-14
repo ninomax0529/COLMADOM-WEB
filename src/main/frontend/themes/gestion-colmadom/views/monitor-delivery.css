@@ -70,6 +70,11 @@
     font-weight: 600;
     color: #d1fae5;
 }
+.md-vista .md-motorista-promedio {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #f6e7b0;
+}
 .md-vista .md-deuda {
     padding: 4px 10px;
     border-radius: 8px;
