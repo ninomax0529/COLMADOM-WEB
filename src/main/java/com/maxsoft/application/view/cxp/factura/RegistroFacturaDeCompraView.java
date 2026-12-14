@@ -660,8 +660,7 @@ public class RegistroFacturaDeCompraView extends VerticalLayout {
             limpiarFormulario();
 
         } catch (IllegalStateException | IllegalArgumentException ex) {
-            Notification.show(ex.getMessage(), 5000, Position.MIDDLE)
-                    .addThemeVariants(NotificationVariant.LUMO_WARNING);
+            ClaseUtil.mostrarErrorNegocio(ex.getMessage());
         } catch (Exception e) {
             log.error("Error inesperado", e);
             Notification.show("Error al guardar la factura de compra: " + e.getMessage(), 4000, Position.TOP_CENTER)

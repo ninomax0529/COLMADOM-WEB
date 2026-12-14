@@ -228,6 +228,12 @@ public class RecepcionMercanciaView extends VerticalLayout {
 
         txtDocOrigen.setWidth("180px");
         txtDocOrigen.setMaxLength(50);
+        txtDocOrigen.setRequiredIndicatorVisible(true);
+        txtDocOrigen.addValueChangeListener(e -> {
+            if (e.getValue() != null && !e.getValue().isBlank()) {
+                txtDocOrigen.setInvalid(false);
+            }
+        });
 
         cbAlmacenDestino.setItems(almacenService.getLista());
         cbAlmacenDestino.setItemLabelGenerator(Almacen::getNombre);
@@ -704,6 +710,17 @@ public class RecepcionMercanciaView extends VerticalLayout {
             cbSuplidor.focus();
             return;
         }
+        // Sin orden de compra el número del conduce / NCF es el número de la recepción
+        if (cbOrdenCompra.getValue() == null
+                && (txtDocOrigen.getValue() == null || txtDocOrigen.getValue().isBlank())) {
+            ClaseUtil.mostrarNotificacion("Digite el número del conduce o NCF del proveedor",
+                    NotificationVariant.LUMO_WARNING);
+            txtDocOrigen.setInvalid(true);
+            txtDocOrigen.setErrorMessage("Obligatorio");
+            txtDocOrigen.focus();
+            return;
+        }
+        txtDocOrigen.setInvalid(false);
         if (cbAlmacenDestino.isEmpty()) {
             ClaseUtil.mostrarNotificacion("Seleccione el almacén destino", NotificationVariant.LUMO_WARNING);
             cbAlmacenDestino.focus();
@@ -822,7 +839,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
                 rec.setOrdenCompra(oc);
                 rec.setNumeroOc(oc.getCodigo().toString());
             } else {
-                rec.setNumeroDocumento(txtDocOrigen.getValue());
+                rec.setNumeroDocumento(txtDocOrigen.getValue().trim());
             }
 
             BigDecimal sub = BigDecimal.ZERO;

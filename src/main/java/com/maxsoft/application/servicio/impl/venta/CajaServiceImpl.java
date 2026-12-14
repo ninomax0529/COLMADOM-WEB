@@ -195,9 +195,8 @@ public class CajaServiceImpl implements CajaService {
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
         BigDecimal disponible = calcularResumen(turno).getEfectivoEsperado();
         if (monto.compareTo(disponible) > 0) {
-            throw new IllegalStateException("Efectivo insuficiente en caja para " + operacion
-                    + ": se necesitan RD$ " + String.format("%,.2f", monto)
-                    + " y en la gaveta hay RD$ " + String.format("%,.2f", disponible.max(BigDecimal.ZERO)) + ".");
+            throw new com.maxsoft.application.servicio.interfaces.venta.EfectivoInsuficienteException(
+                    operacion, monto, disponible);
         }
     }
 

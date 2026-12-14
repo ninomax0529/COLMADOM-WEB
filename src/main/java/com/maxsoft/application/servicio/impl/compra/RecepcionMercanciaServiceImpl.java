@@ -274,6 +274,12 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     public RecepcionMercancia procesarRecepcion(RecepcionMercancia recepcion) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION);
 
+        // Sin número de documento la recepción no se puede buscar ni cuadrar con el proveedor
+        if (recepcion.getNumeroDocumento() == null || recepcion.getNumeroDocumento().isBlank()) {
+            throw new IllegalArgumentException("Digite el número del conduce o NCF del proveedor.");
+        }
+        recepcion.setNumeroDocumento(recepcion.getNumeroDocumento().trim());
+
         // 1. Asignar la relación bidireccional en el detalle
         if (recepcion.getDetalleRecepcionMercanciaCollection() != null) {
 

@@ -529,8 +529,7 @@ public class RegistroReciboDeEgresoView extends VerticalLayout {
             ClaseUtil.mostrarNotificacion("Recibo de egreso #" + guardado.getCodigo() + " guradado exitosamente", NotificationVariant.LUMO_SUCCESS, 3000);
 
         } catch (IllegalStateException | IllegalArgumentException ex) {
-            Notification.show(ex.getMessage(), 5000, Position.MIDDLE)
-                    .addThemeVariants(NotificationVariant.LUMO_WARNING);
+            ClaseUtil.mostrarErrorNegocio(ex.getMessage());
         } catch (Exception e) {
             log.error("Error inesperado", e);
             ClaseUtil.mostrarNotificacion("Error al guardar el recibo de egreso:", NotificationVariant.LUMO_ERROR, 3000);
