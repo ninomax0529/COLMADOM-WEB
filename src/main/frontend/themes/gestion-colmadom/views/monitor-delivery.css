@@ -93,22 +93,67 @@
 .md-vista .md-pedido {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     padding: 8px 12px;
     border-radius: 10px;
     border: 1px solid var(--lumo-contrast-10pct);
     border-left: 6px solid;
     background: #ffffff;
-    cursor: pointer;
     transition: transform 0.1s, box-shadow 0.1s;
 }
 .md-vista .md-pedido:hover {
     transform: translateY(-1px);
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
 }
+.md-vista .md-pedido-cuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: pointer;
+}
 .md-vista .md-pedido.md-verde { border-left-color: #16a34a; }
 .md-vista .md-pedido.md-amarillo { border-left-color: #eab308; background: #fffbeb; }
 .md-vista .md-pedido.md-rojo { border-left-color: #dc2626; background: #fef2f2; }
+.md-vista .md-pedido.md-entregado { border-left-color: #2563eb; background: #eff6ff; }
+.md-vista .md-pedido.md-devuelto { border-left-color: #7c3aed; background: #f5f3ff; }
+
+.md-vista .md-pedido-devuelta {
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: #92400e;
+}
+.md-vista .md-pedido-motivo {
+    font-style: italic;
+    font-size: 0.9rem;
+    color: #5b21b6;
+}
+.md-vista .md-pedido-botones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.md-vista .md-pedido-botones vaadin-button.md-btn-anular {
+    flex: 1 1 100%;
+    background: #fdecea;
+    color: #b3261e;
+}
+.md-vista .md-pedido-botones vaadin-button {
+    flex: 1 1 0;
+    margin: 0;
+    font-weight: 700;
+}
+.md-vista .md-btn-entregado {
+    background: #16a34a;
+    color: #ffffff;
+}
+.md-vista .md-btn-regreso {
+    background: #ede9fe;
+    color: #5b21b6;
+}
+.md-vista .md-btn-secundario {
+    background: var(--lumo-contrast-5pct);
+    color: var(--lumo-body-text-color);
+}
 
 .md-vista .md-pedido-fila {
     display: flex;
@@ -133,6 +178,8 @@
 .md-vista .md-reloj.md-verde { background: #16a34a; }
 .md-vista .md-reloj.md-amarillo { background: #eab308; color: #422006; }
 .md-vista .md-reloj.md-rojo { background: #dc2626; }
+.md-vista .md-reloj.md-entregado { background: #2563eb; }
+.md-vista .md-reloj.md-devuelto { background: #7c3aed; }
 .md-vista .md-pedido-direccion {
     font-weight: 700;
     font-size: 1rem;
@@ -169,6 +216,17 @@
 .md-vista .md-btn-whatsapp {
     background: #25d366;
     color: #ffffff;
+}
+
+/* ---------- Motivos rápidos del regreso (diálogo) ---------- */
+.md-motivos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.md-motivos .dc-rapido {
+    font-family: inherit;
+    margin: 0;
 }
 
 /* ---------- Detalle del pedido (diálogo) ---------- */

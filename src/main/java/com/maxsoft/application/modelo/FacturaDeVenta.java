@@ -61,6 +61,23 @@ public class FacturaDeVenta implements Serializable {
     @Size(max = 150)
     @Column(name = "direccion")
     private String direccion;
+    /** Seguimiento del delivery: null/EN_RUTA, ENTREGADO o DEVUELTO (ver EstadoEntrega). */
+    @Column(name = "estado_entrega", length = 12)
+    private String estadoEntrega;
+    /** Hora en que salió (null = fechaCreacion); cambia al reenviar. */
+    @Column(name = "fecha_salida")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date fechaSalida;
+    @Column(name = "fecha_entrega")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date fechaEntrega;
+    /** Con cuánto dijo el cliente que paga (devuelta que lleva el motorista). */
+    @Column(name = "paga_con", precision = 12, scale = 2)
+    private java.math.BigDecimal pagaCon;
+    @Column(name = "observacion_entrega", length = 200)
+    private String observacionEntrega;
+    @Column(name = "usuario_entrega", length = 60)
+    private String usuarioEntrega;
     @Column(name = "fecha_actualizacion")
     @Temporal(TemporalType.TIMESTAMP)
     private Date fechaActualizacion;
@@ -430,6 +447,54 @@ public class FacturaDeVenta implements Serializable {
 
     public void setDireccion(String direccion) {
         this.direccion = direccion;
+    }
+
+    public String getEstadoEntrega() {
+        return estadoEntrega;
+    }
+
+    public void setEstadoEntrega(String estadoEntrega) {
+        this.estadoEntrega = estadoEntrega;
+    }
+
+    public Date getFechaSalida() {
+        return fechaSalida;
+    }
+
+    public void setFechaSalida(Date fechaSalida) {
+        this.fechaSalida = fechaSalida;
+    }
+
+    public Date getFechaEntrega() {
+        return fechaEntrega;
+    }
+
+    public void setFechaEntrega(Date fechaEntrega) {
+        this.fechaEntrega = fechaEntrega;
+    }
+
+    public java.math.BigDecimal getPagaCon() {
+        return pagaCon;
+    }
+
+    public void setPagaCon(java.math.BigDecimal pagaCon) {
+        this.pagaCon = pagaCon;
+    }
+
+    public String getObservacionEntrega() {
+        return observacionEntrega;
+    }
+
+    public void setObservacionEntrega(String observacionEntrega) {
+        this.observacionEntrega = observacionEntrega;
+    }
+
+    public String getUsuarioEntrega() {
+        return usuarioEntrega;
+    }
+
+    public void setUsuarioEntrega(String usuarioEntrega) {
+        this.usuarioEntrega = usuarioEntrega;
     }
     
 

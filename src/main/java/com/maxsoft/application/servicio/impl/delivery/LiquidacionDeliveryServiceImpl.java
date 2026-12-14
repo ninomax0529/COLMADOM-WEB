@@ -146,8 +146,117 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                 esFiado(f) ? PedidoDeliveryDTO.FIADO : PedidoDeliveryDTO.CONTADO,
                 netoFactura(f),
                 f.getCliente(),
-                f.getFechaCreacion() // con hora; "fecha" es solo el día
-        );
+                salida(f)
+        ).conEstadoEntrega(com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega()));
+    }
+
+    /** Hora en que salió: la del reenvío o, si no, la de la factura ("fecha" es solo el día). */
+    private static Date salida(FacturaDeVenta f) {
+        return f.getFechaSalida() != null ? f.getFechaSalida() : f.getFechaCreacion();
+    }
+
+    // ============================================================
+    // SEGUIMIENTO DE LA ENTREGA (monitor)
+    // ============================================================
+    private FacturaDeVenta pedidoPendiente(Integer codigoFactura) {
+        if (codigoFactura == null) {
+            throw new IllegalArgumentException("Falta el pedido.");
+        }
+        return liquidacionRepo.findPendiente(codigoFactura, ESTADO_FACTURA_DELIVERY)
+                .orElseThrow(() -> new IllegalStateException("El pedido #" + codigoFactura
+                        + " ya fue liquidado, se anuló o no es de delivery."));
+    }
+
+    private void cambiarEstado(FacturaDeVenta f, com.maxsoft.application.enums.EstadoEntrega nuevo, String usuario) {
+        com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega()).validarCambio(nuevo, f.getCodigo());
+        f.setEstadoEntrega(nuevo.name());
+        f.setUsuarioEntrega(recortar(usuario, 60));
+        f.setFechaActualizacion(new Date());
+    }
+
+    @Override
+    @Transactional
+    public void marcarEntregado(Integer codigoFactura, String usuario) {
+        FacturaDeVenta f = pedidoPendiente(codigoFactura);
+        cambiarEstado(f, com.maxsoft.application.enums.EstadoEntrega.ENTREGADO, usuario);
+        f.setFechaEntrega(new Date());
+        f.setObservacionEntrega(null);
+    }
+
+    @Override
+    @Transactional
+    public void marcarRegreso(Integer codigoFactura, String motivo, String usuario) {
+        String limpio = com.maxsoft.application.enums.EstadoEntrega.validarMotivo(motivo);
+        FacturaDeVenta f = pedidoPendiente(codigoFactura);
+        cambiarEstado(f, com.maxsoft.application.enums.EstadoEntrega.DEVUELTO, usuario);
+        f.setFechaEntrega(new Date());
+        f.setObservacionEntrega(limpio);
+    }
+
+    @Override
+    @Transactional
+    public void deshacerEntregado(Integer codigoFactura, String usuario) {
+        FacturaDeVenta f = pedidoPendiente(codigoFactura);
+        if (com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())
+                != com.maxsoft.application.enums.EstadoEntrega.ENTREGADO) {
+            throw new IllegalStateException("El pedido #" + codigoFactura + " no está marcado como entregado.");
+        }
+        cambiarEstado(f, com.maxsoft.application.enums.EstadoEntrega.EN_RUTA, usuario);
+        f.setFechaEntrega(null);
+    }
+
+    @Override
+    @Transactional
+    public void reenviar(Integer codigoFactura, Delivery motorista, String usuario) {
+        FacturaDeVenta f = pedidoPendiente(codigoFactura);
+        if (com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())
+                != com.maxsoft.application.enums.EstadoEntrega.DEVUELTO) {
+            throw new IllegalStateException("Solo se reenvía un pedido que regresó.");
+        }
+        cambiarEstado(f, com.maxsoft.application.enums.EstadoEntrega.EN_RUTA, usuario);
+        if (motorista != null) {
+            asignarMotorista(f, motorista);
+        }
+        // El reloj vuelve a empezar; el motivo del regreso se conserva como historial
+        f.setFechaSalida(new Date());
+        f.setFechaEntrega(null);
+    }
+
+    @Override
+    @Transactional
+    public void reasignar(Integer codigoFactura, Delivery motorista, String usuario) {
+        if (motorista == null) {
+            throw new IllegalArgumentException("Elija el motorista que lleva el pedido.");
+        }
+        FacturaDeVenta f = pedidoPendiente(codigoFactura);
+        if (com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())
+                == com.maxsoft.application.enums.EstadoEntrega.ENTREGADO) {
+            throw new IllegalStateException("El pedido #" + codigoFactura
+                    + " ya se entregó: lo liquida el motorista que lo llevó.");
+        }
+        if (f.getDelivery() != null && Objects.equals(f.getDelivery().getCodigo(), motorista.getCodigo())) {
+            throw new IllegalArgumentException("El pedido ya lo lleva " + motorista.getNombre() + ".");
+        }
+        asignarMotorista(f, motorista);
+        f.setUsuarioEntrega(recortar(usuario, 60));
+        f.setFechaActualizacion(new Date());
+    }
+
+    private void asignarMotorista(FacturaDeVenta f, Delivery motorista) {
+        Delivery m = deliveryRepo.findById(motorista.getCodigo())
+                .orElseThrow(() -> new IllegalArgumentException("El motorista no existe."));
+        if (Boolean.FALSE.equals(m.getHabilitado())) {
+            throw new IllegalArgumentException(m.getNombre() + " está deshabilitado.");
+        }
+        f.setDelivery(m);
+        f.setNombreDelivery(m.getNombre());
+    }
+
+    private static String recortar(String s, int max) {
+        if (s == null) {
+            return null;
+        }
+        return s.length() > max ? s.substring(0, max) : s;
     }
 
     @Override
@@ -162,7 +271,11 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                         f.getDireccion(),
                         esFiado(f),
                         netoFactura(f),
-                        f.getFechaCreacion())) // con hora; "fecha" es solo el día
+                        salida(f),
+                        com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega()),
+                        f.getFechaEntrega(),
+                        f.getPagaCon(),
+                        f.getObservacionEntrega()))
                 .sorted(java.util.Comparator.comparing(com.maxsoft.application.dto.PedidoEnCalleDTO::fechaSalida,
                         java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                 .toList();
@@ -402,6 +515,12 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             if (f == null) {
                 throw new IllegalStateException("La factura " + codigo
                         + " ya fue liquidada o no está pendiente para este motorista.");
+            }
+            // Regresó sin entregar: el motorista no cobró nada
+            if (com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())
+                    == com.maxsoft.application.enums.EstadoEntrega.DEVUELTO) {
+                throw new IllegalStateException("El pedido #" + codigo
+                        + " regresó sin entregar: reenvíelo o anule la factura antes de liquidar.");
             }
             aLiquidar.add(f);
         }

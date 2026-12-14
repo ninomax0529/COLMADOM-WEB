@@ -75,4 +75,22 @@ public class PedidoDeliveryDTO implements Serializable {
     public boolean esFiado() {
         return FIADO.equals(tipoPago);
     }
+
+    /** Estado de la entrega (monitor); EN_RUTA si no se ha marcado. */
+    private com.maxsoft.application.enums.EstadoEntrega estadoEntrega =
+            com.maxsoft.application.enums.EstadoEntrega.EN_RUTA;
+
+    public com.maxsoft.application.enums.EstadoEntrega getEstadoEntrega() {
+        return estadoEntrega;
+    }
+
+    public PedidoDeliveryDTO conEstadoEntrega(com.maxsoft.application.enums.EstadoEntrega estado) {
+        this.estadoEntrega = estado != null ? estado : com.maxsoft.application.enums.EstadoEntrega.EN_RUTA;
+        return this;
+    }
+
+    /** Regresó sin entregar: no se puede liquidar. */
+    public boolean regreso() {
+        return estadoEntrega == com.maxsoft.application.enums.EstadoEntrega.DEVUELTO;
+    }
 }

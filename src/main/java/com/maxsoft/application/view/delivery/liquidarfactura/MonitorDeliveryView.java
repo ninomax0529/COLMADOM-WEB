@@ -1,10 +1,11 @@
 package com.maxsoft.application.view.delivery.liquidarfactura;
 
 import com.maxsoft.application.dto.PedidoEnCalleDTO;
+import com.maxsoft.application.enums.EstadoEntrega;
+import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Delivery;
 import com.maxsoft.application.modelo.DetalleFacturaDeVenta;
 import com.maxsoft.application.seguridad.AccesoVista;
-import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.servicio.interfaces.cxc.FacturaDeVentaService;
 import com.maxsoft.application.servicio.interfaces.delivery.DeliveryService;
 import com.maxsoft.application.servicio.interfaces.delivery.LiquidacionDeliveryService;
@@ -12,6 +13,7 @@ import com.maxsoft.application.view.componente.EstiloConsulta;
 import com.maxsoft.application.view.venta.cajaChica.DialogoCajaEstilo;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.DetachEvent;
+import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -37,6 +39,7 @@ import com.vaadin.flow.router.QueryParameters;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.shared.Registration;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -47,12 +50,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.text.Normalizer;
 
 /**
  * Tablero en vivo de los deliveries: una columna por motorista con los
- * pedidos que tiene en la calle (sin liquidar) y el tiempo que llevan fuera.
- * Se actualiza solo cada 30 segundos.
+ * pedidos sin liquidar. Cada pedido se marca Entregado o Regresó, se reenvía
+ * o se pasa a otro motorista. Se actualiza solo cada 30 segundos.
  */
 @PageTitle("Monitor de Deliveries")
 @com.maxsoft.application.seguridad.RequierePermiso(Permiso.DELIVERY_MONITOR)
@@ -67,6 +69,13 @@ public class MonitorDeliveryView extends VerticalLayout {
     /** Desde estos minutos fuera el pedido va en rojo. */
     static final long MINUTOS_ROJO = 40;
     private static final int REFRESCO_MS = 30_000;
+    /** Motivos frecuentes cuando un pedido regresa (botones rápidos). */
+    private static final List<String> MOTIVOS_REGRESO = List.of(
+            "No estaba en casa", "Dirección equivocada", "No quiso el pedido", "No tenía dinero");
+
+    /** Quien está conectado: queda en el pedido al cambiar su estado. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.SesionUsuario sesion;
 
     private final LiquidacionDeliveryService liquidacionService;
     private final DeliveryService deliveryService;
@@ -99,7 +108,7 @@ public class MonitorDeliveryView extends VerticalLayout {
 
         filtroMotorista.setPlaceholder("Todos los motoristas");
         filtroMotorista.setClearButtonVisible(true);
-        filtroMotorista.setItemLabelGenerator(d -> d.getNombre() != null ? d.getNombre() : "Motorista " + d.getCodigo());
+        filtroMotorista.setItemLabelGenerator(MonitorDeliveryView::nombre);
         filtroMotorista.setPrefixComponent(VaadinIcon.TRUCK.create());
         filtroMotorista.setWidth("260px");
         filtroMotorista.addValueChangeListener(e -> pintar());
@@ -174,6 +183,15 @@ public class MonitorDeliveryView extends VerticalLayout {
         pintar();
     }
 
+    /** Orden dentro de la columna: en ruta (más viejo primero), los que regresaron y los entregados. */
+    static int ordenEstado(EstadoEntrega e) {
+        return switch (e) {
+            case EN_RUTA -> 0;
+            case DEVUELTO -> 1;
+            case ENTREGADO -> 2;
+        };
+    }
+
     private void pintar() {
         long ahora = System.currentTimeMillis();
         String buscar = normalizar(txtBuscar.getValue());
@@ -181,23 +199,21 @@ public class MonitorDeliveryView extends VerticalLayout {
 
         // Pedidos de cada motorista (ya vienen los más viejos primero)
         Map<Integer, List<PedidoEnCalleDTO>> porMotorista = new LinkedHashMap<>();
-        for (PedidoEnCalleDTO p : pedidos) {
-            porMotorista.computeIfAbsent(p.codigoMotorista(), k -> new ArrayList<>()).add(p);
-        }
+        pedidos.stream()
+                .sorted(Comparator.comparingInt((PedidoEnCalleDTO p) -> ordenEstado(p.estado())))
+                .forEach(p -> porMotorista.computeIfAbsent(p.codigoMotorista(), k -> new ArrayList<>()).add(p));
 
-        pintarResumen(ahora, porMotorista);
+        pintarResumen(ahora);
 
-        // Habilitados, más los deshabilitados que todavía tienen pedidos en la calle
+        // Habilitados, más los deshabilitados que todavía tienen pedidos sin liquidar
         List<Delivery> columnas = motoristas.stream()
                 .filter(d -> !Boolean.FALSE.equals(d.getHabilitado()) || porMotorista.containsKey(d.getCodigo()))
                 .filter(d -> soloMotorista == null || Objects.equals(d.getCodigo(), soloMotorista.getCodigo()))
                 .sorted(Comparator
-                        // Los que tienen el pedido más viejo primero; los libres al final
-                        .comparingLong((Delivery d) -> {
-                            List<PedidoEnCalleDTO> l = porMotorista.get(d.getCodigo());
-                            return l == null ? Long.MAX_VALUE : -l.get(0).minutosFuera(ahora);
-                        })
-                        .thenComparing(d -> d.getNombre() != null ? d.getNombre() : ""))
+                        // Primero quien tiene el pedido en ruta más viejo; luego los que solo
+                        // tienen entregados o regresados; los libres al final
+                        .comparingLong((Delivery d) -> claveOrden(porMotorista.get(d.getCodigo()), ahora))
+                        .thenComparing(MonitorDeliveryView::nombre))
                 .toList();
 
         tablero.removeAll();
@@ -220,28 +236,51 @@ public class MonitorDeliveryView extends VerticalLayout {
         }
     }
 
-    private void pintarResumen(long ahora, Map<Integer, List<PedidoEnCalleDTO>> porMotorista) {
-        BigDecimal total = BigDecimal.ZERO;
-        BigDecimal efectivo = BigDecimal.ZERO;
-        long masViejo = 0;
+    private static long claveOrden(List<PedidoEnCalleDTO> suyos, long ahora) {
+        if (suyos == null || suyos.isEmpty()) {
+            return Long.MAX_VALUE;
+        }
+        long masViejo = suyos.stream().filter(PedidoEnCalleDTO::enRuta)
+                .mapToLong(p -> p.minutosFuera(ahora)).max().orElse(-1);
+        return masViejo >= 0 ? -masViejo : Long.MAX_VALUE - 1;
+    }
+
+    private void pintarResumen(long ahora) {
+        BigDecimal porLiquidar = BigDecimal.ZERO;
+        int enRuta = 0;
+        int entregados = 0;
+        int regresaron = 0;
+        long masViejo = -1;
+        java.util.Set<Integer> ocupados = new java.util.HashSet<>();
         for (PedidoEnCalleDTO p : pedidos) {
-            total = total.add(valor(p.monto()));
-            if (!p.fiado()) {
-                efectivo = efectivo.add(valor(p.monto()));
+            switch (p.estado()) {
+                case EN_RUTA -> {
+                    enRuta++;
+                    ocupados.add(p.codigoMotorista());
+                    masViejo = Math.max(masViejo, p.minutosFuera(ahora));
+                    porLiquidar = porLiquidar.add(valor(p.monto()));
+                }
+                case ENTREGADO -> {
+                    entregados++;
+                    porLiquidar = porLiquidar.add(valor(p.monto()));
+                }
+                case DEVUELTO -> regresaron++;
             }
-            masViejo = Math.max(masViejo, p.minutosFuera(ahora));
         }
         long habilitados = motoristas.stream().filter(d -> !Boolean.FALSE.equals(d.getHabilitado())).count();
 
         resumen.removeAll();
         resumen.add(
-                tarjeta("En la calle", pedidos.size() + (pedidos.size() == 1 ? " pedido" : " pedidos"),
+                tarjeta("En la calle", enRuta + (enRuta == 1 ? " pedido" : " pedidos"),
                         "fv-tarjeta-total", VaadinIcon.TRUCK),
-                tarjeta("Monto en la calle", EstiloConsulta.moneda(total), "fv-tarjeta-pagado", VaadinIcon.WALLET),
-                tarjeta("Contado por cobrar", EstiloConsulta.moneda(efectivo), "fv-tarjeta-pagado", VaadinIcon.MONEY),
-                tarjeta("Motoristas ocupados", porMotorista.size() + " de " + Math.max(habilitados, porMotorista.size()),
+                tarjeta("Entregados por liquidar", String.valueOf(entregados), "fv-tarjeta-saldada",
+                        VaadinIcon.CHECK_CIRCLE),
+                tarjeta("Regresaron", String.valueOf(regresaron),
+                        regresaron > 0 ? "fv-tarjeta-devuelto" : "fv-tarjeta-saldada", VaadinIcon.ARROW_BACKWARD),
+                tarjeta("Monto por liquidar", EstiloConsulta.moneda(porLiquidar), "fv-tarjeta-pagado", VaadinIcon.WALLET),
+                tarjeta("Motoristas en la calle", ocupados.size() + " de " + Math.max(habilitados, ocupados.size()),
                         "fv-tarjeta-total", VaadinIcon.USERS),
-                tarjeta("Pedido más viejo", pedidos.isEmpty() ? "—" : tiempo(masViejo),
+                tarjeta("Pedido más viejo", masViejo < 0 ? "—" : tiempo(masViejo),
                         masViejo >= MINUTOS_ROJO ? "fv-tarjeta-pendiente" : "fv-tarjeta-saldada", VaadinIcon.CLOCK));
     }
 
@@ -252,18 +291,17 @@ public class MonitorDeliveryView extends VerticalLayout {
             long ahora) {
         Div col = new Div();
         col.addClassName("md-motorista");
-        if (suyos.isEmpty()) {
+        long enRuta = suyos.stream().filter(PedidoEnCalleDTO::enRuta).count();
+        if (enRuta == 0) {
             col.addClassName("md-libre");
         }
 
-        // Cabecera: nombre, cantidad y monto
+        // Cabecera: nombre y resumen
         Icon ic = VaadinIcon.TRUCK.create();
         ic.addClassName("md-motorista-icono");
-        Span nombre = new Span(d.getNombre() != null ? d.getNombre() : "Motorista " + d.getCodigo());
+        Span nombre = new Span(nombre(d));
         nombre.addClassName("md-motorista-nombre");
-        BigDecimal monto = suyos.stream().map(p -> valor(p.monto())).reduce(BigDecimal.ZERO, BigDecimal::add);
-        Span info = new Span(suyos.isEmpty() ? "Libre"
-                : suyos.size() + (suyos.size() == 1 ? " pedido · " : " pedidos · ") + EstiloConsulta.moneda(monto));
+        Span info = new Span(resumenMotorista(suyos));
         info.addClassName("md-motorista-info");
         Div textos = new Div(nombre, info);
         textos.addClassName("md-motorista-textos");
@@ -292,7 +330,8 @@ public class MonitorDeliveryView extends VerticalLayout {
         // Acciones
         Div acciones = new Div();
         acciones.addClassName("md-acciones");
-        if (!suyos.isEmpty() && AccesoVista.tienePermiso(Permiso.DELIVERY_LIQUIDAR)) {
+        boolean hayLiquidable = suyos.stream().anyMatch(p -> p.estado() != EstadoEntrega.DEVUELTO);
+        if (hayLiquidable && AccesoVista.tienePermiso(Permiso.DELIVERY_LIQUIDAR)) {
             Button liquidar = new Button("Liquidar", VaadinIcon.CHECK_CIRCLE.create(), e -> irALiquidar(d));
             liquidar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
             acciones.add(liquidar);
@@ -313,13 +352,38 @@ public class MonitorDeliveryView extends VerticalLayout {
         return col;
     }
 
+    /** "2 en ruta · 1 entregado · RD$ 1,250.00" o "Libre". */
+    private static String resumenMotorista(List<PedidoEnCalleDTO> suyos) {
+        if (suyos.isEmpty()) {
+            return "Libre";
+        }
+        long enRuta = suyos.stream().filter(p -> p.estado() == EstadoEntrega.EN_RUTA).count();
+        long entregados = suyos.stream().filter(p -> p.estado() == EstadoEntrega.ENTREGADO).count();
+        long regresaron = suyos.stream().filter(p -> p.estado() == EstadoEntrega.DEVUELTO).count();
+        BigDecimal monto = suyos.stream().filter(p -> p.estado() != EstadoEntrega.DEVUELTO)
+                .map(p -> valor(p.monto())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<String> partes = new ArrayList<>();
+        if (enRuta > 0) {
+            partes.add(enRuta + " en ruta");
+        }
+        if (entregados > 0) {
+            partes.add(entregados + (entregados == 1 ? " entregado" : " entregados"));
+        }
+        if (regresaron > 0) {
+            partes.add(regresaron + " regresó");
+        }
+        if (monto.signum() > 0) {
+            partes.add(EstiloConsulta.moneda(monto));
+        }
+        return String.join(" · ", partes);
+    }
+
     private Div tarjetaPedido(PedidoEnCalleDTO p, Delivery motorista, long ahora) {
-        long min = p.minutosFuera(ahora);
-        String color = min >= MINUTOS_ROJO ? "md-rojo" : min >= MINUTOS_AMARILLO ? "md-amarillo" : "md-verde";
+        String color = claseColor(p, ahora);
 
         Span numero = new Span("#" + p.codigoFactura());
         numero.addClassName("md-pedido-numero");
-        Span reloj = new Span(p.fechaSalida() == null ? "—" : tiempo(min));
+        Span reloj = new Span(textoReloj(p, ahora));
         reloj.addClassNames("md-reloj", color);
         Div fila1 = new Div(numero, reloj);
         fila1.addClassName("md-pedido-fila");
@@ -336,11 +400,201 @@ public class MonitorDeliveryView extends VerticalLayout {
         Div fila3 = new Div(cliente, pago, monto);
         fila3.addClassName("md-pedido-fila");
 
-        Div tarjeta = new Div(fila1, donde, fila3);
+        // Solo esta parte abre el detalle (los botones de abajo no)
+        Div cuerpo = new Div(fila1, donde, fila3);
+        cuerpo.addClassName("md-pedido-cuerpo");
+        cuerpo.getElement().setAttribute("title", "Ver el detalle del pedido");
+        cuerpo.addClickListener(e -> abrirDetalle(p, motorista));
+
+        BigDecimal devuelta = p.devuelta();
+        if (devuelta != null && p.estado() == EstadoEntrega.EN_RUTA) {
+            Span lleva = new Span("Lleva devuelta " + EstiloConsulta.moneda(devuelta)
+                    + " (paga con " + EstiloConsulta.moneda(p.pagaCon()) + ")");
+            lleva.addClassName("md-pedido-devuelta");
+            cuerpo.add(lleva);
+        }
+        if (p.estado() == EstadoEntrega.DEVUELTO && p.observacion() != null) {
+            Span motivo = new Span("Motivo: " + p.observacion());
+            motivo.addClassName("md-pedido-motivo");
+            cuerpo.add(motivo);
+        }
+
+        Div tarjeta = new Div(cuerpo);
         tarjeta.addClassNames("md-pedido", color);
-        tarjeta.getElement().setAttribute("title", "Ver el detalle del pedido");
-        tarjeta.addClickListener(e -> abrirDetalle(p, motorista));
+        Div botones = botonesEstado(p, motorista);
+        if (botones != null) {
+            tarjeta.add(botones);
+        }
         return tarjeta;
+    }
+
+    /** Clase de color: por tiempo si está en ruta; entregado o regresó si no. */
+    static String claseColor(PedidoEnCalleDTO p, long ahora) {
+        return switch (p.estado()) {
+            case ENTREGADO -> "md-entregado";
+            case DEVUELTO -> "md-devuelto";
+            case EN_RUTA -> {
+                long min = p.minutosFuera(ahora);
+                yield min >= MINUTOS_ROJO ? "md-rojo" : min >= MINUTOS_AMARILLO ? "md-amarillo" : "md-verde";
+            }
+        };
+    }
+
+    private static String textoReloj(PedidoEnCalleDTO p, long ahora) {
+        String hora = p.fechaEntrega() != null ? new SimpleDateFormat("hh:mm a").format(p.fechaEntrega()) : "";
+        return switch (p.estado()) {
+            case ENTREGADO -> "✓ Entregado " + hora
+                    + (p.minutosEntrega() >= 0 ? " · " + tiempo(p.minutosEntrega()) : "");
+            case DEVUELTO -> "↩ Regresó " + hora;
+            case EN_RUTA -> p.fechaSalida() == null ? "—" : tiempo(p.minutosFuera(ahora));
+        };
+    }
+
+    /** Botones según el estado; null si no tiene permiso. */
+    private Div botonesEstado(PedidoEnCalleDTO p, Delivery motorista) {
+        boolean cambiar = AccesoVista.tienePermiso(Permiso.DELIVERY_CAMBIAR_ESTADO);
+        // Un pedido que regresó y el cliente ya no quiere se anula desde aquí
+        boolean anular = p.estado() == EstadoEntrega.DEVUELTO && AccesoVista.tienePermiso(Permiso.VENTA_ANULAR);
+        if (!cambiar && !anular) {
+            return null;
+        }
+        Div fila = new Div();
+        fila.addClassName("md-pedido-botones");
+        if (anular) {
+            Button btnAnular = new Button("Anular factura", VaadinIcon.CLOSE_CIRCLE.create(),
+                    e -> abrirDialogoAnular(p));
+            btnAnular.addClassName("md-btn-anular");
+            fila.add(btnAnular);
+        }
+        if (!cambiar) {
+            return fila;
+        }
+        switch (p.estado()) {
+            case EN_RUTA -> {
+                Button entregado = new Button("Entregado", VaadinIcon.CHECK.create(),
+                        e -> ejecutar(() -> liquidacionService.marcarEntregado(p.codigoFactura(), usuario()),
+                                "Pedido #" + p.codigoFactura() + " entregado"));
+                entregado.addClassName("md-btn-entregado");
+                Button regreso = new Button("Regresó", VaadinIcon.ARROW_BACKWARD.create(),
+                        e -> abrirDialogoRegreso(p));
+                regreso.addClassName("md-btn-regreso");
+                fila.add(entregado, regreso);
+            }
+            case ENTREGADO -> {
+                Button deshacer = new Button("Deshacer entregado", VaadinIcon.ROTATE_LEFT.create(),
+                        e -> ejecutar(() -> liquidacionService.deshacerEntregado(p.codigoFactura(), usuario()),
+                                "Pedido #" + p.codigoFactura() + " otra vez en ruta"));
+                deshacer.addClassName("md-btn-secundario");
+                fila.add(deshacer);
+            }
+            case DEVUELTO -> {
+                Button reenviar = new Button("Reenviar", VaadinIcon.TRUCK.create(),
+                        e -> ejecutar(() -> liquidacionService.reenviar(p.codigoFactura(), null, usuario()),
+                                "Pedido #" + p.codigoFactura() + " reenviado con " + nombre(motorista)));
+                reenviar.addClassName("md-btn-entregado");
+                Button otro = new Button("Con otro motorista", VaadinIcon.EXCHANGE.create(),
+                        e -> abrirDetalle(p, motorista));
+                otro.addClassName("md-btn-secundario");
+                // Reenviar y Con otro motorista van primero; Anular abajo a todo el ancho
+                fila.addComponentAsFirst(otro);
+                fila.addComponentAsFirst(reenviar);
+            }
+        }
+        return fila;
+    }
+
+    // ============================================================
+    // ANULAR UN PEDIDO QUE REGRESÓ
+    // ============================================================
+    private void abrirDialogoAnular(PedidoEnCalleDTO p) {
+        Dialog dialog = new Dialog();
+        dialog.addClassName("dc-dialogo");
+        dialog.setHeaderTitle("Anular factura #" + p.codigoFactura());
+        dialog.setWidth("560px");
+        dialog.setMaxWidth("95vw");
+
+        TextField motivo = new TextField("Motivo de la anulación (obligatorio)");
+        motivo.setWidthFull();
+        motivo.setMaxLength(250);
+        motivo.setValueChangeMode(ValueChangeMode.EAGER);
+        motivo.setValue("Pedido regresó sin entregar"
+                + (p.observacion() != null && !p.observacion().isBlank() ? ": " + p.observacion().trim() : ""));
+        Span aviso = new Span("La mercancía vuelve al inventario y el pedido sale del monitor."
+                + " La anulación no se puede deshacer.");
+        aviso.addClassName("fv-ayuda");
+
+        Div cuerpo = new Div(DialogoCajaEstilo.banda(VaadinIcon.CLOSE_CIRCLE,
+                texto(p.direccion() != null && !p.direccion().isBlank() ? p.direccion() : p.nombreCliente()),
+                EstiloConsulta.moneda(p.monto())), motivo, aviso);
+        cuerpo.addClassName("dc-cuerpo");
+        dialog.add(cuerpo);
+
+        Button cancelar = new Button("Cancelar", e -> dialog.close());
+        cancelar.addClassName("dc-btn-secundario");
+        Button confirmar = new Button("Anular factura", VaadinIcon.CLOSE_CIRCLE.create());
+        confirmar.addClassName("dc-btn-cerrar");
+        confirmar.addThemeVariants(ButtonVariant.LUMO_ERROR);
+        confirmar.addClickListener(e -> {
+            String m = motivo.getValue() != null ? motivo.getValue().trim() : "";
+            if (m.length() < EstadoEntrega.MIN_MOTIVO) {
+                notificar("Escriba el motivo de la anulación.", NotificationVariant.LUMO_WARNING);
+                motivo.focus();
+                return;
+            }
+            if (ejecutar(() -> facturaService.anularVenta(p.codigoFactura(), m, usuario()),
+                    "Factura #" + p.codigoFactura() + " anulada")) {
+                dialog.close();
+            }
+        });
+        dialog.getFooter().add(cancelar, confirmar);
+        dialog.open();
+        motivo.focus();
+    }
+
+    // ============================================================
+    // REGRESÓ SIN ENTREGAR
+    // ============================================================
+    private void abrirDialogoRegreso(PedidoEnCalleDTO p) {
+        Dialog dialog = new Dialog();
+        dialog.addClassName("dc-dialogo");
+        dialog.setHeaderTitle("Pedido #" + p.codigoFactura() + " regresó");
+        dialog.setWidth("560px");
+        dialog.setMaxWidth("95vw");
+
+        TextField motivo = new TextField("¿Por qué regresó? (obligatorio)");
+        motivo.setWidthFull();
+        motivo.setMaxLength(EstadoEntrega.MAX_MOTIVO);
+        motivo.setValueChangeMode(ValueChangeMode.EAGER);
+        Div rapidos = new Div();
+        rapidos.addClassName("md-motivos");
+        for (String m : MOTIVOS_REGRESO) {
+            Button b = new Button(m, e -> motivo.setValue(m));
+            b.addClassName("dc-rapido");
+            rapidos.add(b);
+        }
+        Span aviso = new Span("Mientras esté como «Regresó» no se puede liquidar: reenvíelo o anule la factura.");
+        aviso.addClassName("fv-ayuda");
+
+        Div cuerpo = new Div(DialogoCajaEstilo.banda(VaadinIcon.ARROW_BACKWARD,
+                texto(p.direccion() != null && !p.direccion().isBlank() ? p.direccion() : p.nombreCliente()),
+                EstiloConsulta.moneda(p.monto())), rapidos, motivo, aviso);
+        cuerpo.addClassName("dc-cuerpo");
+        dialog.add(cuerpo);
+
+        Button cancelar = new Button("Cancelar", e -> dialog.close());
+        cancelar.addClassName("dc-btn-secundario");
+        Button confirmar = new Button("Marcar que regresó", VaadinIcon.ARROW_BACKWARD.create());
+        confirmar.addClassName("dc-btn-cerrar");
+        confirmar.addClickListener(e -> {
+            if (ejecutar(() -> liquidacionService.marcarRegreso(p.codigoFactura(), motivo.getValue(), usuario()),
+                    "Pedido #" + p.codigoFactura() + " marcado como regresado")) {
+                dialog.close();
+            }
+        });
+        motivo.addKeyDownListener(Key.ENTER, e -> confirmar.click());
+        dialog.getFooter().add(cancelar, confirmar);
+        dialog.open();
+        motivo.focus();
     }
 
     // ============================================================
@@ -359,20 +613,28 @@ public class MonitorDeliveryView extends VerticalLayout {
         Dialog dialog = new Dialog();
         dialog.addClassName("dc-dialogo");
         dialog.setHeaderTitle("Pedido #" + p.codigoFactura());
-        dialog.setWidth("760px");
+        dialog.setWidth("800px");
         dialog.setMaxWidth("95vw");
 
-        long min = p.minutosFuera(System.currentTimeMillis());
+        long ahora = System.currentTimeMillis();
         Div cuerpo = new Div();
         cuerpo.addClassName("dc-cuerpo");
-        cuerpo.add(DialogoCajaEstilo.banda(VaadinIcon.TRUCK, motorista.getNombre(),
+        cuerpo.add(DialogoCajaEstilo.banda(VaadinIcon.TRUCK, nombre(motorista),
                 texto(p.nombreCliente()) + " · " + (p.fiado() ? "Fiado" : "Contado")));
 
         Div datos = new Div(
                 dato("Dirección", p.direccion() != null && !p.direccion().isBlank() ? p.direccion() : "—"),
+                dato("Estado", textoReloj(p, ahora)),
                 dato("Salió", p.fechaSalida() != null ? new SimpleDateFormat("hh:mm a").format(p.fechaSalida()) : "—"),
-                dato("Tiempo fuera", p.fechaSalida() != null ? tiempo(min) : "—"),
                 dato("Total a cobrar", EstiloConsulta.moneda(p.monto())));
+        if (p.pagaCon() != null && !p.fiado()) {
+            BigDecimal devuelta = p.devuelta();
+            datos.add(dato("Paga con", EstiloConsulta.moneda(p.pagaCon())
+                    + (devuelta != null ? " · devuelta " + EstiloConsulta.moneda(devuelta) : " (exacto)")));
+        }
+        if (p.observacion() != null && p.estado() == EstadoEntrega.DEVUELTO) {
+            datos.add(dato("Motivo del regreso", p.observacion()));
+        }
         datos.addClassName("md-detalle-datos");
         cuerpo.add(datos);
 
@@ -389,13 +651,47 @@ public class MonitorDeliveryView extends VerticalLayout {
             grid.setHeight("320px");
         }
         cuerpo.add(grid);
+
+        // Pasar a otro motorista (en ruta) o reenviar con otro (si regresó)
+        if (p.estado() != EstadoEntrega.ENTREGADO && AccesoVista.tienePermiso(Permiso.DELIVERY_CAMBIAR_ESTADO)) {
+            boolean regreso = p.estado() == EstadoEntrega.DEVUELTO;
+            ComboBox<Delivery> cbOtro = new ComboBox<>(regreso ? "Reenviar con" : "Pasar el pedido a");
+            cbOtro.setItems(motoristas.stream()
+                    .filter(m -> !Boolean.FALSE.equals(m.getHabilitado()))
+                    .filter(m -> !Objects.equals(m.getCodigo(), motorista.getCodigo()))
+                    .toList());
+            cbOtro.setItemLabelGenerator(MonitorDeliveryView::nombre);
+            cbOtro.setPlaceholder("Elija el motorista");
+            cbOtro.setPrefixComponent(VaadinIcon.TRUCK.create());
+            cbOtro.setWidth("320px");
+            Button btnPasar = new Button(regreso ? "Reenviar" : "Reasignar", VaadinIcon.EXCHANGE.create(), e -> {
+                Delivery nuevo = cbOtro.getValue();
+                if (nuevo == null) {
+                    notificar("Elija el motorista.", NotificationVariant.LUMO_WARNING);
+                    return;
+                }
+                boolean ok = regreso
+                        ? ejecutar(() -> liquidacionService.reenviar(p.codigoFactura(), nuevo, usuario()),
+                                "Pedido #" + p.codigoFactura() + " reenviado con " + nombre(nuevo))
+                        : ejecutar(() -> liquidacionService.reasignar(p.codigoFactura(), nuevo, usuario()),
+                                "Pedido #" + p.codigoFactura() + " ahora lo lleva " + nombre(nuevo));
+                if (ok) {
+                    dialog.close();
+                }
+            });
+            btnPasar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+            HorizontalLayout fila = new HorizontalLayout(cbOtro, btnPasar);
+            fila.setAlignItems(Alignment.BASELINE);
+            fila.getStyle().set("flex-wrap", "wrap");
+            cuerpo.add(fila);
+        }
         dialog.add(cuerpo);
 
         Button cerrar = new Button("Cerrar", e -> dialog.close());
         cerrar.addClassName("dc-btn-secundario");
         dialog.getFooter().add(cerrar);
-        if (AccesoVista.tienePermiso(Permiso.DELIVERY_LIQUIDAR)) {
-            Button liquidar = new Button("Liquidar a " + motorista.getNombre(), VaadinIcon.CHECK_CIRCLE.create(), e -> {
+        if (p.estado() != EstadoEntrega.DEVUELTO && AccesoVista.tienePermiso(Permiso.DELIVERY_LIQUIDAR)) {
+            Button liquidar = new Button("Liquidar a " + nombre(motorista), VaadinIcon.CHECK_CIRCLE.create(), e -> {
                 dialog.close();
                 irALiquidar(motorista);
             });
@@ -418,9 +714,34 @@ public class MonitorDeliveryView extends VerticalLayout {
     // ============================================================
     // UTILIDADES
     // ============================================================
+    /** Ejecuta un cambio de estado, avisa y recarga; false si falló. */
+    private boolean ejecutar(Runnable accion, String exito) {
+        try {
+            accion.run();
+            notificar(exito, NotificationVariant.LUMO_SUCCESS);
+            cargar();
+            return true;
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            notificar(ex.getMessage(), NotificationVariant.LUMO_WARNING);
+            cargar();
+        } catch (Exception ex) {
+            log.error("Error cambiando el estado del pedido", ex);
+            notificar("No se pudo guardar: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+        }
+        return false;
+    }
+
+    private String usuario() {
+        return sesion != null ? sesion.nombre() : null;
+    }
+
     private void irALiquidar(Delivery d) {
         UI.getCurrent().navigate(LiquidacionDeliveryView.class,
                 QueryParameters.of(LiquidacionDeliveryView.PARAM_MOTORISTA, String.valueOf(d.getCodigo())));
+    }
+
+    private static String nombre(Delivery d) {
+        return d.getNombre() != null ? d.getNombre() : "Motorista " + d.getCodigo();
     }
 
     /** "12 min" o "1 h 05 min". */

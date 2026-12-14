@@ -170,7 +170,9 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
         btnLiquidarSeleccion.addClickListener(e -> abrirDialogoLiquidacion(
                 new ArrayList<>(gridPedidos.getSelectedItems())));
         btnLiquidarTodo.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
-        btnLiquidarTodo.addClickListener(e -> abrirDialogoLiquidacion(pedidosActuales));
+        // Todo el lote menos los que regresaron sin entregar
+        btnLiquidarTodo.addClickListener(e -> abrirDialogoLiquidacion(
+                pedidosActuales.stream().filter(p -> !p.regreso()).toList()));
 
         HorizontalLayout acciones = new HorizontalLayout(btnLiquidarSeleccion, btnLiquidarTodo);
         acciones.setWidthFull();
@@ -345,6 +347,14 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
                 .setHeader("Pago").setAutoWidth(true)
                 .setComparator(Comparator.comparing(PedidoDeliveryDTO::getTipoPago));
 
+        // Lo que se marcó en el Monitor de Deliveries
+        gridPedidos.addComponentColumn(p -> switch (p.getEstadoEntrega()) {
+            case ENTREGADO -> EstiloConsulta.chip("ENTREGADO", "fv-chip-pagada");
+            case DEVUELTO -> EstiloConsulta.chip("REGRESÓ", "fv-chip-anulada");
+            default -> EstiloConsulta.chip("EN RUTA", "fv-chip-delivery");
+        }).setHeader("Entrega").setAutoWidth(true)
+                .setComparator(Comparator.comparing(PedidoDeliveryDTO::getEstadoEntrega));
+
         colMonto = EstiloConsulta.monto(gridPedidos.addColumn(p -> EstiloConsulta.moneda(p.getMontoTotal())))
                 .setHeader("Total a cobrar").setAutoWidth(true)
                 .setComparator(Comparator.comparing(PedidoDeliveryDTO::getMontoTotal));
@@ -353,7 +363,10 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
             Button b = new Button("Liquidar", VaadinIcon.CHECK.create(),
                     e -> abrirDialogoLiquidacion(List.of(pedido)));
             b.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
-            b.setEnabled(cajaAbierta != null);
+            b.setEnabled(cajaAbierta != null && !pedido.regreso());
+            if (pedido.regreso()) {
+                b.setTooltipText("Regresó sin entregar: reenvíelo desde el monitor o anule la factura");
+            }
             return b;
         }).setHeader("Acción").setAutoWidth(true);
 
@@ -413,8 +426,10 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
 
     private void actualizarTotales() {
 
-        BigDecimal efectivo = sumar(pedidosActuales, false);
-        BigDecimal fiado = sumar(pedidosActuales, true);
+        // Los que regresaron sin entregar no traen dinero
+        List<PedidoDeliveryDTO> cobrables = pedidosActuales.stream().filter(p -> !p.regreso()).toList();
+        BigDecimal efectivo = sumar(cobrables, false);
+        BigDecimal fiado = sumar(cobrables, true);
 
         resumen.removeAll();
         resumen.add(
@@ -442,7 +457,7 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
         btnLiquidarSeleccion.setText(seleccionados > 0
                 ? "Liquidar seleccionados (" + seleccionados + ")" : "Liquidar seleccionados");
         btnLiquidarSeleccion.setEnabled(hayCaja && seleccionados > 0);
-        btnLiquidarTodo.setEnabled(hayCaja && !pedidosActuales.isEmpty());
+        btnLiquidarTodo.setEnabled(hayCaja && pedidosActuales.stream().anyMatch(p -> !p.regreso()));
         boolean hayMotorista = motoristaCombo.getValue() != null;
         btnCuenta.setEnabled(hayMotorista);
         btnCobrarDeuda.setEnabled(hayCaja && hayMotorista && deudaSeleccionado().signum() > 0);
@@ -608,6 +623,14 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
 
         if (motorista == null || pedidos == null || pedidos.isEmpty()) {
             notificar("No hay pedidos para liquidar.", NotificationVariant.LUMO_WARNING);
+            return;
+        }
+        List<String> regresaron = pedidos.stream().filter(PedidoDeliveryDTO::regreso)
+                .map(p -> "#" + p.getNumeroFactura()).toList();
+        if (!regresaron.isEmpty()) {
+            notificar("Regresaron sin entregar: " + String.join(", ", regresaron)
+                    + ". Quítelos de la selección (reenvíelos desde el monitor o anule la factura).",
+                    NotificationVariant.LUMO_WARNING);
             return;
         }
         verificarCaja();

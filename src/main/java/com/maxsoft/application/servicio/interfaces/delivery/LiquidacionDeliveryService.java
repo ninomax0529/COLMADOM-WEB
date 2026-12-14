@@ -20,6 +20,23 @@ public interface LiquidacionDeliveryService {
     /** Todos los pedidos sin liquidar, de todos los motoristas, los más viejos primero (monitor). */
     List<com.maxsoft.application.dto.PedidoEnCalleDTO> getPedidosEnCalle();
 
+    // SEGUIMIENTO DE LA ENTREGA (solo pedidos sin liquidar; ver EstadoEntrega)
+
+    /** El motorista entregó el pedido: se detiene el reloj. */
+    void marcarEntregado(Integer codigoFactura, String usuario);
+
+    /** Regresó sin entregar (motivo obligatorio): no se puede liquidar hasta reenviarlo o anularlo. */
+    void marcarRegreso(Integer codigoFactura, String motivo, String usuario);
+
+    /** Se marcó entregado por error: vuelve a estar en ruta. */
+    void deshacerEntregado(Integer codigoFactura, String usuario);
+
+    /** Vuelve a salir un pedido que regresó (el reloj empieza de nuevo); motorista null = el mismo. */
+    void reenviar(Integer codigoFactura, Delivery motorista, String usuario);
+
+    /** Pasa el pedido a otro motorista (no si ya se entregó). */
+    void reasignar(Integer codigoFactura, Delivery motorista, String usuario);
+
     /** Código de motorista -> pedidos y monto pendientes de liquidar (solo los que tienen). */
     Map<Integer, com.maxsoft.application.dto.PendientesMotoristaDTO> getPendientesPorMotorista();
 

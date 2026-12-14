@@ -2,6 +2,7 @@ package com.maxsoft.application.view.delivery.liquidarfactura;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.maxsoft.application.dto.PedidoEnCalleDTO;
 import java.math.BigDecimal;
@@ -28,6 +29,26 @@ class MonitorDeliveryViewTest {
         assertEquals(0, new PedidoEnCalleDTO(1, 1, "X", null, false, BigDecimal.TEN, null).minutosFuera(ahora));
         assertEquals(0, new PedidoEnCalleDTO(1, 1, "X", null, false, BigDecimal.TEN,
                 new Date(ahora + 60_000L)).minutosFuera(ahora));
+    }
+
+    @Test
+    void colorSegunTiempoYEstado() {
+        long ahora = 100_000_000L;
+        java.util.function.LongFunction<PedidoEnCalleDTO> fuera = min -> new PedidoEnCalleDTO(1, 1, "X", null,
+                false, BigDecimal.TEN, new Date(ahora - min * 60_000L));
+        assertEquals("md-verde", MonitorDeliveryView.claseColor(fuera.apply(19), ahora));
+        assertEquals("md-amarillo", MonitorDeliveryView.claseColor(fuera.apply(20), ahora));
+        assertEquals("md-amarillo", MonitorDeliveryView.claseColor(fuera.apply(39), ahora));
+        assertEquals("md-rojo", MonitorDeliveryView.claseColor(fuera.apply(40), ahora));
+        // Entregado o regresado: ya no cuenta el tiempo
+        PedidoEnCalleDTO entregado = new PedidoEnCalleDTO(1, 1, "X", null, false, BigDecimal.TEN,
+                new Date(0), com.maxsoft.application.enums.EstadoEntrega.ENTREGADO, new Date(), null, null);
+        assertEquals("md-entregado", MonitorDeliveryView.claseColor(entregado, ahora));
+        // En ruta primero, luego los que regresaron y al final los entregados
+        assertTrue(MonitorDeliveryView.ordenEstado(com.maxsoft.application.enums.EstadoEntrega.EN_RUTA)
+                < MonitorDeliveryView.ordenEstado(com.maxsoft.application.enums.EstadoEntrega.DEVUELTO));
+        assertTrue(MonitorDeliveryView.ordenEstado(com.maxsoft.application.enums.EstadoEntrega.DEVUELTO)
+                < MonitorDeliveryView.ordenEstado(com.maxsoft.application.enums.EstadoEntrega.ENTREGADO));
     }
 
     @Test

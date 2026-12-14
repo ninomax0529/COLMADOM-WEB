@@ -182,6 +182,10 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         if (ticketVenta.getDelivery() != null) {
             factura.setDelivery(ticketVenta.getDelivery());
             factura.setNombreDelivery(ticketVenta.getDelivery().getNombre());
+            factura.setEstadoEntrega(com.maxsoft.application.enums.EstadoEntrega.EN_RUTA.name());
+            // Con cuánto paga el cliente: el monitor muestra la devuelta que lleva el motorista
+            BigDecimal pagaCon = ticketVenta.getEfectivoRecibido();
+            factura.setPagaCon(pagaCon != null && pagaCon.signum() > 0 ? pagaCon.setScale(2, java.math.RoundingMode.HALF_UP) : null);
         } else {
             factura.setDelivery(null);
             factura.setNombreDelivery("N/A");

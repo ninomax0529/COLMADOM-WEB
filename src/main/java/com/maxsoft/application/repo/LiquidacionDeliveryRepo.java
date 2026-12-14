@@ -35,6 +35,15 @@ public interface LiquidacionDeliveryRepo extends JpaRepository<LiquidacionDelive
             + "and not exists (select 1 from DetalleLiquidacionDelivery d where d.factura = f and d.anulada = false)")
     List<FacturaDeVenta> findPendientesTodos(@Param("estado") Integer codigoEstadoDelivery);
 
+    /** Una factura de delivery si sigue sin liquidar (mismas condiciones que {@link #findPendientes}). */
+    @Query("select f from FacturaDeVenta f "
+            + "where f.codigo = :factura and f.delivery is not null "
+            + "and f.estadoFactura.codigo = :estado "
+            + "and (f.anulada is null or f.anulada = false) "
+            + "and not exists (select 1 from DetalleLiquidacionDelivery d where d.factura = f and d.anulada = false)")
+    java.util.Optional<FacturaDeVenta> findPendiente(@Param("factura") Integer codigoFactura,
+            @Param("estado") Integer codigoEstadoDelivery);
+
     /**
      * Facturas con motorista en un rango de fechas ([desde, hasta) ), cada una
      * con su línea de liquidación vigente (null si todavía no se liquidó o si
