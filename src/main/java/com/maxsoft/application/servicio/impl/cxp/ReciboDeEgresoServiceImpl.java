@@ -42,6 +42,9 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     @Autowired
     private CajaService cajaService;
 
+    @Autowired
+    private com.maxsoft.application.repo.FacturaDeCompraRepo facturaDeCompraRepo;
+
 
     @Override
     public ReciboDeEgreso guardar(ReciboDeEgreso obj) {
@@ -311,7 +314,9 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
         factCompra.setEstado(new EstadoFactura(2));
         factCompra.setNombreEstado("PAGADA");
         factCompra.setFechaActualizacion(LocalDateTime.now());
-        this.FacturaDeCompraService.guardar(factCompra);
+        // Directo al repositorio: la recepción de contado no exige además el
+        // permiso de registrar facturas de compra (ya exigió el de recibir).
+        this.facturaDeCompraRepo.save(factCompra);
 
 //                6. Registrar Movimiento de Caja
             cajaService.registrarMovimientoPos(

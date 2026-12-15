@@ -36,9 +36,15 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
             "WHERE o.facturada = false AND o.anulada = false")
     List<OrdenDeCompra> pendientesDeFacturacion();
 
-    String strDet = "  SELECT * FROM  orden_de_compra   where  anulada=false   and estado='PENDIENTE' ";
+    // PARCIAL también: a una orden recibida en parte todavía le queda mercancía por recibir
+    String strDet = "  SELECT * FROM  orden_de_compra   where  anulada=false   and estado IN ('PENDIENTE','PARCIAL') ";
     @Query(value = strDet, nativeQuery = true)
     public List<OrdenDeCompra> getListaOcPendiente();
+
+    /** La orden bloqueada hasta el fin de la transacción: dos recepciones a la vez no reciben de más. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM OrdenDeCompra o WHERE o.codigo = :codigo")
+    Optional<OrdenDeCompra> bloquear(@org.springframework.data.repository.query.Param("codigo") Integer codigo);
 
     String strDet1 = "  SELECT * FROM  detalle_ordende_de_compra  where orden_de_compra=:oc ";
     @Query(value = strDet1, nativeQuery = true)

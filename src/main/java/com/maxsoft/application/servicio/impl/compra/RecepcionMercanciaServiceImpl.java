@@ -61,6 +61,16 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     @org.springframework.beans.factory.annotation.Autowired
     private ArticuloRepo articuloRepo;
 
+    /**
+     * La orden se actualiza directo en el repositorio: recibir o anular una
+     * recepción no debe exigir además el permiso de crear/anular órdenes.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.repo.OrdenDeCompraRepo ordenRepo;
+
+    static final int CONDICION_CONTADO = 1;
+    static final int SUPLIDOR_INFORMAL = 2;
+
     @org.springframework.beans.factory.annotation.Autowired
     private SalidaInventarioService salidaInventarioService;
 
@@ -210,7 +220,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         if (rec.getOrdenCompra() == null) {
             return;
         }
-        OrdenDeCompra orden = this.ordenCompraService.buscarPorCodigo(rec.getOrdenCompra().getCodigo()).orElse(null);
+        OrdenDeCompra orden = ordenRepo.bloquear(rec.getOrdenCompra().getCodigo()).orElse(null);
         if (orden == null || orden.getDetalleOrdendeDeCompraCollection() == null) {
             return;
         }
@@ -235,7 +245,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
             orden.setEstado(nadaRecibido ? "PENDIENTE" : "PARCIAL");
             orden.setCompletada("NO");
         }
-        this.ordenCompraService.guardar(orden);
+        ordenRepo.save(orden);
     }
 
     @Override
@@ -280,6 +290,10 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         }
         recepcion.setNumeroDocumento(recepcion.getNumeroDocumento().trim());
         validarDocumentoNoRecibido(recepcion);
+        validarCondicionPago(recepcion);
+        // La orden se bloquea aquí: si otro la anuló o la recibió mientras tanto, se avisa
+        OrdenDeCompra orden = recepcion.getOrdenCompra() != null
+                ? ordenVigente(recepcion.getOrdenCompra().getCodigo(), recepcion.getProveedor()) : null;
 
         // 1. Asignar la relación bidireccional en el detalle
         if (recepcion.getDetalleRecepcionMercanciaCollection() != null) {
@@ -303,7 +317,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
 
         List<DetalleRecepcionMercancia> detalle = this.recepcionRepo.getDetalle(recepcionDB.getCodigo());
 
-        if (recepcionDB.getProveedor().getTipoSuplidor().getCodigo() == 2) {//Proveedor informal
+        if (esInformal(recepcionDB.getProveedor())) {
 
             facturaDeCompra = this.facturaDeCompraService.procesarFacturaInformal(recepcion, detalle);
 
@@ -321,7 +335,9 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
 
         EntradaInventario entradaInv = this.entradaInventarioService.crearEntradaPorRecepcion(recepcionDB, detalle);
 
-        actualizarOrdenDeCompra(recepcionDB);
+        if (orden != null) {
+            actualizarOrdenDeCompra(orden, recepcionDB);
+        }
 
         // Vacíos (cascos, garrafones) que se lleva el camión del proveedor
         envaseService.entregarVaciosAProveedor(recepcionDB.getCodigo(), recepcion.getVaciosEntregados(),
@@ -349,32 +365,63 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         }
     }
 
-    private void actualizarOrdenDeCompra1(RecepcionMercancia rec) {
+    static boolean esInformal(com.maxsoft.application.modelo.Proveedor p) {
+        return p != null && p.getTipoSuplidor() != null
+                && Integer.valueOf(SUPLIDOR_INFORMAL).equals(p.getTipoSuplidor().getCodigo());
+    }
 
-        if (rec.getOrdenCompra() == null) {
-            return; // recepción sin orden: nada que actualizar
+    /**
+     * El proveedor informal no da factura con crédito: se le paga de contado al
+     * recibir. Antes el crédito se cambiaba a contado sin avisar y el dinero salía de la caja.
+     */
+    static void validarCondicionPago(RecepcionMercancia rec) {
+        if (rec.getCondicionPago() == null) {
+            throw new IllegalArgumentException("Seleccione la condición de pago.");
         }
+        if (esInformal(rec.getProveedor())
+                && !Integer.valueOf(CONDICION_CONTADO).equals(rec.getCondicionPago().getCodigo())) {
+            throw new IllegalArgumentException("A " + rec.getProveedor().getNombre()
+                    + " (proveedor informal) se le paga de contado: cambie la condición de pago.");
+        }
+    }
 
-        // Recargar la orden dentro de la transacción (la de la vista está desconectada)
-        OrdenDeCompra orden = this.ordenCompraService.buscarPorCodigo(rec.getOrdenCompra().getCodigo())
+    /** La orden de compra, bloqueada, si todavía se puede recibir y es del mismo proveedor. */
+    private OrdenDeCompra ordenVigente(Integer codigo, com.maxsoft.application.modelo.Proveedor proveedor) {
+        OrdenDeCompra orden = ordenRepo.bloquear(codigo)
                 .orElseThrow(() -> new IllegalStateException("La orden de compra ya no existe."));
-
-        if (orden.getDetalleOrdendeDeCompraCollection() == null
-                || orden.getDetalleOrdendeDeCompraCollection().isEmpty()) {
-            throw new IllegalStateException("La orden " + orden.getNumero() + " no tiene detalle.");
+        String num = orden.getNumero() != null ? orden.getNumero() : "#" + codigo;
+        if (Boolean.TRUE.equals(orden.getAnulada()) || "ANULADA".equalsIgnoreCase(orden.getEstado())) {
+            throw new IllegalStateException("La orden " + num + " fue anulada; ya no se puede recibir.");
         }
+        if ("COMPLETADA".equalsIgnoreCase(orden.getEstado()) || "SI".equalsIgnoreCase(orden.getCompletada())) {
+            throw new IllegalStateException("La orden " + num + " ya se recibió completa.");
+        }
+        if (orden.getDetalleOrdendeDeCompraCollection() == null || orden.getDetalleOrdendeDeCompraCollection().isEmpty()) {
+            throw new IllegalStateException("La orden " + num + " no tiene detalle.");
+        }
+        if (proveedor != null && orden.getProveedor() != null
+                && !mismoId(orden.getProveedor().getCodigo(), proveedor.getCodigo())) {
+            throw new IllegalStateException("La orden " + num + " es de " + orden.getProveedor().getNombre()
+                    + ", no de " + proveedor.getNombre() + ".");
+        }
+        return orden;
+    }
+
+    /** Suma lo recibido a cada línea de la orden y la deja PARCIAL o COMPLETADA. */
+    private void actualizarOrdenDeCompra(OrdenDeCompra orden, RecepcionMercancia rec) {
 
         for (DetalleRecepcionMercancia det : rec.getDetalleRecepcionMercanciaCollection()) {
 
             DetalleOrdendeDeCompra linea = buscarLineaOrden(orden, det);
 
             BigDecimal recibida = det.getCantidadRecibida() != null ? det.getCantidadRecibida() : BigDecimal.ZERO;
-            BigDecimal pendiente = linea.getPendiente() != null ? linea.getPendiente() : linea.getCantidad();
+            BigDecimal pendiente = linea.getPendiente() != null ? linea.getPendiente()
+                    : linea.getCantidad() != null ? linea.getCantidad() : BigDecimal.ZERO;
 
             if (recibida.compareTo(pendiente) > 0) {
                 throw new IllegalStateException("Se intenta recibir " + recibida.stripTrailingZeros().toPlainString()
-                        + " de " + det.getDescripcionArticulo() + " y solo hay "
-                        + pendiente.stripTrailingZeros().toPlainString() + " pendiente en la orden.");
+                        + " de " + det.getDescripcionArticulo() + " y solo quedan "
+                        + pendiente.stripTrailingZeros().toPlainString() + " pendientes en la orden.");
             }
 
             BigDecimal recibidaAntes = linea.getCantidadRecibida() != null ? linea.getCantidadRecibida() : BigDecimal.ZERO;
@@ -386,59 +433,13 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         boolean completa = orden.getDetalleOrdendeDeCompraCollection().stream()
                 .allMatch(l -> {
                     BigDecimal p = l.getPendiente() != null ? l.getPendiente() : l.getCantidad();
-                    return p.compareTo(BigDecimal.ZERO) <= 0;
+                    return p == null || p.compareTo(BigDecimal.ZERO) <= 0;
                 });
 
         orden.setEstado(completa ? "COMPLETADA" : "PARCIAL");
         orden.setCompletada(completa ? "SI" : "NO");
 
-        this.ordenCompraService.guardar(orden);
-    }
-
-    private void actualizarOrdenDeCompra(RecepcionMercancia rec) {
-
-        if (rec.getOrdenCompra() == null) {
-            return; // recepción sin orden: nada que actualizar
-        }
-
-        // Recargar la orden dentro de la transacción (la de la vista está desconectada)
-        OrdenDeCompra orden = this.ordenCompraService.buscarPorCodigo(rec.getOrdenCompra().getCodigo())
-                .orElseThrow(() -> new IllegalStateException("La orden de compra ya no existe."));
-
-        for (DetalleRecepcionMercancia det : rec.getDetalleRecepcionMercanciaCollection()) {
-            // Mismo artículo + mismo empaque identifica la línea (la vista de órdenes no permite duplicarlos)
-            DetalleOrdendeDeCompra linea = orden.getDetalleOrdendeDeCompraCollection().stream()
-                    .filter(l -> l.getArticulo().getCodigo().equals(det.getArticulo().getCodigo())
-                    && l.getArticuloEmpaque() != null && det.getArticuloEmpaque() != null
-                    && l.getArticuloEmpaque().getCodigo().equals(det.getArticuloEmpaque().getCodigo()))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalStateException(
-                    "El artículo " + det.getDescripcionArticulo() + " no pertenece a la orden."));
-
-            BigDecimal pendiente = linea.getPendiente() != null ? linea.getPendiente() : linea.getCantidad();
-            BigDecimal recibida = det.getCantidadRecibida();
-
-            if (recibida.compareTo(pendiente) > 0) {
-                throw new IllegalStateException("Se intenta recibir más de lo pendiente de "
-                        + det.getDescripcionArticulo() + ".");
-            }
-
-            BigDecimal recibidaAntes = linea.getCantidadRecibida() != null ? linea.getCantidadRecibida() : BigDecimal.ZERO;
-            linea.setCantidadRecibida(recibidaAntes.add(recibida));
-            linea.setPendiente(pendiente.subtract(recibida));
-        }
-
-        // Estado: COMPLETADA si no queda nada pendiente en ninguna línea; si no, PARCIAL
-        boolean completa = orden.getDetalleOrdendeDeCompraCollection().stream()
-                .allMatch(l -> {
-                    BigDecimal p = l.getPendiente() != null ? l.getPendiente() : l.getCantidad();
-                    return p.compareTo(BigDecimal.ZERO) <= 0;
-                });
-
-        orden.setEstado(completa ? "COMPLETADA" : "PARCIAL");
-        orden.setCompletada(completa ? "SI" : "NO");
-
-        this.ordenCompraService.guardar(orden);
+        ordenRepo.save(orden);
     }
 
     private DetalleOrdendeDeCompra buscarLineaOrden(OrdenDeCompra orden, DetalleRecepcionMercancia det) {

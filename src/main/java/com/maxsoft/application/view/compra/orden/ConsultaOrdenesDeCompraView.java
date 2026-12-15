@@ -345,6 +345,11 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     private void actualizarTotalesDetalle() {
 
         colDescripcion.setFooter("ARTÍCULOS: " + listDet.size());
+        colDetCantidad.setFooter(cant(listDet.stream()
+                .map(d -> d.getCantidad() != null ? d.getCantidad() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)));
+        colDetRecibida.setFooter(cant(listDet.stream().map(this::recibida).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        colDetPendiente.setFooter(cant(listDet.stream().map(this::pendiente).reduce(BigDecimal.ZERO, BigDecimal::add)));
         colDetSubtotal.setFooter(moneda(listDet.stream()
                 .map(d -> d.getSubTotal() != null ? d.getSubTotal() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)));
@@ -439,6 +444,28 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         grid.setSizeFull();
     }
 
+    private Grid.Column<DetalleOrdendeDeCompra> colDetCantidad;
+    private Grid.Column<DetalleOrdendeDeCompra> colDetRecibida;
+    private Grid.Column<DetalleOrdendeDeCompra> colDetPendiente;
+    private static final java.text.DecimalFormat CANTIDAD = new java.text.DecimalFormat("#,##0.##");
+
+    private static String cant(BigDecimal v) {
+        return CANTIDAD.format(v != null ? v : BigDecimal.ZERO);
+    }
+
+    private BigDecimal recibida(DetalleOrdendeDeCompra d) {
+        return d.getCantidadRecibida() != null ? d.getCantidadRecibida() : BigDecimal.ZERO;
+    }
+
+    /** Lo que falta por recibir (una línea vieja sin pendiente grabado: cantidad − recibida). */
+    private BigDecimal pendiente(DetalleOrdendeDeCompra d) {
+        if (d.getPendiente() != null) {
+            return d.getPendiente().max(BigDecimal.ZERO);
+        }
+        BigDecimal c = d.getCantidad() != null ? d.getCantidad() : BigDecimal.ZERO;
+        return c.subtract(recibida(d)).max(BigDecimal.ZERO);
+    }
+
     private void configurarGridDetalle() {
 
         EstiloConsulta.aplicarGrid(gridDetalle);
@@ -457,9 +484,28 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                 .setHeader("Unidad")
                 .setKey("unidad");
 
-        gridDetalle.addColumn(DetalleOrdendeDeCompra::getCantidad)
+        colDetCantidad = gridDetalle.addColumn(d -> cant(d.getCantidad()))
                 .setHeader("Cantidad")
-                .setKey("cantidad");
+                .setKey("cantidad")
+                .setComparator(Comparator.comparing(
+                        (DetalleOrdendeDeCompra d) -> d.getCantidad(),
+                        Comparator.nullsLast(Comparator.naturalOrder())));
+
+        // Lo recibido y lo que falta por recibir de cada línea
+        colDetRecibida = gridDetalle.addColumn(d -> cant(recibida(d)))
+                .setHeader("Recibida")
+                .setKey("recibida")
+                .setComparator(Comparator.comparing(this::recibida));
+
+        colDetPendiente = gridDetalle.addComponentColumn(d -> {
+            BigDecimal p = pendiente(d);
+            Span s = new Span(cant(p));
+            s.getStyle().set("font-weight", "700")
+                    .set("color", p.signum() > 0 ? "var(--lumo-error-text-color)" : "var(--lumo-success-text-color)");
+            return s;
+        }).setHeader("Pendiente")
+                .setKey("pendiente")
+                .setComparator(Comparator.comparing(this::pendiente));
 
         EstiloConsulta.monto(gridDetalle.addColumn(d -> moneda(d.getPrecioUnitario())))
                 .setHeader("Precio Compra")
@@ -499,33 +545,48 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     // ANULACIÓN
     // ============================================================
     private void confirmarAnulacion(OrdenDeCompra orden) {
-        ConfirmDialog dialog = new ConfirmDialog();
-        dialog.setHeader("Anular Orden de Compra");
-        dialog.setText("¿Está seguro de que desea anular la orden de compra N° " + orden.getNumero() + "? Esta acción no se puede deshacer.");
+        com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog();
+        dialog.setHeaderTitle("Anular orden de compra N° " + orden.getNumero());
+        dialog.setWidth("480px");
+        dialog.setMaxWidth("95vw");
 
-        dialog.setCancelable(true);
-        dialog.setCancelText("Cancelar");
+        Span texto = new Span("PARCIAL".equalsIgnoreCase(orden.getEstado())
+                ? "Ya se recibió parte de esta orden. Lo recibido se queda en el inventario; solo se cancela lo pendiente."
+                : "La orden quedará anulada y no se podrá recibir. Esta acción no se puede deshacer.");
+        if ("PARCIAL".equalsIgnoreCase(orden.getEstado())) {
+            texto.getStyle().set("color", "var(--lumo-error-text-color)").set("font-weight", "600");
+        }
+        com.vaadin.flow.component.textfield.TextArea motivo = new com.vaadin.flow.component.textfield.TextArea("Motivo");
+        motivo.setWidthFull();
+        motivo.setMaxLength(150);
+        motivo.setRequired(true);
+        motivo.setPlaceholder("Ej.: el proveedor no tiene la mercancía");
 
-        dialog.setConfirmText("Sí, Anular");
-        dialog.setConfirmButtonTheme("error primary");
+        VerticalLayout cuerpo = new VerticalLayout(texto, motivo);
+        cuerpo.setPadding(false);
+        dialog.add(cuerpo);
 
-        dialog.addConfirmListener(e -> {
+        Button anular = new Button("Anular orden", e -> {
             try {
-                orden.setAnulada(true);
-                orden.setEstado("ANULADA");
-                ordenCompraService.guardar(orden); // O método de actualización correspondiente
-
-                Notification.show("Orden de Compra anulada con éxito.", 3000, Notification.Position.BOTTOM_END)
-                        .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
-
-                aplicarFiltros();
-            } catch (Exception ex) {
-                Notification.show("Error al anular la orden: " + ex.getMessage(), 4000, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
+                ordenCompraService.anularOrden(orden.getCodigo(), motivo.getValue());
+                dialog.close();
+                Notification.show("Orden de compra " + orden.getNumero() + " anulada.", 3000,
+                        Notification.Position.BOTTOM_END).addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+                aplicarFiltros(); // vuelve a leer las órdenes del servicio
+            } catch (IllegalArgumentException | IllegalStateException
+                    | org.springframework.security.access.AccessDeniedException ex) {
+                motivo.setInvalid(ex instanceof IllegalArgumentException);
+                motivo.setErrorMessage(ex.getMessage());
+                com.maxsoft.application.util.ClaseUtil.mostrarErrorNegocio(ex.getMessage());
+            } catch (RuntimeException ex) {
+                log.error("Error al anular la orden {}", orden.getCodigo(), ex);
+                com.maxsoft.application.util.ClaseUtil.mostrarErrorNegocio("No se pudo anular la orden: " + ex.getMessage());
             }
         });
-
+        anular.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
+        dialog.getFooter().add(new Button("Cancelar", e -> dialog.close()), anular);
         dialog.open();
+        motivo.focus();
     }
 
     // ============================================================

@@ -55,10 +55,42 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
         throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
+    static final int MIN_MOTIVO = 5;
+
+    /**
+     * Anula la orden. Una orden recibida completa no se anula (se anula la
+     * recepción); a una PARCIAL se le cancela lo pendiente y lo recibido se queda.
+     */
     @Override
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public OrdenDeCompra anularOrden(Integer codigoOrden, String motivo) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES);
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+
+        if (motivo == null || motivo.trim().length() < MIN_MOTIVO) {
+            throw new IllegalArgumentException("Indique el motivo de la anulación (mínimo " + MIN_MOTIVO + " letras).");
+        }
+        OrdenDeCompra orden = repo.bloquear(codigoOrden)
+                .orElseThrow(() -> new IllegalArgumentException("La orden de compra #" + codigoOrden + " no existe."));
+        String num = orden.getNumero() != null ? orden.getNumero() : "#" + codigoOrden;
+        if (Boolean.TRUE.equals(orden.getAnulada()) || "ANULADA".equalsIgnoreCase(orden.getEstado())) {
+            throw new IllegalStateException("La orden " + num + " ya está anulada.");
+        }
+        if ("COMPLETADA".equalsIgnoreCase(orden.getEstado()) || "SI".equalsIgnoreCase(orden.getCompletada())) {
+            throw new IllegalStateException("La orden " + num
+                    + " ya se recibió completa: para deshacerla anule la recepción de mercancía.");
+        }
+
+        orden.setAnulada(true);
+        orden.setEstado("ANULADA");
+        orden.setFechaAnulada(new java.util.Date());
+        String nota = "ANULADA por " + usuarioActual.nombre(null) + ": " + motivo.trim();
+        String comentario = orden.getComentario() != null && !orden.getComentario().isBlank()
+                ? orden.getComentario() + " | " + nota : nota;
+        orden.setComentario(comentario.length() > 255 ? comentario.substring(0, 255) : comentario);
+        return repo.save(orden);
     }
 
     @Override

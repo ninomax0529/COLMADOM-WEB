@@ -80,6 +80,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
 
 
     private static final Integer ORIGEN_ORDEN_COMPRA = 8;
+    private static final int CONDICION_CONTADO = 1;
+    private static final int SUPLIDOR_INFORMAL = 2;
     private static final BigDecimal ITBIS_DEFECTO = new BigDecimal("18");
     private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
 
@@ -225,6 +227,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
         cbSuplidor.setItemLabelGenerator(Proveedor::getNombre);
         cbSuplidor.setWidth("280px");
         cbSuplidor.setRequired(true);
+        cbSuplidor.addValueChangeListener(e -> aplicarCondicionDelProveedor(e.getValue()));
 
         txtDocOrigen.setWidth("180px");
         txtDocOrigen.setMaxLength(50);
@@ -264,6 +267,23 @@ public class RecepcionMercanciaView extends VerticalLayout {
         txtComentario.setMaxLength(250);
         txtComentario.setRequired(true);
         txtComentario.setPlaceholder("Quién entregó, observaciones...");
+    }
+
+    /** Al proveedor informal se le paga de contado: la condición queda fija en contado. */
+    private void aplicarCondicionDelProveedor(Proveedor p) {
+        boolean informal = p != null && p.getTipoSuplidor() != null
+                && Integer.valueOf(SUPLIDOR_INFORMAL).equals(p.getTipoSuplidor().getCodigo());
+        if (informal) {
+            cbCondicionPago.getListDataView().getItems()
+                    .filter(c -> Integer.valueOf(CONDICION_CONTADO).equals(c.getCodigo()))
+                    .findFirst()
+                    .ifPresent(cbCondicionPago::setValue);
+            cbCondicionPago.setReadOnly(true);
+            cbCondicionPago.setHelperText("Proveedor informal: se paga de contado");
+        } else {
+            cbCondicionPago.setReadOnly(false);
+            cbCondicionPago.setHelperText(null);
+        }
     }
 
     private void cambiarTipoOrigen(Integer tipo) {
