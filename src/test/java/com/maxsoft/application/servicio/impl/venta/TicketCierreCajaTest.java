@@ -59,6 +59,10 @@ class TicketCierreCajaTest {
         assertTrue(h.contains("&lt;a un cliente&gt;"), "el motivo se escapa");
         assertTrue(h.contains("Venta (2)") && h.contains("5,000.00"), "movimientos agrupados por tipo");
         assertTrue(h.contains("450.00"), "total que no es efectivo");
+        assertFalse(h.contains("REIMPRESIÓN"), "el original no dice reimpresión");
+
+        String copia = TicketCierreCaja.html(null, t, resumen(), List.of(), LocalDateTime.now(), true);
+        assertTrue(copia.contains("*** REIMPRESIÓN ***"));
     }
 
     @Test

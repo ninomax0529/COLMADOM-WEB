@@ -27,6 +27,12 @@ final class TicketCierreCaja {
 
     static String html(Empresa empresa, CajaTurno t, ResumenCajaDTO r, List<MovimientosCaja> movimientos,
             LocalDateTime impreso) {
+        return html(empresa, t, r, movimientos, impreso, false);
+    }
+
+    /** @param reimpresion true si es una copia de un cierre ya impreso (sale marcado "REIMPRESIÓN"). */
+    static String html(Empresa empresa, CajaTurno t, ResumenCajaDTO r, List<MovimientosCaja> movimientos,
+            LocalDateTime impreso, boolean reimpresion) {
 
         boolean cerrada = "CERRADA".equalsIgnoreCase(t.getEstado());
         StringBuilder h = new StringBuilder();
@@ -41,6 +47,7 @@ final class TicketCierreCaja {
                 .append(".s{font-weight:bold;margin:4px 0 2px;text-decoration:underline}")
                 .append(".t td{border-top:1px solid #000;font-weight:bold;padding-top:2px}")
                 .append(".caja{border:2px solid #000;padding:4px;margin:4px 0}")
+                .append(".rei{border:1px solid #000;margin:3px 0;padding:1px 0}")
                 .append(".f{margin-top:34px;border-top:1px solid #000;text-align:center;padding-top:2px}")
                 .append("</style></head><body>");
 
@@ -56,6 +63,8 @@ final class TicketCierreCaja {
                 .append("<div class='c b'>Turno #").append(t.getId()).append("</div>");
         if (!cerrada) {
             h.append("<div class='c'>(la caja sigue abierta)</div>");
+        } else if (reimpresion) {
+            h.append("<div class='c b rei'>*** REIMPRESIÓN ***</div>");
         }
         h.append("<hr>");
 

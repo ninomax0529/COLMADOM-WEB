@@ -283,7 +283,7 @@ public class DialogoCierreCaja extends Dialog {
                 // se puede reimprimir desde Caja Diaria)
                 try {
                     com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(UI.getCurrent(),
-                            cajaService.generarTicketCierreHtml(cerrada.getId()));
+                            cajaService.generarTicketCierreHtml(cerrada.getId(), false));
                 } catch (Exception exImp) {
                     Notification.show("La caja se cerró, pero no se pudo imprimir el ticket: " + exImp.getMessage()
                             + ". Puede reimprimirlo desde Caja Diaria.", 5000, Notification.Position.MIDDLE)

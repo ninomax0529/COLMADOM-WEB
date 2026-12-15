@@ -184,6 +184,13 @@ public class CajaDiariaView extends VerticalLayout {
         gridTurnos.addColumn(t -> nvl(t.getObservacionCierre()))
                 .setHeader("Motivo de la diferencia").setFlexGrow(1).setWidth("220px")
                 .setTooltipGenerator(t -> nvl(t.getObservacionCierre()));
+        // Reimprimir el ticket del cierre sin entrar al detalle
+        gridTurnos.addComponentColumn(t -> {
+            Button imp = new Button(VaadinIcon.PRINT.create(), e -> imprimirCierre(t));
+            imp.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            imp.setTooltipText(esAbierta(t) ? "Imprimir corte parcial" : "Reimprimir cierre de caja");
+            return imp;
+        }).setHeader("Ticket").setWidth("80px").setFlexGrow(0);
 
         gridTurnos.setPartNameGenerator(t -> esAbierta(t) ? "cd-fila-abierta" : null);
         gridTurnos.addItemDoubleClickListener(e -> {
@@ -347,7 +354,7 @@ public class CajaDiariaView extends VerticalLayout {
                 + (t.getFechaApertura() != null ? t.getFechaApertura().format(F_FECHA_HORA) : ""));
         estadoDetalle.setText(abierta ? "ABIERTA · en curso" : "CERRADA");
         estadoDetalle.setClassName(abierta ? "cd-chip-abierta" : "cd-chip-cerrada");
-        btnTicketCierre.setText(abierta ? "Imprimir corte parcial" : "Imprimir cierre");
+        btnTicketCierre.setText(abierta ? "Imprimir corte parcial" : "Reimprimir cierre");
 
         ResumenCajaDTO r = cajaService.obtenerResumenCaja(t.getId().intValue());
 
@@ -413,12 +420,17 @@ public class CajaDiariaView extends VerticalLayout {
     }
 
     private void imprimirCierre() {
-        if (turnoSeleccionado == null) {
+        imprimirCierre(turnoSeleccionado);
+    }
+
+    /** Reimprime el ticket del cierre del turno (abierto: corte parcial). */
+    private void imprimirCierre(CajaTurno t) {
+        if (t == null) {
             return;
         }
         try {
             ImpresionHtmlUtil.imprimir(getUI().orElse(null),
-                    cajaService.generarTicketCierreHtml(turnoSeleccionado.getId()));
+                    cajaService.generarTicketCierreHtml(t.getId(), !esAbierta(t)));
         } catch (Exception ex) {
             aviso("No se pudo imprimir el cierre: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
         }
