@@ -160,22 +160,26 @@ public class PanelProductos extends VerticalLayout {
         searchBox = crearBuscador();
 
         // Botones de Gestión de Caja
-        btnCerrarCaja = new Button("Cerrar Caja", VaadinIcon.LOCK.create(), e -> {
+        // Los atajos Alt+A/M/E/Q los resuelve ScriptsNavegadorPos haciendo clic en
+        // estos botones por su id (así respetan si están visibles y habilitados)
+        btnCerrarCaja = new Button("Cerrar Caja [Alt+Q]", VaadinIcon.LOCK.create(), e -> {
             if (onAbrirCierreCaja != null) {
                 onAbrirCierreCaja.run();
             }
         });
         btnCerrarCaja.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_ERROR);
+        btnCerrarCaja.setId(ScriptsNavegadorPos.ID_CERRAR_CAJA);
 
-        btnAbrirCaja = new Button("Abrir Caja", VaadinIcon.UNLOCK.create(), e -> {
+        btnAbrirCaja = new Button("Abrir Caja [Alt+A]", VaadinIcon.UNLOCK.create(), e -> {
             if (onAbrirAperturaCaja != null) {
                 onAbrirAperturaCaja.run();
             }
         });
         btnAbrirCaja.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_SUCCESS);
+        btnAbrirCaja.setId(ScriptsNavegadorPos.ID_ABRIR_CAJA);
 
         // Tarjeta/datáfono y entradas de efectivo (fondo extra)
-        btnMovimientoPos = new Button("Movimiento de Caja", VaadinIcon.CREDIT_CARD.create(), e -> {
+        btnMovimientoPos = new Button("Movimiento de Caja [Alt+M]", VaadinIcon.CREDIT_CARD.create(), e -> {
             try {
                 if (onAbrirMovimientoPos != null) {
                     onAbrirMovimientoPos.run();
@@ -186,11 +190,13 @@ public class PanelProductos extends VerticalLayout {
         });
 
         btnMovimientoPos.addThemeVariants(ButtonVariant.LUMO_SMALL);
+        btnMovimientoPos.setId(ScriptsNavegadorPos.ID_MOVIMIENTO_CAJA);
 
         // Mismo estilo que "Movimiento de Caja": antes era negro sólido y resaltaba
         // más que cualquier otra acción de la pantalla.
-        Button btnDevolucion = new Button("Devolución", new Icon(VaadinIcon.ARROW_BACKWARD));
+        Button btnDevolucion = new Button("Devolución [Alt+E]", new Icon(VaadinIcon.ARROW_BACKWARD));
         btnDevolucion.addThemeVariants(ButtonVariant.LUMO_SMALL);
+        btnDevolucion.setId(ScriptsNavegadorPos.ID_DEVOLUCION);
         btnDevolucion.setTooltipText("Devolver productos de una factura");
 
         // Evento de clic

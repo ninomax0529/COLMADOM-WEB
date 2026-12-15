@@ -240,7 +240,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 Key.NUMPAD_MULTIPLY
         );
 
-        // Los atajos Alt+tecla (N, R, C, X, P, 1..9) se instalan en el navegador
+        // Los atajos Alt+tecla (N, R, C, X, P, V, A, M, E, Q, 1..9) se instalan en el navegador
         // desde onAttach(): ver instalarAtajosAlt().
         // F2 (cobrar) y F3 (fiar) son click-shortcuts de los botones de cada
         // ticket (PanelTicketContenido). Antes F3 también se registraba aquí y
@@ -344,14 +344,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
     private Button crearBotonVacios() {
 
-        Button btn = new Button("Recibir vacíos", VaadinIcon.RECYCLE.create(), event -> {
-            if (!cajaAbierta) {
-                ClaseUtil.mostrarNotificacion("Abra la caja para devolver el depósito.", NotificationVariant.LUMO_WARNING);
-                return;
-            }
-            new com.maxsoft.application.view.componente.pos.DialogoRecibirVacios(
-                    envaseService, usuario(), this::enfocarBuscador).open();
-        });
+        Button btn = new Button("Recibir vacíos [Alt+V]", VaadinIcon.RECYCLE.create(), event -> abrirRecibirVacios());
         btn.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
         btn.setTooltipText("El cliente trae cascos o garrafones vacíos y se le devuelve el depósito");
         // Fuera del orden de tabulación, igual que "Anular"
@@ -399,6 +392,22 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         );
 
         imprimir(ultimaFacturaImpresa);
+    }
+
+    @ClientCallable
+    public void atajoRecibirVacios() {
+
+        abrirRecibirVacios();
+    }
+
+    /** El cliente trae cascos o garrafones vacíos: botón y atajo Alt+V. */
+    private void abrirRecibirVacios() {
+        if (!cajaAbierta) {
+            ClaseUtil.mostrarNotificacion("Abra la caja para devolver el depósito.", NotificationVariant.LUMO_WARNING);
+            return;
+        }
+        new com.maxsoft.application.view.componente.pos.DialogoRecibirVacios(
+                envaseService, usuario(), this::enfocarBuscador).open();
     }
 
     @ClientCallable
@@ -623,7 +632,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     // ============================================================
     // ATAJOS DE TECLADO
     // ============================================================
-    /** Atajos Alt+tecla (N, R, C, X, P, 1..9); ver ScriptsNavegadorPos. */
+    /** Atajos Alt+tecla (N, R, C, X, P, V, A, M, E, Q, 1..9); ver ScriptsNavegadorPos. */
     private void instalarAtajosAlt() {
 
         ScriptsNavegadorPos.instalarAtajosAlt(getElement());

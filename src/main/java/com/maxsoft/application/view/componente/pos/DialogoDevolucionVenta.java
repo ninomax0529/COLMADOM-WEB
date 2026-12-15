@@ -150,8 +150,11 @@ public class DialogoDevolucionVenta extends Dialog {
         seccionReembolso.setVisible(false);
 
         // 3. Botones de Acción
-        Button btnProcesar = new Button("Procesar Devolución", e -> ejecutarDevolucion(itemsModel));
+        Button btnProcesar = new Button("Procesar Devolución [Alt+P]", e -> ejecutarDevolucion(itemsModel));
         btnProcesar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        // Alt+P y no Enter: el motivo es un área de texto donde Enter cambia de línea
+        btnProcesar.addClickShortcut(com.vaadin.flow.component.Key.KEY_P,
+                com.vaadin.flow.component.KeyModifier.ALT).listenOn(this);
 
         Button btnCancelar = new Button("Cancelar [Esc]", e -> close());
 

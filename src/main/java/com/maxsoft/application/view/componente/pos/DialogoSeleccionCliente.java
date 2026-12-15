@@ -112,7 +112,7 @@ public class DialogoSeleccionCliente extends Dialog {
         clientCombo.setWidthFull();
 
         // Cliente que no está en la libreta: se crea aquí mismo y queda elegido
-        Button btnNuevo = new Button("+ Nuevo", e -> apoyo.crearCliente(nuevo -> {
+        Button btnNuevo = new Button("+ Nuevo [Alt+N]", e -> apoyo.crearCliente(nuevo -> {
             listaClientes.add(nuevo);
             clientCombo.setItems(this::coincideCliente, listaClientes);
             clientCombo.setValue(nuevo);
@@ -120,6 +120,10 @@ public class DialogoSeleccionCliente extends Dialog {
         }));
         btnNuevo.setTooltipText("Crear un cliente que no está en la lista");
         btnNuevo.setVisible(apoyo.puedeCrearCliente());
+        // Solo si el botón está visible (quien no puede crear clientes no lo ve)
+        if (apoyo.puedeCrearCliente()) {
+            btnNuevo.addClickShortcut(Key.KEY_N, KeyModifier.ALT).listenOn(this);
+        }
         HorizontalLayout filaCliente = new HorizontalLayout(clientCombo, btnNuevo);
         filaCliente.setWidthFull();
         filaCliente.setPadding(false);

@@ -8,9 +8,15 @@ import com.vaadin.flow.dom.Element;
  *
  * <p>Los atajos llaman a métodos {@code @ClientCallable} de la vista:
  * atajoNuevaVenta, atajoRenombrarTicket, atajoCancelarVenta, atajoAnularFactura,
- * atajoReimprimir y atajoSeleccionarTicket(int).</p>
+ * atajoReimprimir, atajoRecibirVacios y atajoSeleccionarTicket(int).</p>
  */
 public final class ScriptsNavegadorPos {
+
+    /** Ids de los botones de caja del encabezado del POS (atajos Alt+A, Alt+M, Alt+E y Alt+Q). */
+    public static final String ID_ABRIR_CAJA = "pos-btn-abrir-caja";
+    public static final String ID_MOVIMIENTO_CAJA = "pos-btn-movimiento-caja";
+    public static final String ID_DEVOLUCION = "pos-btn-devolucion";
+    public static final String ID_CERRAR_CAJA = "pos-btn-cerrar-caja";
 
     /**
      * Selector de los diálogos abiertos en el navegador. Con uno abierto, el
@@ -66,6 +72,11 @@ public final class ScriptsNavegadorPos {
                     vista.__atajosAltInstalados = false;
                 };
 
+                const clic = id => {
+                    const b = document.getElementById(id);
+                    if (b && !b.hidden && !b.disabled && !b.hasAttribute('disabled')) { b.click(); }
+                };
+
                 const bloquear = e => {
                     if (bloquearTexto) {
                         e.preventDefault();
@@ -115,6 +126,12 @@ public final class ScriptsNavegadorPos {
                         case 'KeyC': accion = () => vista.$server.atajoCancelarVenta(); break;
                         case 'KeyX': accion = () => vista.$server.atajoAnularFactura(); break;
                         case 'KeyP': accion = () => vista.$server.atajoReimprimir(); break;
+                        case 'KeyV': accion = () => vista.$server.atajoRecibirVacios(); break;
+                        // Botones de caja: clic en el botón si está visible y habilitado
+                        case 'KeyA': accion = () => clic($2); break;
+                        case 'KeyM': accion = () => clic($3); break;
+                        case 'KeyE': accion = () => clic($4); break;
+                        case 'KeyQ': accion = () => clic($5); break;
                         default: {
                             const m = /^(Digit|Numpad)([1-9])$/.exec(e.code);
                             if (m) {
@@ -141,7 +158,11 @@ public final class ScriptsNavegadorPos {
                 document.addEventListener('beforeinput', bloquear, true);
                 """,
                 vista,
-                SELECTOR_DIALOGO_ABIERTO
+                SELECTOR_DIALOGO_ABIERTO,
+                ID_ABRIR_CAJA,
+                ID_MOVIMIENTO_CAJA,
+                ID_DEVOLUCION,
+                ID_CERRAR_CAJA
         );
     }
 

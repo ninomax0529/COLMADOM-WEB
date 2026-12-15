@@ -110,7 +110,7 @@ public class DialogoRecibirVacios extends Dialog {
         btnAceptar.addClickShortcut(Key.ENTER);
         btnAceptar.addClickListener(e -> aceptar());
 
-        getFooter().add(new Button("Cancelar", e -> close()), btnAceptar);
+        getFooter().add(new Button("Cancelar [Esc]", e -> close()), btnAceptar);
 
         addOpenedChangeListener(e -> {
             if (e.isOpened() && !campos.isEmpty()) {
@@ -170,14 +170,14 @@ public class DialogoRecibirVacios extends Dialog {
         Deudor d = cbCliente.getValue();
         if (d == null) {
             total.setText("A devolver: " + EstiloConsulta.moneda(deposito()));
-            btnAceptar.setText("Devolver depósito");
+            btnAceptar.setText("Devolver depósito [Enter]");
             btnAceptar.setIcon(VaadinIcon.MONEY_WITHDRAW.create());
             btnAceptar.setEnabled(deposito().signum() > 0);
         } else {
             total.setText(cuantos() > 0
                     ? "Se le rebajan " + cuantos() + " de lo que debe. No sale dinero de la caja."
                     : "Indique cuántos vacíos trae.");
-            btnAceptar.setText("Rebajar de lo que debe");
+            btnAceptar.setText("Rebajar de lo que debe [Enter]");
             btnAceptar.setIcon(VaadinIcon.CHECK.create());
             btnAceptar.setEnabled(cuantos() > 0);
         }

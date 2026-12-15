@@ -109,12 +109,14 @@ public class DialogoVaciosPos extends Dialog {
         contenido.add(total);
         add(contenido);
 
-        Button btnTodos = new Button("Trajo todos", VaadinIcon.CHECK_CIRCLE.create(), e -> {
+        Button btnTodos = new Button("Trajo todos [Alt+T]", VaadinIcon.CHECK_CIRCLE.create(), e -> {
             controles.forEach(c -> c.traidos().setValue(c.fila().llevados()));
         });
-        Button btnNinguno = new Button("No trajo ninguno", e -> controles.forEach(c -> c.traidos().setValue(0)));
+        btnTodos.addClickShortcut(Key.KEY_T, com.vaadin.flow.component.KeyModifier.ALT).listenOn(this);
+        Button btnNinguno = new Button("No trajo ninguno [Alt+N]", e -> controles.forEach(c -> c.traidos().setValue(0)));
+        btnNinguno.addClickShortcut(Key.KEY_N, com.vaadin.flow.component.KeyModifier.ALT).listenOn(this);
 
-        Button btnContinuar = new Button("Continuar al cobro", VaadinIcon.ARROW_RIGHT.create(), e -> {
+        Button btnContinuar = new Button("Continuar al cobro [Enter]", VaadinIcon.ARROW_RIGHT.create(), e -> {
             Map<Integer, Integer> traidos = new LinkedHashMap<>();
             for (Control c : controles) {
                 traidos.put(c.fila().envase().getCodigo(), valor(c));
@@ -125,7 +127,7 @@ public class DialogoVaciosPos extends Dialog {
         btnContinuar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
         btnContinuar.addClickShortcut(Key.ENTER);
 
-        Button btnCancelar = new Button("Cancelar", e -> {
+        Button btnCancelar = new Button("Cancelar [Esc]", e -> {
             close();
             onCancelar.run();
         });

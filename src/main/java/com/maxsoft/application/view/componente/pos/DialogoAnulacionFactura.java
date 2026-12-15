@@ -60,8 +60,11 @@ public class DialogoAnulacionFactura extends Dialog {
         layout.setPadding(false);
         layout.setSpacing(true);
 
-        Button btnAnular = new Button("Confirmar Anulación", VaadinIcon.CLOSE_CIRCLE.create(), e -> confirmar());
+        Button btnAnular = new Button("Confirmar Anulación [Alt+A]", VaadinIcon.CLOSE_CIRCLE.create(), e -> confirmar());
         btnAnular.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
+        // Alt+A y no Enter: el motivo es un área de texto donde Enter cambia de línea
+        btnAnular.addClickShortcut(com.vaadin.flow.component.Key.KEY_A,
+                com.vaadin.flow.component.KeyModifier.ALT).listenOn(this);
         // Evita doble anulación por doble clic mientras procesa
         btnAnular.setDisableOnClick(true);
         btnAnular.addClickListener(e -> btnAnular.setEnabled(true));
