@@ -484,6 +484,12 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                 throw new IllegalArgumentException("Cantidad inválida para " + detalle.getArticulo().getDescripcion()
                         + ". Máximo disponible para devolver: " + disponible.stripTrailingZeros().toPlainString());
             }
+            // Lo que se vende por unidad se devuelve por unidad (no medio refresco)
+            if (com.maxsoft.application.util.LineaPosUtil.decimalesNoPermitidos(cantidadDev, detalle.getArticuloEmpaque())) {
+                throw new IllegalArgumentException("'" + (detalle.getDescripcionArticulo() != null
+                        ? detalle.getDescripcionArticulo() : detalle.getArticulo().getDescripcion())
+                        + "' se vende por unidad: la cantidad a devolver debe ser entera.");
+            }
 
             detalle.setCantidadDevuelta(devueltoPrevio.add(cantidadDev));
 

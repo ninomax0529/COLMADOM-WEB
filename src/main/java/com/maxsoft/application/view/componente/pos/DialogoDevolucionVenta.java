@@ -88,6 +88,11 @@ public class DialogoDevolucionVenta extends Dialog {
             numField.setMax(item.getDisponibleDevolver());
             numField.setStepButtonsVisible(true);
             numField.setWidth("120px");
+            // Por unidad: solo enteros; por libra: admite decimales (0.5 lb)
+            numField.setStep(item.isPermiteDecimales() ? 0.0001 : 1);
+            if (!item.isPermiteDecimales()) {
+                numField.setHelperText("Solo enteros");
+            }
             
             numField.addValueChangeListener(e -> {
                 
@@ -118,7 +123,8 @@ public class DialogoDevolucionVenta extends Dialog {
                         : (det.getArticulo() != null ? det.getArticulo().getDescripcion() : "");
 
                 itemsModel.add(new ItemDevolucionModel(det.getCodigo(), descripcion,
-                        det.getCantidad().doubleValue(), disponible.doubleValue(), precio.doubleValue()));
+                        det.getCantidad().doubleValue(), disponible.doubleValue(), precio.doubleValue(),
+                        com.maxsoft.application.util.LineaPosUtil.permiteDecimales(det.getArticuloEmpaque())));
             }
         });
         gridItems.setItems(itemsModel);
@@ -250,7 +256,15 @@ public class DialogoDevolucionVenta extends Dialog {
             }
             
             if (model.getCantidadADevolver().doubleValue() > 0) {
-                
+
+                if (!model.isPermiteDecimales()
+                        && com.maxsoft.application.util.LineaPosUtil.tieneDecimales(model.getCantidadADevolver())) {
+                    Notification.show("'" + model.getDescripcion() + "' se vende por unidad: la cantidad a devolver"
+                            + " debe ser entera.", 4000, Notification.Position.MIDDLE)
+                            .addThemeVariants(NotificationVariant.LUMO_ERROR);
+                    return;
+                }
+
                 SolicitudDevolucionDto.ItemDevolucionDto itemDto = new SolicitudDevolucionDto.ItemDevolucionDto();
                 itemDto.setIdDetalleFactura(model.getIdDetalle());
                 itemDto.setCantidadADevolver(model.getCantidadADevolver() == null ? BigDecimal.ZERO : model.getCantidadADevolver()
@@ -309,8 +323,16 @@ public class DialogoDevolucionVenta extends Dialog {
         private final Double disponibleDevolver;
         private final Double precioUnitario;
         private BigDecimal cantidadADevolver;
+        /** false si la presentación se vende por unidad: solo se devuelven enteros. */
+        private final boolean permiteDecimales;
 
         public ItemDevolucionModel(Integer idDetalle, String descripcion, Double cantidadComprada, Double disponibleDevolver, Double precioUnitario) {
+            this(idDetalle, descripcion, cantidadComprada, disponibleDevolver, precioUnitario, true);
+        }
+
+        public ItemDevolucionModel(Integer idDetalle, String descripcion, Double cantidadComprada, Double disponibleDevolver,
+                Double precioUnitario, boolean permiteDecimales) {
+            this.permiteDecimales = permiteDecimales;
             this.idDetalle = idDetalle;
             this.descripcion = descripcion;
             this.cantidadComprada = cantidadComprada;
@@ -323,6 +345,7 @@ public class DialogoDevolucionVenta extends Dialog {
         public Double getCantidadComprada() { return cantidadComprada; }
         public Double getDisponibleDevolver() { return disponibleDevolver; }
         public Double getPrecioUnitario() { return precioUnitario; }
+        public boolean isPermiteDecimales() { return permiteDecimales; }
         public BigDecimal getCantidadADevolver() { return cantidadADevolver; }
         public void setCantidadADevolver(BigDecimal cantidadADevolver) { this.cantidadADevolver = cantidadADevolver; }
     }

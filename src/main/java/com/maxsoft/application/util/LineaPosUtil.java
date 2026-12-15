@@ -50,6 +50,14 @@ public final class LineaPosUtil {
         return cantidad != null && cantidad.stripTrailingZeros().scale() > 0;
     }
 
+    /**
+     * true si la cantidad tiene decimales y la presentación se vende por unidad
+     * (2.5 refrescos): no se puede vender ni devolver así.
+     */
+    public static boolean decimalesNoPermitidos(BigDecimal cantidad, ArticuloEmpaque empaque) {
+        return tieneDecimales(cantidad) && !permiteDecimales(empaque);
+    }
+
     private static boolean esFraccionable(String nombreUnidad) {
         if (nombreUnidad == null) {
             return false;

@@ -85,6 +85,30 @@ class LineaPosUtilTest {
     }
 
     @Test
+    void noSeVendeNiDevuelveMedioProductoPorUnidad() {
+        cerveza.setUnidadDeVenta(new com.maxsoft.application.modelo.UnidadDeVenta(1, "UNIDAD"));
+        assertTrue(LineaPosUtil.decimalesNoPermitidos(new BigDecimal("0.5"), unidad), "medio refresco");
+        org.junit.jupiter.api.Assertions.assertFalse(
+                LineaPosUtil.decimalesNoPermitidos(new BigDecimal("2.00"), unidad), "2.00 es entero");
+
+        Articulo papa = articulo(23, "60", "100");
+        papa.setUnidadDeVenta(new com.maxsoft.application.modelo.UnidadDeVenta(2, "LIBRA"));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                LineaPosUtil.decimalesNoPermitidos(new BigDecimal("1.6667"), empaque(9, papa, "Libra", "1", null)));
+    }
+
+    @Test
+    void ventaPorMontoCuadraConCuatroDecimales() {
+        // RD$ 100 de papa a RD$ 60 la libra: con 4 decimales la línea da exacto 100.00
+        Articulo papa = articulo(24, "60", "100");
+        papa.setUnidadDeVenta(new com.maxsoft.application.modelo.UnidadDeVenta(2, "LIBRA"));
+        BigDecimal libras = new BigDecimal("100").divide(new BigDecimal("60"), 4, java.math.RoundingMode.HALF_UP);
+        DetalleFacturaDeVenta d = LineaPosUtil.nuevaLinea(empaque(10, papa, "Libra", "1", null), null, libras, 1);
+        assertEquals(new BigDecimal("1.6667"), d.getCantidad());
+        assertEquals(new BigDecimal("100.00"), d.getTotal());
+    }
+
+    @Test
     void abreviaturasDeUnidad() {
         assertEquals("UND", LineaPosUtil.abreviaturaUnidad("Unidad"));
         assertEquals("PAQ", LineaPosUtil.abreviaturaUnidad("PAQUETE"));
