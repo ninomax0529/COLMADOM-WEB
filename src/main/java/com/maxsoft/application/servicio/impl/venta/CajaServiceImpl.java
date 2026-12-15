@@ -339,6 +339,7 @@ public class CajaServiceImpl implements CajaService {
         BigDecimal cobrosCxc = BigDecimal.ZERO;
         BigDecimal fondoExtra = BigDecimal.ZERO;
         BigDecimal pagosProveedores = BigDecimal.ZERO;
+        BigDecimal reembolsosProveedores = BigDecimal.ZERO;
         BigDecimal otros = BigDecimal.ZERO;
         BigDecimal avances = BigDecimal.ZERO;
         BigDecimal tarjeta = BigDecimal.ZERO;
@@ -395,11 +396,11 @@ public class CajaServiceImpl implements CajaService {
                     pagosProveedores = pagosProveedores.subtract(monto.abs());
                 case "POS_" + TIPO_ANULACION_PAGO_PROVEEDOR ->
                     pagosProveedores = pagosProveedores.add(monto.abs());
-                // Reembolso de proveedor por devolución: neto de proveedores (entra efectivo)
+                // Reembolso de proveedor por devolución: línea propia (entra efectivo)
                 case "POS_" + TIPO_REEMBOLSO_PROVEEDOR ->
-                    pagosProveedores = pagosProveedores.add(monto.abs());
+                    reembolsosProveedores = reembolsosProveedores.add(monto.abs());
                 case "POS_" + TIPO_ANULACION_REEMBOLSO_PROVEEDOR ->
-                    pagosProveedores = pagosProveedores.subtract(monto.abs());
+                    reembolsosProveedores = reembolsosProveedores.subtract(monto.abs());
                 // --- Movimientos manuales de caja chica ---
                 case "RETIRO", "GASTO_MENOR" ->
                     otros = otros.subtract(monto.abs());
@@ -424,6 +425,6 @@ public class CajaServiceImpl implements CajaService {
 
         BigDecimal fondo = turno.getMontoApertura() != null ? turno.getMontoApertura() : BigDecimal.ZERO;
         return new ResumenCajaDTO(fondo, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores, otros, avances, tarjeta,
-                depositosDevueltos, transferencia, cheque);
+                depositosDevueltos, transferencia, cheque).conReembolsosProveedores(reembolsosProveedores);
     }
 }

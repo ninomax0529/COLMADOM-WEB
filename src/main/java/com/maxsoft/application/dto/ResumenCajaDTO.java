@@ -34,6 +34,9 @@ public class ResumenCajaDTO {
     /** Abonos de clientes (CxC) pagados con cheque (referencia, no es efectivo). */
     private final BigDecimal cobrosCheque;
 
+    /** Efectivo que devolvió el proveedor por devoluciones (neto de anulaciones; entra a la gaveta). */
+    private BigDecimal reembolsosProveedores = BigDecimal.ZERO;
+
     public ResumenCajaDTO(BigDecimal fondoInicial, BigDecimal fondoExtra, BigDecimal ventasEfectivo,
             BigDecimal cobrosDelivery, BigDecimal cobrosCxc, BigDecimal pagosProveedores,
             BigDecimal otrosMovimientos, BigDecimal avancesEfectivo, BigDecimal ventasTarjeta,
@@ -116,6 +119,15 @@ public class ResumenCajaDTO {
         return depositosDevueltos;
     }
 
+    public BigDecimal getReembolsosProveedores() {
+        return reembolsosProveedores;
+    }
+
+    public ResumenCajaDTO conReembolsosProveedores(BigDecimal monto) {
+        this.reembolsosProveedores = monto != null ? monto : BigDecimal.ZERO;
+        return this;
+    }
+
     /** Efectivo que debería haber físicamente en la gaveta. */
     public BigDecimal getEfectivoEsperado() {
         return fondoInicial
@@ -125,6 +137,7 @@ public class ResumenCajaDTO {
                 .add(cobrosDelivery)
                 .add(cobrosCxc)
                 .add(pagosProveedores)
+                .add(reembolsosProveedores)
                 .add(otrosMovimientos)
                 .add(avancesEfectivo);
     }
