@@ -82,7 +82,6 @@ public class RecepcionMercanciaView extends VerticalLayout {
     private static final Integer ORIGEN_ORDEN_COMPRA = 8;
     private static final int CONDICION_CONTADO = 1;
     private static final int SUPLIDOR_INFORMAL = 2;
-    private static final BigDecimal ITBIS_DEFECTO = new BigDecimal("18");
     private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
 
     private final RecepcionMercanciaService recepcionService;
@@ -493,7 +492,10 @@ public class RecepcionMercanciaView extends VerticalLayout {
                 det.setFactorConversion(factor);
 
                 // ITBIS: se conserva el % que tenía la línea en la orden
-                BigDecimal porc = BigDecimal.ZERO;
+                // (si la línea no trae ITBIS calculado, la tasa del artículo)
+                BigDecimal porc = doc.getItbis() == null
+                        ? com.maxsoft.application.util.CalculoFacturaUtil.tasaItbis(doc.getArticulo())
+                        : BigDecimal.ZERO;
                 if (doc.getItbis() != null && doc.getSubTotal() != null
                         && doc.getSubTotal().compareTo(BigDecimal.ZERO) > 0) {
                     porc = doc.getItbis().multiply(BigDecimal.valueOf(100))
@@ -575,7 +577,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
         det.setPrecioUnitario(precio);
 
         detalles.add(det);
-        itbisPorcPorDetalle.put(det, articulo.getExentoItbis() ? BigDecimal.ZERO : ITBIS_DEFECTO);
+        // Tasa del artículo (0 si es exento; 18 % si no tiene una propia)
+        itbisPorcPorDetalle.put(det, com.maxsoft.application.util.CalculoFacturaUtil.tasaItbis(articulo));
         calcularLinea(det);
         actualizarGridYTotales();
     }

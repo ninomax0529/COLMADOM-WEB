@@ -220,7 +220,9 @@ public class ConsultaRecepcionMercanciaView extends VerticalLayout {
             String estadoSel = cbEstado.getValue() != null ? cbEstado.getValue() : TODOS;
 
             // Filtrado dinámico en memoria sobre el listado del servicio
-            List<RecepcionMercancia> resultado = recepcionService.getLista().stream().filter(rec -> {
+            // Solo las del rango de fechas vienen de la base de datos
+            List<RecepcionMercancia> resultado = recepcionService.getEntre(dtDesde.getValue(), dtHasta.getValue())
+                    .stream().filter(rec -> {
 
                 // Filtro Suplidor
                 boolean coincideSuplidor = suplidorSel == null

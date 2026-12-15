@@ -19,6 +19,11 @@ public interface FacturaDeCompraRepo extends JpaRepository<FacturaDeCompra, Inte
 
     List<FacturaDeCompra> findByRecepcionMercanciaCodigo(Integer recepcion);
 
+    /** Facturas con fecha en [desde, hasta) (null = sin límite), las más nuevas primero. */
+    @Query("SELECT f FROM FacturaDeCompra f WHERE (:desde IS NULL OR f.fecha >= :desde)"
+            + " AND (:hasta IS NULL OR f.fecha < :hasta) ORDER BY f.fecha DESC, f.codigo DESC")
+    List<FacturaDeCompra> entre(@Param("desde") java.util.Date desde, @Param("hasta") java.util.Date hasta);
+
         
     String strDet = "  select * from  detalle_factura_de_compra o where factura_de_compra=:obj ";
 

@@ -26,6 +26,9 @@ public interface FacturaDeCompraService {
 
     List<FacturaDeCompra> getLista();
 
+    /** Facturas con fecha entre {@code desde} y {@code hasta} (inclusive; null = sin límite). */
+    List<FacturaDeCompra> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta);
+
     List<DetalleFacturaDeCompra> getDetalle(int obj);
 
     FacturaDeCompra anularFactura(Integer idFactura, String motivoAnulacion);

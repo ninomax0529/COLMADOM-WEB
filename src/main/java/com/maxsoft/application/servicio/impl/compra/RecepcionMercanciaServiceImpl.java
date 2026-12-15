@@ -22,11 +22,9 @@ import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import com.maxsoft.application.repo.RecepcionMercanciaRepo;
-import com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService;
 import com.maxsoft.application.servicio.interfaces.compra.RecepcionMercanciaService;
 import com.maxsoft.application.servicio.interfaces.cxp.FacturaDeCompraService;
 import com.maxsoft.application.servicio.interfaces.cxp.ReciboDeEgresoService;
-import com.maxsoft.application.servicio.interfaces.inventario.ArticuloService;
 import com.maxsoft.application.servicio.interfaces.inventario.EntradaDeInventarioService;
 import java.math.BigDecimal;
 
@@ -49,8 +47,6 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
 
 
     private final RecepcionMercanciaRepo recepcionRepo;
-    private final ArticuloService articuloService;
-    private final OrdenDeCompraService ordenCompraService;
     private EntradaDeInventarioService entradaInventarioService;
     FacturaDeCompraService facturaDeCompraService;
     ReciboDeEgresoService reciboDeEgresoService;
@@ -78,15 +74,11 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     private com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
 
     public RecepcionMercanciaServiceImpl(RecepcionMercanciaRepo recepcionRepo,
-            ArticuloService articuloService,
-            OrdenDeCompraService ordenCompraService,
             EntradaDeInventarioService entradaInventarioService,
             FacturaDeCompraService facturaDeCompraService,
             ReciboDeEgresoService reciboDeEgresoService
     ) {
         this.recepcionRepo = recepcionRepo;
-        this.articuloService = articuloService;
-        this.ordenCompraService = ordenCompraService;
         this.entradaInventarioService = entradaInventarioService;
         this.facturaDeCompraService = facturaDeCompraService;
         this.reciboDeEgresoService=reciboDeEgresoService;
@@ -478,9 +470,9 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     }
 
     @Override
-    public RecepcionMercancia buscarPorId(Long id) {
-
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+    public List<RecepcionMercancia> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta) {
+        return recepcionRepo.entre(com.maxsoft.application.util.RangoFechas.inicio(desde),
+                com.maxsoft.application.util.RangoFechas.finExclusivo(hasta));
     }
 
     @Override

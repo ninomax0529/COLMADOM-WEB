@@ -68,7 +68,6 @@ public class RegistroDevolucionProveedorView extends VerticalLayout implements B
     /** ?loteAlmacen=&lt;codigo&gt;: entra con ese lote cargado (desde Lotes y vencimientos). */
     public static final String PARAM_LOTE_ALMACEN = "loteAlmacen";
 
-    private static final BigDecimal ITBIS_DEFECTO = new BigDecimal("18");
     private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
 
     private final DevolucionProveedorService devolucionService;
@@ -332,7 +331,7 @@ public class RegistroDevolucionProveedorView extends VerticalLayout implements B
         d.setFactorConversion(empaque.getFactorConversion());
         d.setCantidad(cantidad);
         d.setLote(lote);
-        d.setPorcentajeItbis(articulo.getExentoItbis() ? BigDecimal.ZERO : ITBIS_DEFECTO);
+        d.setPorcentajeItbis(com.maxsoft.application.util.CalculoFacturaUtil.tasaItbis(articulo));
         sugerirCosto(d);
         lineas.add(d);
         grid.getDataProvider().refreshAll();

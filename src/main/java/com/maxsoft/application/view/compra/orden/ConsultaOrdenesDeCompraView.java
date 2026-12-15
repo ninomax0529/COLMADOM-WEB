@@ -204,7 +204,9 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
             String estadoSel = cbEstado.getValue();
 
             // Filtrado en memoria sobre el listado del servicio
-            List<OrdenDeCompra> resultado = ordenCompraService.getLista().stream().filter(orden -> {
+            // Solo las del rango de fechas vienen de la base de datos
+            List<OrdenDeCompra> resultado = ordenCompraService.getEntre(dtDesde.getValue(), dtHasta.getValue())
+                    .stream().filter(orden -> {
 
                 // Filtro Suplidor
                 boolean coincideSuplidor = suplidorSel == null

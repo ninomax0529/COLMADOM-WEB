@@ -218,7 +218,8 @@ public class FacturaDeCompraView extends VerticalLayout {
         try {
             Proveedor proveedor = cbProveedor.getValue();
 
-            List<FacturaDeCompra> resultado = this.facturaService.getLista()
+            // Solo las del rango de fechas vienen de la base de datos
+            List<FacturaDeCompra> resultado = this.facturaService.getEntre(dpDesde.getValue(), dpHasta.getValue())
                     .stream()
                     .filter(f -> dentroDeRango(aLocalDate(f.getFecha())))
                     .filter(f -> proveedor == null || (f.getProveedor() != null

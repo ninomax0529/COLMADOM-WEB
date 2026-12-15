@@ -122,6 +122,12 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
     }
 
     @Override
+    public List<FacturaDeCompra> getEntre(LocalDate desde, LocalDate hasta) {
+        return repo.entre(com.maxsoft.application.util.RangoFechas.inicio(desde),
+                com.maxsoft.application.util.RangoFechas.finExclusivo(hasta));
+    }
+
+    @Override
     public List<DetalleFacturaDeCompra> getDetalle(int obj) {
         return repo.getDetalle(obj);
     }

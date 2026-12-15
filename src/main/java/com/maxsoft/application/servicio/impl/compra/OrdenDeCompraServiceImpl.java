@@ -30,8 +30,9 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
     }
 
     @Override
-    public List<OrdenDeCompra> getListarPendientes() {
-       return  repo.pendientesDeFacturacion();
+    public List<OrdenDeCompra> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta) {
+        return repo.entre(com.maxsoft.application.util.RangoFechas.inicio(desde),
+                com.maxsoft.application.util.RangoFechas.finExclusivo(hasta));
     }
 
     @Override
@@ -40,19 +41,9 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
     }
 
     @Override
-    public Optional<OrdenDeCompra> buscarPorCodigoConDetalles(Integer codigo) {
-      throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
-    }
-
-    @Override
     public OrdenDeCompra guardar(OrdenDeCompra orden) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES);
        return repo.save(orden);
-    }
-
-    @Override
-    public OrdenDeCompra autorizarOrden(Integer codigoOrden, Integer idAutorizador, String nombreAutorizador) {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -91,11 +82,6 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
                 ? orden.getComentario() + " | " + nota : nota;
         orden.setComentario(comentario.length() > 255 ? comentario.substring(0, 255) : comentario);
         return repo.save(orden);
-    }
-
-    @Override
-    public OrdenDeCompra registrarRecepcionParcial(Integer codigoOrden, Integer codigoDetalle, BigDecimal cantidadRecibida) {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
     }
 
     @Override

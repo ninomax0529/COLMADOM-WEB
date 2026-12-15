@@ -29,6 +29,11 @@ public interface RecepcionMercanciaRepo extends JpaRepository<RecepcionMercancia
             + " ORDER BY r.fecha DESC, r.codigo DESC")
     List<RecepcionMercancia> recepcionesDesde(@Param("desde") java.util.Date desde, @Param("anulada") Integer anulada);
 
+    /** Recepciones con fecha en [desde, hasta) (null = sin límite), las más nuevas primero. */
+    @Query("SELECT r FROM RecepcionMercancia r WHERE (:desde IS NULL OR r.fecha >= :desde)"
+            + " AND (:hasta IS NULL OR r.fecha < :hasta) ORDER BY r.fecha DESC, r.codigo DESC")
+    List<RecepcionMercancia> entre(@Param("desde") java.util.Date desde, @Param("hasta") java.util.Date hasta);
+
     /** Recepciones vigentes (no anuladas) del mismo proveedor con ese número de conduce/NCF. */
     @Query("SELECT r FROM RecepcionMercancia r LEFT JOIN r.estadoDocumento e"
             + " WHERE r.proveedor.codigo = :proveedor AND UPPER(TRIM(r.numeroDocumento)) = UPPER(TRIM(:numero))"

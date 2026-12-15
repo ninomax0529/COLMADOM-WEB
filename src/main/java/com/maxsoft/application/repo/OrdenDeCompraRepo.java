@@ -31,10 +31,12 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
 //           "LEFT JOIN FETCH o.moneda " +
 //           "WHERE o.codigo = :codigo")
 //    Optional<OrdenDeCompra> buscarPorCodigo(@Param("codigo") Integer codigo);
-    @Query("SELECT DISTINCT o FROM OrdenDeCompra o "
-            + // "LEFT JOIN FETCH o.DetalleOrdendeDeCompra d " +
-            "WHERE o.facturada = false AND o.anulada = false")
-    List<OrdenDeCompra> pendientesDeFacturacion();
+
+    /** Órdenes con fecha en [desde, hasta) (null = sin límite), las más nuevas primero. */
+    @Query("SELECT o FROM OrdenDeCompra o WHERE (:desde IS NULL OR o.fecha >= :desde)"
+            + " AND (:hasta IS NULL OR o.fecha < :hasta) ORDER BY o.fecha DESC, o.codigo DESC")
+    List<OrdenDeCompra> entre(@org.springframework.data.repository.query.Param("desde") java.util.Date desde,
+            @org.springframework.data.repository.query.Param("hasta") java.util.Date hasta);
 
     // PARCIAL también: a una orden recibida en parte todavía le queda mercancía por recibir
     String strDet = "  SELECT * FROM  orden_de_compra   where  anulada=false   and estado IN ('PENDIENTE','PARCIAL') ";

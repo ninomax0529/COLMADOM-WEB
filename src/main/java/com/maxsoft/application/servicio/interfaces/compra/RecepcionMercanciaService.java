@@ -27,7 +27,8 @@ public interface RecepcionMercanciaService {
 
     List<RecepcionMercancia> getLista();
 
-    RecepcionMercancia buscarPorId(Long id);
+    /** Recepciones (también anuladas) con fecha entre {@code desde} y {@code hasta}; null = sin límite. */
+    List<RecepcionMercancia> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta);
 
     List<DetalleRecepcionMercancia> getDetalle(int op);
 
