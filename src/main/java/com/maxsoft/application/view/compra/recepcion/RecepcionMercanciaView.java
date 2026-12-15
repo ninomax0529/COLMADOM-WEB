@@ -96,6 +96,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
     // IdentityHashMap: las entidades JPA suelen sobrescribir equals/hashCode por id (null aquí)
     // Cantidad pendiente de la orden por cada línea (solo líneas que vienen de una OC)
     private final Map<DetalleRecepcionMercancia, BigDecimal> pendientePorDetalle = new IdentityHashMap<>();
+    /** Lo que ya se había recibido de cada línea de la orden en recepciones anteriores. */
+    private final Map<DetalleRecepcionMercancia, BigDecimal> recibidaOcPorDetalle = new IdentityHashMap<>();
     // % de ITBIS de cada línea (evita recalcularlo desde montos redondeados)
     private final Map<DetalleRecepcionMercancia, BigDecimal> itbisPorcPorDetalle = new IdentityHashMap<>();
 
@@ -118,6 +120,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
     // Grid
     private final Grid<DetalleRecepcionMercancia> grid = new Grid<>(DetalleRecepcionMercancia.class, false);
     private Grid.Column<DetalleRecepcionMercancia> colPendienteOc;
+    private Grid.Column<DetalleRecepcionMercancia> colRecibidaOc;
 
     // Totales y acciones
     private final Span lblSubTotal = new Span();
@@ -301,6 +304,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
     private void actualizarModo() {
         boolean conOrden = cbOrdenCompra.getValue() != null;
         barraArticulos.setVisible(!conOrden);
+        colRecibidaOc.setVisible(conOrden);
         colPendienteOc.setVisible(conOrden);
         if (conOrden) {
             lblAyuda.setText("");
@@ -434,6 +438,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
             if (!pendientePorDetalle.isEmpty()) {
                 detalles.clear();
                 pendientePorDetalle.clear();
+                recibidaOcPorDetalle.clear();
                 itbisPorcPorDetalle.clear();
                 actualizarGridYTotales();
             }
@@ -453,6 +458,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
         // Líneas en base al detalle pendiente de la orden
         detalles.clear();
         pendientePorDetalle.clear();
+        recibidaOcPorDetalle.clear();
         itbisPorcPorDetalle.clear();
 
         int sinEmpaque = 0;
@@ -504,6 +510,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
 
                 detalles.add(det);
                 pendientePorDetalle.put(det, pendiente);
+                recibidaOcPorDetalle.put(det,
+                        doc.getCantidadRecibida() != null ? doc.getCantidadRecibida() : BigDecimal.ZERO);
                 itbisPorcPorDetalle.put(det, porc);
                 calcularLinea(det);
             }
@@ -607,6 +615,12 @@ public class RecepcionMercanciaView extends VerticalLayout {
                 ? d.getArticuloEmpaque().getUnidadEmpaque().getDescripcion() + " ×" + CANTIDAD.format(factor(d))
                 : "-").setHeader("Empaque").setAutoWidth(true);
 
+        // Lo ya recibido de la orden en recepciones anteriores (solo con OC)
+        colRecibidaOc = grid.addColumn(d -> {
+            BigDecimal r = recibidaOcPorDetalle.get(d);
+            return r != null ? CANTIDAD.format(r) : "-";
+        }).setHeader("Recibida OC").setAutoWidth(true);
+
         // Cantidad pendiente según la orden (solo visible si viene de una OC)
         colPendienteOc = grid.addColumn(d -> {
             BigDecimal p = pendientePorDetalle.get(d);
@@ -650,6 +664,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
             Button quitar = new Button(VaadinIcon.TRASH.create(), e -> {
                 detalles.removeIf(x -> x == d);
                 pendientePorDetalle.remove(d);
+                recibidaOcPorDetalle.remove(d);
                 itbisPorcPorDetalle.remove(d);
                 actualizarGridYTotales();
             });
@@ -949,6 +964,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
     private void limpiarFormularioCompleto() {
         detalles.clear();
         pendientePorDetalle.clear();
+        recibidaOcPorDetalle.clear();
         itbisPorcPorDetalle.clear();
         actualizarGridYTotales();
 

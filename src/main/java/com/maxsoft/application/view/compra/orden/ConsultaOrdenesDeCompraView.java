@@ -308,6 +308,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
 
         Collection<DetalleOrdendeDeCompra> detalles = this.ordenCompraService.getDetalle(orden.getCodigo());
 
+        detalleAnulado = esAnulada(orden);
         listDet = detalles != null ? new ArrayList<>(detalles) : new ArrayList<>();
         gridDetalle.setItems(listDet);
 
@@ -333,6 +334,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
 
     private void limpiarDetalle() {
 
+        detalleAnulado = false;
         listDet = new ArrayList<>();
         gridDetalle.setItems(listDet);
         EstiloConsulta.renombrarTab(tabs, 1, VaadinIcon.FILE_TEXT_O, "Detalle");
@@ -351,7 +353,9 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                 .map(d -> d.getCantidad() != null ? d.getCantidad() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)));
         colDetRecibida.setFooter(cant(listDet.stream().map(this::recibida).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        colDetPendiente.setFooter(cant(listDet.stream().map(this::pendiente).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        // En una orden anulada lo que faltaba ya no se recibirá
+        colDetPendiente.setFooter(detalleAnulado ? "0 (anulada)"
+                : cant(listDet.stream().map(this::pendiente).reduce(BigDecimal.ZERO, BigDecimal::add)));
         colDetSubtotal.setFooter(moneda(listDet.stream()
                 .map(d -> d.getSubTotal() != null ? d.getSubTotal() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)));
@@ -449,6 +453,8 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     private Grid.Column<DetalleOrdendeDeCompra> colDetCantidad;
     private Grid.Column<DetalleOrdendeDeCompra> colDetRecibida;
     private Grid.Column<DetalleOrdendeDeCompra> colDetPendiente;
+    /** La orden mostrada en el detalle está anulada. */
+    private boolean detalleAnulado;
     private static final java.text.DecimalFormat CANTIDAD = new java.text.DecimalFormat("#,##0.##");
 
     private static String cant(BigDecimal v) {
@@ -502,6 +508,13 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         colDetPendiente = gridDetalle.addComponentColumn(d -> {
             BigDecimal p = pendiente(d);
             Span s = new Span(cant(p));
+            if (detalleAnulado && p.signum() > 0) {
+                // Orden anulada: lo que faltaba ya no se va a recibir
+                s.getStyle().set("color", "var(--lumo-secondary-text-color)")
+                        .set("text-decoration", "line-through");
+                s.getElement().setAttribute("title", "Orden anulada: esta cantidad ya no se recibirá");
+                return s;
+            }
             s.getStyle().set("font-weight", "700")
                     .set("color", p.signum() > 0 ? "var(--lumo-error-text-color)" : "var(--lumo-success-text-color)");
             return s;
