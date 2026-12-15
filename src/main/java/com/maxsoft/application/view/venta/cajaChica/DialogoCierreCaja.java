@@ -43,8 +43,8 @@ public class DialogoCierreCaja extends Dialog {
 
         addClassNames("dc-dialogo", "dc-cierre", "pos-dialogo");
         setHeaderTitle("Cierre y Arqueo de Caja");
-        setWidth("900px");
-        setMaxWidth("96vw");
+        setWidth("1180px");
+        setMaxWidth("98vw");
 
         Optional<CajaTurno> turnoOpt = cajaService.obtenerCajaAbierta();
         if (turnoOpt.isEmpty()) {
@@ -81,18 +81,22 @@ public class DialogoCierreCaja extends Dialog {
                 fila(VaadinIcon.RECYCLE, "Depósitos de envases devueltos", r.getDepositosDevueltos()),
                 fila(VaadinIcon.EXCHANGE, "Avances con tarjeta", r.getAvancesEfectivo()),
                 fila(VaadinIcon.ELLIPSIS_DOTS_H, "Otros movimientos", r.getOtrosMovimientos()));
-        Div tarjeta = new Div(icono(VaadinIcon.CREDIT_CARD), new Span("Cobrado con tarjeta (referencia, no está en la gaveta)"),
-                monto(r.getVentasTarjeta(), "dc-monto dc-monto-ref"));
-        tarjeta.addClassName("dc-tarjeta");
-        Div transferencia = new Div(icono(VaadinIcon.EXCHANGE), new Span("Cobrado por transferencia (referencia, no está en la gaveta)"),
-                monto(r.getVentasTransferencia(), "dc-monto dc-monto-ref"));
-        transferencia.addClassName("dc-tarjeta");
-        Div cheque = new Div(icono(VaadinIcon.FILE_TEXT_O), new Span("Cobrado con cheque (referencia, no es efectivo)"),
-                monto(r.getCobrosCheque(), "dc-monto dc-monto-ref"));
-        cheque.addClassName("dc-tarjeta");
+        // Cobros que no son efectivo: solo referencia, no están en la gaveta
+        Div referencias = columna("No es efectivo (referencia)", "dc-col-ref", VaadinIcon.CREDIT_CARD,
+                fila(VaadinIcon.CREDIT_CARD, "Cobrado con tarjeta", r.getVentasTarjeta()),
+                fila(VaadinIcon.EXCHANGE, "Cobrado por transferencia", r.getVentasTransferencia()),
+                fila(VaadinIcon.FILE_TEXT_O, "Cobrado con cheque", r.getCobrosCheque()));
+        Span notaRef = new Span("Estos montos no están en la gaveta.");
+        notaRef.addClassName("dc-col-nota");
+        referencias.add(notaRef);
 
-        Div columnas = new Div(entradas, salidas);
-        columnas.addClassName("dc-columnas");
+        // Turno y efectivo esperado lado a lado; entradas, salidas y referencias
+        // en tres columnas: todo cabe en la ventana sin barra de desplazamiento
+        Div cabecera = new Div(banda, esperado);
+        cabecera.addClassName("dc-cierre-cabecera");
+
+        Div columnas = new Div(entradas, salidas, referencias);
+        columnas.addClassNames("dc-columnas", "dc-columnas-3");
 
         // ---------- Conteo ----------
         BigDecimalField efectivoRealField = new BigDecimalField("Efectivo contado en la gaveta");
@@ -158,7 +162,7 @@ public class DialogoCierreCaja extends Dialog {
         Div conteo = new Div(efectivoRealField, panelDif);
         conteo.addClassName("dc-conteo");
 
-        Div cuerpo = new Div(banda, esperado, columnas, tarjeta, transferencia, cheque, conteo, observacionField);
+        Div cuerpo = new Div(cabecera, columnas, conteo, observacionField);
         cuerpo.addClassName("dc-cuerpo");
         add(cuerpo);
 

@@ -528,34 +528,65 @@ vaadin-dialog-overlay.pos-dialogo vaadin-grid {
 .pos-atajo-transferencia { --atajo-color: #6b3fa0; --atajo-fondo: #f1eafa; }
 .pos-atajo-delivery      { --atajo-color: #b35c00; --atajo-fondo: #fff1e0; }
 
-/* ---------- Cierre de caja: montos y textos más grandes ---------- */
-vaadin-dialog-overlay.dc-cierre::part(title) { font-size: 1.7rem; }
-.dc-cierre .dc-cuerpo { gap: 18px; }
-.dc-cierre .dc-banda { padding: 14px 20px; }
-.dc-cierre .dc-banda-moneda { width: 58px; height: 58px; }
-.dc-cierre .dc-banda-icono { width: 30px; height: 30px; }
-.dc-cierre .dc-banda-titulo { font-size: 1.4rem; }
-.dc-cierre .dc-banda-subtitulo { font-size: 1.1rem; }
-.dc-cierre .dc-billete { padding: 22px 28px; }
-.dc-cierre .dc-billete-etiqueta { font-size: 1.2rem; }
-.dc-cierre .dc-billete-valor { font-size: 3.2rem; }
-.dc-cierre .dc-columnas { gap: 16px; }
-.dc-cierre .dc-col { padding: 14px 18px; }
-.dc-cierre .dc-col-titulo { font-size: 1.1rem; }
-.dc-cierre .dc-fila { padding: 9px 0; gap: 10px; }
-.dc-cierre .dc-fila-etiqueta { font-size: 1.15rem; }
-.dc-cierre .dc-icono { width: 22px; height: 22px; }
-.dc-cierre .dc-monto { font-size: 1.25rem; }
-.dc-cierre .dc-tarjeta { padding: 11px 16px; font-size: 1.1rem; }
-.dc-cierre .dc-campo-grande::part(label) { font-size: 1.15rem; }
-.dc-cierre .dc-campo-grande::part(input-field) { min-height: 70px; }
-.dc-cierre .dc-campo-grande > input { font-size: 2.2rem; }
-.dc-cierre .dc-diferencia { min-height: 70px; padding: 12px 18px; }
-.dc-cierre .dc-dif-etiqueta { font-size: 1.1rem; }
-.dc-cierre .dc-dif-nota { font-size: 1rem; }
-.dc-cierre .dc-dif-valor { font-size: 1.85rem; }
+/* ---------- Cierre de caja: todo visible sin barra de desplazamiento ----------
+   Turno y efectivo esperado lado a lado; entradas, salidas y referencias en
+   tres columnas; conteo y diferencia en una fila. */
+vaadin-dialog-overlay.dc-cierre::part(title) { font-size: 1.5rem; }
+vaadin-dialog-overlay.dc-cierre::part(header) { padding: 10px 22px; }
+vaadin-dialog-overlay.dc-cierre::part(content) { padding: 12px 20px; }
+vaadin-dialog-overlay.dc-cierre::part(footer) { padding: 8px 20px; }
+.dc-cierre .dc-cuerpo { gap: 12px; }
+.dc-cierre-cabecera {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+}
+.dc-cierre .dc-banda { padding: 10px 16px; }
+.dc-cierre .dc-banda-moneda { width: 50px; height: 50px; }
+.dc-cierre .dc-banda-icono { width: 26px; height: 26px; }
+.dc-cierre .dc-banda-titulo { font-size: 1.3rem; }
+.dc-cierre .dc-banda-subtitulo { font-size: 1rem; }
+.dc-cierre .dc-billete { padding: 10px 22px; justify-content: center; }
+.dc-cierre .dc-billete-etiqueta { font-size: 1rem; }
+.dc-cierre .dc-billete-valor { font-size: 2.4rem; }
+.dc-columnas.dc-columnas-3 { grid-template-columns: 1fr 1fr 1fr; }
+.dc-cierre .dc-columnas { gap: 12px; }
+.dc-cierre .dc-col { padding: 8px 14px; }
+.dc-cierre .dc-col-titulo { font-size: 1rem; }
+.dc-cierre .dc-fila { padding: 5px 0; gap: 8px; }
+.dc-cierre .dc-fila-etiqueta { font-size: 1.05rem; }
+.dc-cierre .dc-icono { width: 20px; height: 20px; }
+.dc-cierre .dc-monto { font-size: 1.15rem; }
+.dc-col-ref { background: #f6f8fc; border-color: #d6deec; }
+.dc-col-ref .dc-col-titulo,
+.dc-col-ref .dc-icono,
+.dc-col-ref .dc-monto { color: #3b4a63; }
+.dc-col-nota {
+    display: block;
+    padding-top: 6px;
+    font-size: 0.9rem;
+    font-style: italic;
+    color: #5b6b83;
+}
+.dc-cierre .dc-campo-grande::part(label) { font-size: 1.05rem; }
+.dc-cierre .dc-campo-grande::part(input-field) { min-height: 58px; }
+.dc-cierre .dc-campo-grande > input { font-size: 2rem; }
+.dc-cierre .dc-diferencia { min-height: 58px; padding: 8px 16px; }
+.dc-cierre .dc-dif-etiqueta { font-size: 1.05rem; }
+.dc-cierre .dc-dif-nota { font-size: 0.95rem; }
+.dc-cierre .dc-dif-valor { font-size: 1.7rem; }
+.dc-cierre .dc-observacion::part(input-field) { min-height: 46px; }
 .dc-cierre .dc-btn-cerrar,
-.dc-cierre .dc-btn-secundario { height: 54px; font-size: 1.2rem; padding: 0 26px; }
+.dc-cierre .dc-btn-secundario { height: 50px; font-size: 1.15rem; padding: 0 24px; }
+/* Pantallas medianas: referencias debajo, ocupando todo el ancho */
+@media (max-width: 1000px) {
+    .dc-columnas.dc-columnas-3 { grid-template-columns: 1fr 1fr; }
+    .dc-columnas-3 .dc-col-ref { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+    .dc-cierre-cabecera { grid-template-columns: 1fr; }
+}
 .dc-cierre .dc-confirma { min-width: 420px; }
 .dc-cierre .dc-confirma-linea { font-size: 1.15rem; padding: 11px 16px; }
 .dc-cierre .dc-confirma-linea .dc-monto { font-size: 1.35rem; }
@@ -564,6 +595,7 @@ vaadin-dialog-overlay.dc-cierre::part(title) { font-size: 1.7rem; }
 /* ---------- Pantallas angostas ---------- */
 @media (max-width: 620px) {
     .dc-columnas,
+    .dc-columnas.dc-columnas-3,
     .dc-conteo { grid-template-columns: 1fr; }
     .dc-billete-valor,
     .dc-cierre .dc-billete-valor { font-size: 2.1rem; }
