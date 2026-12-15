@@ -62,6 +62,7 @@ public class CajaDiariaView extends VerticalLayout {
     private final ComboBox<String> cbTipo = new ComboBox<>();
     private final TextField txtBuscar = new TextField();
     private final Button btnReimprimir = new Button("Reimprimir comprobante", VaadinIcon.PRINT.create());
+    private final Button btnTicketCierre = new Button("Imprimir cierre", VaadinIcon.PRINT.create());
 
     private final TabSheet tabs = new TabSheet();
     private Tab tabTurnos;
@@ -237,7 +238,11 @@ public class CajaDiariaView extends VerticalLayout {
         Button btnVolver = new Button("Volver a turnos", VaadinIcon.ARROW_LEFT.create(),
                 e -> tabs.setSelectedTab(tabTurnos));
         btnVolver.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
-        HorizontalLayout cab = new HorizontalLayout(btnVolver, tituloDetalle, estadoDetalle);
+        // Ticket del cierre del turno (con la caja abierta: corte parcial)
+        btnTicketCierre.addClassName("cd-btn-dinero");
+        btnTicketCierre.setEnabled(false);
+        btnTicketCierre.addClickListener(e -> imprimirCierre());
+        HorizontalLayout cab = new HorizontalLayout(btnVolver, tituloDetalle, estadoDetalle, btnTicketCierre);
         cab.setAlignItems(FlexComponent.Alignment.CENTER);
         cab.getStyle().set("flex-wrap", "wrap");
 
@@ -323,6 +328,7 @@ public class CajaDiariaView extends VerticalLayout {
         turnoSeleccionado = t;
         billetes.removeAll();
         btnReimprimir.setEnabled(false);
+        btnTicketCierre.setEnabled(t != null);
 
         if (t == null) {
             tituloDetalle.setText("Haga doble clic en un turno de la pestaña \"Turnos de caja\" para ver su detalle");
@@ -341,6 +347,7 @@ public class CajaDiariaView extends VerticalLayout {
                 + (t.getFechaApertura() != null ? t.getFechaApertura().format(F_FECHA_HORA) : ""));
         estadoDetalle.setText(abierta ? "ABIERTA · en curso" : "CERRADA");
         estadoDetalle.setClassName(abierta ? "cd-chip-abierta" : "cd-chip-cerrada");
+        btnTicketCierre.setText(abierta ? "Imprimir corte parcial" : "Imprimir cierre");
 
         ResumenCajaDTO r = cajaService.obtenerResumenCaja(t.getId().intValue());
 
@@ -403,6 +410,18 @@ public class CajaDiariaView extends VerticalLayout {
                 || nvl(f.mov.getDescripcion()).toLowerCase().contains(texto)
                 || nvl(f.mov.getUsuario()).toLowerCase().contains(texto))
                 .toList());
+    }
+
+    private void imprimirCierre() {
+        if (turnoSeleccionado == null) {
+            return;
+        }
+        try {
+            ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                    cajaService.generarTicketCierreHtml(turnoSeleccionado.getId()));
+        } catch (Exception ex) {
+            aviso("No se pudo imprimir el cierre: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+        }
     }
 
     private void reimprimir() {

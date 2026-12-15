@@ -164,6 +164,13 @@ public interface CajaService {
     /** Ticket (HTML de 80 mm) del comprobante de un fondo extra, listo para imprimir. */
     String generarComprobanteFondoExtraHtml(Long movimientoId);
 
+    /**
+     * Ticket (HTML de 80 mm) del cierre de un turno: entradas, salidas, esperado,
+     * contado, diferencia y cobros que no son efectivo. Con la caja abierta sale
+     * como corte parcial.
+     */
+    String generarTicketCierreHtml(Long cajaTurnoId);
+
     /** Turnos de caja abiertos entre las dos fechas (inclusive), del más reciente al más antiguo. */
     List<CajaTurno> getTurnos(java.time.LocalDate desde, java.time.LocalDate hasta);
 

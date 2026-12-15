@@ -1,0 +1,76 @@
+package com.maxsoft.application.servicio.impl.venta;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.maxsoft.application.dto.ResumenCajaDTO;
+import com.maxsoft.application.modelo.CajaTurno;
+import com.maxsoft.application.modelo.MovimientosCaja;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Ticket del cierre de caja: arqueo, diferencia y referencias. */
+class TicketCierreCajaTest {
+
+    private static BigDecimal bd(String v) {
+        return new BigDecimal(v);
+    }
+
+    private static ResumenCajaDTO resumen() {
+        // fondo 1000 + ventas 5000 + reembolso 1770 - pagos 2000 = 5770
+        return new ResumenCajaDTO(bd("1000"), BigDecimal.ZERO, bd("5000"), BigDecimal.ZERO, BigDecimal.ZERO,
+                bd("-2000"), BigDecimal.ZERO, BigDecimal.ZERO, bd("300"), BigDecimal.ZERO, bd("150"), BigDecimal.ZERO)
+                .conReembolsosProveedores(bd("1770"));
+    }
+
+    private static MovimientosCaja mov(String tipo, String monto) {
+        MovimientosCaja m = new MovimientosCaja();
+        m.setTipo(tipo);
+        m.setMonto(bd(monto));
+        return m;
+    }
+
+    @Test
+    void cierreMuestraArqueoYFaltante() {
+        CajaTurno t = new CajaTurno();
+        t.setId(11L);
+        t.setEstado("CERRADA");
+        t.setFechaApertura(LocalDateTime.of(2026, 12, 15, 8, 0));
+        t.setFechaCierre(LocalDateTime.of(2026, 12, 15, 18, 0));
+        t.setCajeroApertura("admin");
+        t.setCajeroCierre("admin");
+        t.setMontoCierreReal(bd("5700"));
+        t.setDiferencia(bd("-70"));
+        t.setObservacionCierre("Cambio de más <a un cliente>");
+
+        String h = TicketCierreCaja.html(null, t, resumen(),
+                List.of(mov("POS_VENTA", "3000"), mov("POS_VENTA", "2000"), mov("POS_PAGO_PROVEEDOR", "-2000")),
+                LocalDateTime.of(2026, 12, 15, 18, 5));
+
+        assertTrue(h.contains("CIERRE DE CAJA"));
+        assertTrue(h.contains("Turno #11"));
+        assertTrue(h.contains("7,770.00"), "total entradas");
+        assertTrue(h.contains("-2,000.00"), "total salidas");
+        assertTrue(h.contains("5,770.00"), "esperado");
+        assertTrue(h.contains("5,700.00"), "contado");
+        assertTrue(h.contains("FALTANTE") && h.contains("-70.00"));
+        assertTrue(h.contains("&lt;a un cliente&gt;"), "el motivo se escapa");
+        assertTrue(h.contains("Venta (2)") && h.contains("5,000.00"), "movimientos agrupados por tipo");
+        assertTrue(h.contains("450.00"), "total que no es efectivo");
+    }
+
+    @Test
+    void cajaAbiertaEsCorteParcialSinConteo() {
+        CajaTurno t = new CajaTurno();
+        t.setId(12L);
+        t.setEstado("ABIERTA");
+
+        String h = TicketCierreCaja.html(null, t, resumen(), List.of(), LocalDateTime.now());
+
+        assertTrue(h.contains("CORTE PARCIAL DE CAJA"));
+        assertFalse(h.contains("EFECTIVO CONTADO"));
+        assertTrue(h.contains("(sin movimientos)"));
+    }
+}

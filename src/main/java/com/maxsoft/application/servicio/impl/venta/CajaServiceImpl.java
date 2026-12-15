@@ -267,6 +267,16 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     @Transactional(readOnly = true)
+    public String generarTicketCierreHtml(Long cajaTurnoId) {
+        CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId.intValue())
+                .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
+        Empresa empresa = empresaRepo.findFirstByOrderByCodigoAsc().orElse(null);
+        return TicketCierreCaja.html(empresa, turno, calcularResumen(turno),
+                movimientoCajaRepository.findByCajaTurnoOrderByFechaHoraAscIdAsc(turno), LocalDateTime.now());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CajaTurno> getTurnos(java.time.LocalDate desde, java.time.LocalDate hasta) {
         java.time.LocalDate d = desde != null ? desde : java.time.LocalDate.now();
         java.time.LocalDate h = hasta != null ? hasta : d;

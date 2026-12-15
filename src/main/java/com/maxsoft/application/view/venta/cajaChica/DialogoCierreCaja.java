@@ -279,6 +279,17 @@ public class DialogoCierreCaja extends Dialog {
                         3500, Notification.Position.MIDDLE)
                         .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
 
+                // Ticket del cierre (si falla la impresión, la caja ya quedó cerrada;
+                // se puede reimprimir desde Caja Diaria)
+                try {
+                    com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(UI.getCurrent(),
+                            cajaService.generarTicketCierreHtml(cerrada.getId()));
+                } catch (Exception exImp) {
+                    Notification.show("La caja se cerró, pero no se pudo imprimir el ticket: " + exImp.getMessage()
+                            + ". Puede reimprimirlo desde Caja Diaria.", 5000, Notification.Position.MIDDLE)
+                            .addThemeVariants(NotificationVariant.LUMO_WARNING);
+                }
+
                 close();
                 if (this.onCierreExitoso != null) {
                     this.onCierreExitoso.run();
