@@ -111,6 +111,9 @@ public class PanelProductos extends VerticalLayout {
     private Map<Integer, InventarioService.EstadoMostrador> estadosMostrador = Map.of();
 
     private final BiConsumer<ArticuloEmpaque, BigDecimal> onAgregarCantidadAlTicketActivo;
+    /** Qué trae la etiqueta de la balanza (pos.balanza.valor). */
+    private com.maxsoft.application.util.BalanzaUtil.Valor valorBalanza
+            = com.maxsoft.application.util.BalanzaUtil.Valor.PRECIO;
     private final java.util.function.BiConsumer<ArticuloEmpaque, Boolean> onAbrirVentaPorMonto;
     private final Consumer<ArticuloEmpaque> onAgregarAlTicketActivo;
     /** Para decir por qué un código escaneado no está en el catálogo del mostrador. */
@@ -337,6 +340,12 @@ public class PanelProductos extends VerticalLayout {
             return; // es una búsqueda por nombre: que elija de la lista
         }
 
+        // Etiqueta de la balanza (20 + PLU + precio o peso)
+        if (agregarDeBalanza(codigo)) {
+            limpiarBuscador();
+            return;
+        }
+
         ArticuloEmpaque fueraDelCatalogo = articuloEmpaqueService.getPorCodigoBarra(codigo).orElse(null);
         String mensaje = fueraDelCatalogo != null
                 ? "\"" + etiquetaEmpaque(fueraDelCatalogo) + "\" no está a la venta en el mostrador "
@@ -345,6 +354,57 @@ public class PanelProductos extends VerticalLayout {
         Notification n = Notification.show(mensaje, 3500, Notification.Position.MIDDLE);
         n.addThemeVariants(NotificationVariant.LUMO_ERROR);
         limpiarBuscador();
+    }
+
+    /** Qué trae la etiqueta de la balanza: precio (por defecto) o peso. */
+    public void setValorBalanza(com.maxsoft.application.util.BalanzaUtil.Valor valor) {
+        this.valorBalanza = valor != null ? valor : com.maxsoft.application.util.BalanzaUtil.Valor.PRECIO;
+    }
+
+    /**
+     * Etiqueta de balanza etiquetadora: agrega la presentación cuyo código
+     * interno es el PLU, con la cantidad del peso o del precio impreso.
+     *
+     * @return false si el código no es una etiqueta de balanza
+     */
+    private boolean agregarDeBalanza(String codigo) {
+
+        var tipo = valorBalanza;
+        var lectura = com.maxsoft.application.util.BalanzaUtil.leer(codigo, tipo).orElse(null);
+        if (lectura == null) {
+            return false;
+        }
+
+        ArticuloEmpaque empaque = catalogo.stream()
+                .filter(ae -> ae.getCodigo() != null && ae.getCodigo() == lectura.plu())
+                .findFirst().orElse(null);
+        if (empaque == null) {
+            avisoBalanza("La etiqueta de balanza es del producto con código " + lectura.plu()
+                    + ", que no está a la venta en el mostrador.");
+            return true;
+        }
+        if (!LineaPosUtil.permiteDecimales(empaque)) {
+            avisoBalanza("\"" + etiquetaEmpaque(empaque) + "\" no se vende por peso. Márquelo en su ficha"
+                    + " como «Se vende por peso / a granel».");
+            return true;
+        }
+
+        BigDecimal cantidad = com.maxsoft.application.util.BalanzaUtil.cantidad(
+                lectura, tipo, LineaPosUtil.precioEmpaque(empaque, empaque));
+        if (cantidad == null || cantidad.signum() <= 0) {
+            avisoBalanza("La etiqueta de balanza no trae un valor válido o el producto no tiene precio.");
+            return true;
+        }
+
+        if (onAgregarCantidadAlTicketActivo != null) {
+            onAgregarCantidadAlTicketActivo.accept(empaque, cantidad);
+        }
+        return true;
+    }
+
+    private void avisoBalanza(String mensaje) {
+        Notification.show(mensaje, 4000, Notification.Position.MIDDLE)
+                .addThemeVariants(NotificationVariant.LUMO_ERROR);
     }
 
     /** Vacía el texto del buscador (y su filtro) y lo deja listo para el siguiente escaneo. */

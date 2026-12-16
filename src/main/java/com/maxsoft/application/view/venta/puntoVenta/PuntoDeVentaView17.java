@@ -157,6 +157,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     private BigDecimal cantidadPendiente;
     /** "100$" escrito en el buscador: el próximo producto entra por ese monto. */
     private BigDecimal montoPendiente;
+    /** Qué trae la etiqueta de la balanza (pos.balanza.valor). */
+    private final com.maxsoft.application.util.BalanzaUtil.Valor valorBalanza;
 
     // Panel izquierdo (catálogo y botones de caja)
     private PanelProductos panelProductos;
@@ -204,10 +206,13 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             EstadoFacturaService estadoFacturaService,
             InventarioService inventarioService,
             CategoriaService categoriaService,
-            com.maxsoft.application.seguridad.SesionUsuario sesion
+            com.maxsoft.application.seguridad.SesionUsuario sesion,
+            // Etiqueta de la balanza: PRECIO (por defecto) o PESO
+            @org.springframework.beans.factory.annotation.Value("${pos.balanza.valor:PRECIO}") String valorBalanza
     ) {
 
         this.sesion = sesion;
+        this.valorBalanza = com.maxsoft.application.util.BalanzaUtil.Valor.de(valorBalanza);
 
         this.impresora = new ImpresoraFacturaPos(reporteService);
         this.cajaService = cajaService;
@@ -792,6 +797,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         this.searchBox = panel.getSearchBox();
 
         this.panelProductos = panel;
+        panel.setValorBalanza(valorBalanza);
         panel.setOnVentasCambiadas(this::refrescarEstadoTurno);
         panel.setAutorizador((accion, continuar) -> conSupervisor(
                 com.maxsoft.application.enums.OperacionSupervisor.DEVOLUCION_VENTA, continuar));

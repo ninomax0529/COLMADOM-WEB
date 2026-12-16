@@ -92,6 +92,8 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     // Estado del artículo: de venta (se ofrece al cliente) y habilitado (activo)
     private final Checkbox chkParaVenta = new Checkbox("Artículo de venta");
     private final Checkbox chkHabilitado = new Checkbox("Habilitado");
+    // Por peso: en el POS acepta decimales (2.5) y venta por monto (RD$ 100)
+    private final Checkbox chkVentaAgranel = new Checkbox("Se vende por peso / a granel");
     private final RadioButtonGroup<UnidadDeVenta> rbbGrupo = new RadioButtonGroup<>();
     // Categoría: agrupa el artículo en los botones del catálogo del POS
     private final ComboBox<Categoria> cbCategoria = new ComboBox<>("Categoría");
@@ -293,12 +295,16 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
 
         chkParaVenta.setTooltipText("Se ofrece al cliente; desmárquelo para insumos o artículos de consumo interno");
         chkHabilitado.setTooltipText("Desmárquelo para dar de baja el artículo sin borrarlo");
-        HorizontalLayout hbEstado = new HorizontalLayout(chkParaVenta, chkHabilitado);
+        chkVentaAgranel.setTooltipText("En el POS se vende por libras o por monto (RD$ 100), con decimales."
+                + " Los de unidad de venta LIBRA o PESADO ya se venden así aunque no la marque.");
+        HorizontalLayout hbEstado = new HorizontalLayout(chkParaVenta, chkHabilitado, chkVentaAgranel);
+        hbEstado.getStyle().set("flex-wrap", "wrap");
 
         FormLayout formLayout = new FormLayout(hlArt, hbPrecio, hbItbis, hbEstado, cbCategoria, rbbGrupo);
 
         binder.bind(chkParaVenta, Articulo::getParaVenta, Articulo::setParaVenta);
         binder.bind(chkHabilitado, Articulo::getHabilitado, Articulo::setHabilitado);
+        binder.bind(chkVentaAgranel, Articulo::getVentaAgranel, Articulo::setVentaAgranel);
 
         binder.bind(chkExentoItbis, Articulo::getExentoItbis, Articulo::setExentoItbis);
         binder.bind(txtTasaItbis,
