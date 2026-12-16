@@ -45,6 +45,43 @@ public class CajaServiceImpl implements CajaService {
     @Autowired
     private com.maxsoft.application.repo.EmpresaRepo empresaRepo;
 
+    /** Pedidos de delivery sin liquidar (el repo, no el servicio: evita dependencia circular). */
+    @Autowired
+    private com.maxsoft.application.repo.LiquidacionDeliveryRepo liquidacionDeliveryRepo;
+
+    /** Mismo código que usan el POS y la liquidación para las facturas de delivery. */
+    private static final int ESTADO_FACTURA_DELIVERY = 1;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> pedidosDeliverySinLiquidar() {
+        java.text.DecimalFormat moneda = new java.text.DecimalFormat("#,##0.00");
+        return liquidacionDeliveryRepo.findPendientesTodos(ESTADO_FACTURA_DELIVERY).stream()
+                .map(f -> "#" + f.getCodigo()
+                        + " · " + (f.getDelivery() != null && f.getDelivery().getNombre() != null
+                                ? f.getDelivery().getNombre() : "motorista")
+                        + (f.getNombreCliente() != null && !f.getNombreCliente().isBlank()
+                                ? " · " + f.getNombreCliente() : "")
+                        + " · RD$ " + moneda.format(f.getTotal() != null ? f.getTotal() : BigDecimal.ZERO))
+                .toList();
+    }
+
+    /**
+     * No se cierra la caja con pedidos de delivery en la calle: el dinero que
+     * trae el motorista entra a la caja al liquidar. Primero se liquidan, se
+     * marcan como regreso y se anulan, o se reenvían y liquidan.
+     */
+    private void exigirSinDeliveryPendiente() {
+        List<String> pendientes = pedidosDeliverySinLiquidar();
+        if (!pendientes.isEmpty()) {
+            throw new IllegalStateException("No se puede cerrar la caja: hay " + pendientes.size()
+                    + (pendientes.size() == 1 ? " pedido de delivery sin liquidar (" : " pedidos de delivery sin liquidar (")
+                    + String.join("; ", pendientes.stream().limit(5).toList())
+                    + (pendientes.size() > 5 ? "; ..." : "")
+                    + "). Liquídelos o anúlelos antes de cerrar.");
+        }
+    }
+
     @Override
     public Optional<CajaTurno> obtenerCajaAbierta() {
         return cajaTurnoRepo.findByEstado("ABIERTA");
@@ -104,6 +141,7 @@ public class CajaServiceImpl implements CajaService {
         if (!"ABIERTA".equals(cajaTurnoDb.getEstado())) {
             throw new IllegalStateException("La caja ya se encuentra cerrada.");
         }
+        exigirSinDeliveryPendiente();
 
         BigDecimal montoCierreReal = BigDecimal.ZERO;
         for (DesgloseCaja d : desglosesEntrada) {
@@ -316,6 +354,7 @@ public class CajaServiceImpl implements CajaService {
         if (!"ABIERTA".equalsIgnoreCase(turno.getEstado())) {
             throw new IllegalStateException("La caja ya se encuentra cerrada.");
         }
+        exigirSinDeliveryPendiente();
         if (montoContado == null || montoContado.signum() < 0) {
             throw new IllegalArgumentException("Ingrese el efectivo contado en la caja.");
         }

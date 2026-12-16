@@ -271,6 +271,12 @@ public interface CajaService {
      */
     CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado, String observacion);
 
+    /**
+     * Pedidos de delivery que siguen sin liquidar ("#145 · Pedro · Juan Pérez ·
+     * RD$ 435.00"). Con alguno pendiente no se puede cerrar la caja.
+     */
+    java.util.List<String> pedidosDeliverySinLiquidar();
+
     /** Mínimo de caracteres del motivo cuando hay sobrante o faltante. */
     int MIN_OBSERVACION_CIERRE = 5;
     int MAX_OBSERVACION_CIERRE = 300;

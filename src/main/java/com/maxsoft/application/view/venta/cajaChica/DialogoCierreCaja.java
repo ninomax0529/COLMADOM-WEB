@@ -202,6 +202,42 @@ public class DialogoCierreCaja extends Dialog {
 
         getFooter().add(cancelBtn, processBtn);
 
+        // Delivery en la calle: el dinero entra al liquidar, así que no se
+        // cierra hasta liquidarlos o anularlos (el servicio también lo exige)
+        java.util.List<String> deliveryPendiente = cajaService.pedidosDeliverySinLiquidar();
+        if (!deliveryPendiente.isEmpty()) {
+            Div aviso = new Div();
+            aviso.addClassName("dc-aviso-delivery");
+            aviso.getStyle()
+                    .set("padding", "0.6rem 0.8rem")
+                    .set("border-radius", "10px")
+                    .set("background", "var(--lumo-error-color-10pct)")
+                    .set("border-left", "4px solid var(--lumo-error-color)")
+                    .set("color", "var(--lumo-error-text-color)");
+            Span titulo = new Span("No se puede cerrar: " + deliveryPendiente.size()
+                    + (deliveryPendiente.size() == 1 ? " pedido de delivery sin liquidar"
+                    : " pedidos de delivery sin liquidar"));
+            titulo.getStyle().set("font-weight", "700").set("display", "block");
+            aviso.add(titulo);
+            deliveryPendiente.stream().limit(6).forEach(p -> {
+                Span linea = new Span("• " + p);
+                linea.getStyle().set("display", "block").set("font-size", "0.85rem");
+                aviso.add(linea);
+            });
+            if (deliveryPendiente.size() > 6) {
+                Span mas = new Span("• y " + (deliveryPendiente.size() - 6) + " más");
+                mas.getStyle().set("display", "block").set("font-size", "0.85rem");
+                aviso.add(mas);
+            }
+            Span ayuda = new Span("Liquídelos en Delivery › Liquidar factura, o anúlelos, y vuelva a cerrar la caja.");
+            ayuda.getStyle().set("display", "block").set("font-size", "0.8rem").set("margin-top", "0.25rem");
+            aviso.add(ayuda);
+            cuerpo.addComponentAsFirst(aviso);
+
+            processBtn.setEnabled(false);
+            processBtn.setTooltipText("Hay delivery sin liquidar");
+        }
+
         addOpenedChangeListener(e -> {
             if (e.isOpened()) {
                 efectivoRealField.focus();
@@ -275,7 +311,7 @@ public class DialogoCierreCaja extends Dialog {
                 String detalleDif = dif.signum() == 0 ? "cuadre perfecto"
                         : (dif.signum() > 0 ? "sobrante RD$ " : "faltante RD$ ") + MONEDA_FORMAT.format(dif.abs());
 
-                Notification.show("Caja cerrada exitosamente (" + detalleDif + "). Redirigiendo...",
+                Notification.show("Caja cerrada exitosamente (" + detalleDif + ").",
                         3500, Notification.Position.MIDDLE)
                         .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
 
@@ -294,8 +330,8 @@ public class DialogoCierreCaja extends Dialog {
                 if (this.onCierreExitoso != null) {
                     this.onCierreExitoso.run();
                 }
-                // Navegar automáticamente fuera de la vista del POS hacia la pantalla principal
-                UI.getCurrent().navigate("modulo/moduloPrincipal");
+                // Se queda en el POS: muestra "Caja cerrada" y el botón "Abrir caja"
+                // (antes iba a la pantalla principal, que salía en blanco)
 
             } catch (Exception ex) {
                 Notification.show("Error al cerrar la caja: " + ex.getMessage(), 3500, Notification.Position.MIDDLE)

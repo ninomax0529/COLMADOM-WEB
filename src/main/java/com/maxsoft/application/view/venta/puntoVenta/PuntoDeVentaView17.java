@@ -1007,6 +1007,15 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
+        // Después del cierre el POS sigue en pantalla: sin caja no se vende
+        if (!cajaAbierta) {
+            ClaseUtil.mostrarNotificacion(
+                    "La caja está cerrada. Ábrala para vender [Alt+A].",
+                    NotificationVariant.LUMO_WARNING
+            );
+            return;
+        }
+
         if (cantidad == null
                 || cantidad.signum() <= 0) {
 
@@ -1883,8 +1892,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                             quien,
                             () -> {
 
-                                // Caja cerrada: no se puede seguir vendiendo. El
-                                // diálogo navega luego a la pantalla principal.
+                                // Caja cerrada: no se puede seguir vendiendo. Se
+                                // queda en el POS con "Caja cerrada" y "Abrir caja".
                                 marcarCajaAbierta(false);
                             }
                     );
