@@ -128,10 +128,12 @@ public class PanelCarritos extends VerticalLayout {
         // AGRUPAR BOTONES
         // =========================================================
 
+        // "Nueva Venta" va al final de la fila de pestañas (junto a las
+        // ventas abiertas); la barra de arriba queda en una sola línea
         acciones = new HorizontalLayout(
-                renameTicketBtn,
-                addTicketBtn
+                renameTicketBtn
         );
+        ticketTabSheet.setSuffixComponent(addTicketBtn);
 
         acciones.setSpacing(true);
         acciones.setPadding(false);
@@ -166,6 +168,21 @@ public class PanelCarritos extends VerticalLayout {
         acciones.getStyle().set("margin-left", "auto");
         headerLayout.setWrap(true);
         headerLayout.add(ultimaVenta, acciones);
+
+        // Aspecto moderno (pos-cabecera.css): barra en tarjeta, botones
+        // píldora, "Nueva Venta" destacado y pestañas de venta tipo píldora
+        headerLayout.addClassName("pos-carritos-barra");
+        acciones.addClassName("pc-acciones");
+        acciones.setSpacing(false);
+        renameTicketBtn.addClassName("pc-btn");
+        BotonAtajo.aplicar(renameTicketBtn, "Renombrar");
+        addTicketBtn.addClassNames("pc-btn", "pc-btn-nueva");
+        BotonAtajo.aplicar(addTicketBtn, null);
+        ultimaVenta.getStyle().remove("background").remove("border").remove("color").remove("padding");
+        ultimaVenta.addClassName("pc-ultima");
+        ultimaVentaResumen.addClassName("pc-ultima-resumen");
+        ultimaVentaDevuelta.addClassName("pc-ultima-devuelta");
+        ticketTabSheet.addClassName("pos-ventas-tabs");
 
         // =========================================================
         // TABS
@@ -240,6 +257,17 @@ public class PanelCarritos extends VerticalLayout {
     public void agregarAccion(Component accion) {
 
         if (accion != null) {
+            if (accion instanceof Button b) {
+                b.addClassName("pc-btn");
+                // Anular: rojo suave, como "Cerrar Caja"
+                String texto = b.getText() != null ? b.getText() : "";
+                if (texto.startsWith("Anular")) {
+                    b.addClassName("pc-btn-cerrar");
+                }
+                // Etiquetas cortas; el atajo va como teclita aparte
+                BotonAtajo.aplicar(b, texto.startsWith("Anular") ? "Anular"
+                        : texto.startsWith("Recibir vac") ? "Vacíos" : null);
+            }
             acciones.addComponentAsFirst(accion);
         }
     }

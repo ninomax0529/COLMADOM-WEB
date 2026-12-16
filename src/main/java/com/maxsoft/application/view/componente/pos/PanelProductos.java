@@ -212,31 +212,42 @@ public class PanelProductos extends VerticalLayout {
             }
         });
 
-        // Orden: acciones del día a día primero, cerrar caja al final
-        HorizontalLayout cajaButtonsLayout = new HorizontalLayout(btnAbrirCaja, btnMovimientoPos, btnDevolucion, btnCerrarCaja);
-        cajaButtonsLayout.setSpacing(true);
-        cajaButtonsLayout.setAlignItems(FlexComponent.Alignment.CENTER);
-        // Los botones pasan a otra línea en pantallas angostas
-        cajaButtonsLayout.getStyle().set("flex-wrap", "wrap");
+        // Orden: acciones del día a día primero, cerrar caja al final.
+        // Botones tipo "píldora" con color propio (ver pos-cabecera.css)
+        btnAbrirCaja.addClassNames("pc-btn", "pc-btn-abrir");
+        btnMovimientoPos.addClassNames("pc-btn", "pc-btn-mov");
+        btnDevolucion.addClassNames("pc-btn", "pc-btn-dev");
+        btnCerrarCaja.addClassNames("pc-btn", "pc-btn-cerrar");
+        BotonAtajo.aplicar(btnAbrirCaja, "Abrir caja");
+        BotonAtajo.aplicar(btnMovimientoPos, "Movimiento");
+        BotonAtajo.aplicar(btnDevolucion, null);
+        BotonAtajo.aplicar(btnCerrarCaja, "Cerrar caja");
+        searchBox.addClassName("pos-buscador");
+        Div cajaButtonsLayout = new Div(btnAbrirCaja, btnMovimientoPos, btnDevolucion, btnCerrarCaja);
+        cajaButtonsLayout.addClassName("pc-acciones");
 
-        // Encabezado compacto: título y botones de caja en una sola fila
-        // (antes eran dos filas más la etiqueta del buscador y el título
-        // "Ventas Rápidas"; ese espacio ahora es del catálogo)
-        // Debajo del título: estado de la caja y ventas del turno
-        barraEstadoTurno.getStyle()
-                .set("display", "flex")
-                .set("flex-wrap", "wrap")
-                .set("gap", "var(--lumo-space-xs)")
-                .set("margin-top", "var(--lumo-space-xs)");
-        Div bloqueTitulo = new Div(title, barraEstadoTurno);
-        bloqueTitulo.getStyle().set("display", "flex").set("flex-direction", "column");
+        // Encabezado en tarjeta: marca a la izquierda, acciones de caja a la
+        // derecha y debajo el estado del turno en mosaicos grandes
+        title.setText("Punto de Venta");
+        title.addClassName("pc-titulo");
+        title.getStyle().remove("font-size");
+        Div logo = new Div(VaadinIcon.SHOP.create());
+        logo.addClassName("pc-logo");
+        com.vaadin.flow.component.html.Span subtitulo = new com.vaadin.flow.component.html.Span("Colmado · ventas del mostrador");
+        subtitulo.addClassName("pc-sub");
+        Div textos = new Div(title, subtitulo);
+        textos.addClassName("pc-textos");
+        Div marca = new Div(logo, textos);
+        marca.addClassName("pc-marca");
 
-        HorizontalLayout encabezado = new HorizontalLayout(bloqueTitulo, cajaButtonsLayout);
+        Div filaSuperior = new Div(marca, cajaButtonsLayout);
+        filaSuperior.addClassName("pc-fila");
+
+        barraEstadoTurno.addClassName("pc-kpis");
+
+        Div encabezado = new Div(filaSuperior, barraEstadoTurno);
+        encabezado.addClassName("pos-cabecera");
         encabezado.setWidthFull();
-        encabezado.setPadding(false);
-        encabezado.setAlignItems(FlexComponent.Alignment.CENTER);
-        encabezado.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
-        encabezado.getStyle().set("flex-wrap", "wrap").set("row-gap", "var(--lumo-space-xs)");
 
         searchBox.addValueChangeListener(e -> {
             if (e.getValue() != null) {
@@ -298,7 +309,7 @@ public class PanelProductos extends VerticalLayout {
         // nombre, la presentación o el código.
         combo.setItems((empaque, texto) -> coincide(empaque, texto), catalogo);
 
-        combo.setPlaceholder("Buscar producto o escanear código [F4]  ·  Cantidad: 50* y escanee");
+        combo.setPlaceholder("Buscar producto o escanear código [F4]  ·  Cantidad: 2*  ·  Monto: 100$");
         combo.setPrefixComponent(VaadinIcon.SEARCH.create());
         combo.setWidthFull();
         combo.setClearButtonVisible(true);
@@ -753,42 +764,49 @@ public class PanelProductos extends VerticalLayout {
             BigDecimal total, BigDecimal fiado) {
 
         barraEstadoTurno.removeAll();
-        barraEstadoTurno.add(chip(VaadinIcon.CIRCLE, "Caja abierta " + desde, "success"));
+        Div estado = kpi(null, "Caja abierta", "desde " + desde, "estado");
+        // Punto verde que "late": la caja está abierta
+        Div punto = new Div();
+        punto.addClassName("pc-punto");
+        estado.addComponentAsFirst(punto);
+        barraEstadoTurno.add(estado);
         if (cajero != null && !cajero.isBlank()) {
-            barraEstadoTurno.add(chip(VaadinIcon.USER, cajero, "contrast"));
+            barraEstadoTurno.add(kpi(VaadinIcon.USER, "Cajero", cajero, "cajero"));
         }
-        barraEstadoTurno.add(chip(VaadinIcon.RECORDS, ventas + (ventas == 1 ? " venta" : " ventas"), ""));
-
-        com.vaadin.flow.component.html.Span chipTotal
-                = chip(VaadinIcon.CASH, "RD$ " + FORMATO_PRECIO.format(total), "success primary");
-        chipTotal.getStyle().set("font-size", "var(--lumo-font-size-s)");
-        barraEstadoTurno.add(chipTotal);
+        barraEstadoTurno.add(kpi(VaadinIcon.RECORDS, "Ventas", String.valueOf(ventas), "ventas"));
+        barraEstadoTurno.add(kpi(VaadinIcon.CASH, "Vendido", "RD$ " + FORMATO_PRECIO.format(total), "total"));
 
         if (fiado != null && fiado.signum() > 0) {
-            com.vaadin.flow.component.html.Span chipFiado
-                    = chip(VaadinIcon.BOOK, "Fiado RD$ " + FORMATO_PRECIO.format(fiado), "");
             // Naranja: dinero que no entró a la gaveta
-            chipFiado.getStyle()
-                    .set("background", "rgba(234, 88, 12, 0.12)")
-                    .set("color", "#c2410c");
-            barraEstadoTurno.add(chipFiado);
+            barraEstadoTurno.add(kpi(VaadinIcon.BOOK, "Fiado", "RD$ " + FORMATO_PRECIO.format(fiado), "fiado"));
         }
     }
 
     public void mostrarCajaCerrada() {
         barraEstadoTurno.removeAll();
-        barraEstadoTurno.add(chip(VaadinIcon.LOCK, "Caja cerrada", "error primary"));
+        barraEstadoTurno.add(kpi(VaadinIcon.LOCK, "Caja cerrada", "Abra la caja para vender [Alt+A]", "cerrada"));
     }
 
-    /** Etiqueta (badge de Lumo) con ícono. */
-    private static com.vaadin.flow.component.html.Span chip(VaadinIcon icono, String texto, String variante) {
-        Icon i = icono.create();
-        i.getStyle().set("padding", "0 0.25em 0 0").set("width", "0.9em").set("height", "0.9em");
-        com.vaadin.flow.component.html.Span s = new com.vaadin.flow.component.html.Span(i,
-                new com.vaadin.flow.component.html.Span(texto));
-        s.getElement().getThemeList().add(("badge " + variante).trim());
-        s.getStyle().set("font-weight", "600");
-        return s;
+    /**
+     * Mosaico del estado del turno: ícono, etiqueta pequeña y valor grande.
+     * {@code tipo} da el color (pc-kpi-estado, -total, -fiado, -cerrada...).
+     */
+    private static Div kpi(VaadinIcon icono, String etiqueta, String valor, String tipo) {
+        Div k = new Div();
+        k.addClassNames("pc-kpi", "pc-kpi-" + tipo);
+        if (icono != null) {
+            Icon i = icono.create();
+            i.addClassName("pc-kpi-icono");
+            k.add(i);
+        }
+        com.vaadin.flow.component.html.Span et = new com.vaadin.flow.component.html.Span(etiqueta);
+        et.addClassName("pc-kpi-etiqueta");
+        com.vaadin.flow.component.html.Span va = new com.vaadin.flow.component.html.Span(valor);
+        va.addClassName("pc-kpi-valor");
+        Div textos = new Div(et, va);
+        textos.addClassName("pc-kpi-textos");
+        k.add(textos);
+        return k;
     }
 
     public void setAutorizador(java.util.function.BiConsumer<String, Consumer<String>> autorizador) {
