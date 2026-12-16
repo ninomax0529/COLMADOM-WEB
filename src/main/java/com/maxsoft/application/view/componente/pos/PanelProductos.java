@@ -111,7 +111,7 @@ public class PanelProductos extends VerticalLayout {
     private Map<Integer, InventarioService.EstadoMostrador> estadosMostrador = Map.of();
 
     private final BiConsumer<ArticuloEmpaque, BigDecimal> onAgregarCantidadAlTicketActivo;
-    private final Consumer<ArticuloEmpaque> onAbrirVentaPorMonto;
+    private final java.util.function.BiConsumer<ArticuloEmpaque, Boolean> onAbrirVentaPorMonto;
     private final Consumer<ArticuloEmpaque> onAgregarAlTicketActivo;
     /** Para decir por qué un código escaneado no está en el catálogo del mostrador. */
     private final ArticuloEmpaqueService articuloEmpaqueService;
@@ -120,7 +120,7 @@ public class PanelProductos extends VerticalLayout {
             ArticuloEmpaqueService articuloServicel,
             Consumer<ArticuloEmpaque> onAgregarAlTicketActivo,
             BiConsumer<ArticuloEmpaque, BigDecimal> onAgregarCantidadAlTicketActivo,
-            Consumer<ArticuloEmpaque> onAbrirVentaPorMonto,
+            java.util.function.BiConsumer<ArticuloEmpaque, Boolean> onAbrirVentaPorMonto,
             Runnable onAbrirAperturaCaja,
             Runnable onAbrirCierreCaja,
             Runnable onAbrirMovimientoPos,
@@ -638,9 +638,9 @@ public class PanelProductos extends VerticalLayout {
                         onAgregarCantidadAlTicketActivo.accept(articulo, cantidad);
                     }
                 },
-                (articulo) -> {
+                (articulo, enfocarMonto) -> {
                     if (onAbrirVentaPorMonto != null) {
-                        onAbrirVentaPorMonto.accept(articulo);
+                        onAbrirVentaPorMonto.accept(articulo, enfocarMonto);
                     }
                 },
                 codigoArticulo -> existencias.get(codigoArticulo),

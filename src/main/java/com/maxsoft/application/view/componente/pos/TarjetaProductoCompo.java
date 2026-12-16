@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -53,6 +52,8 @@ public class TarjetaProductoCompo extends VerticalLayout {
     private final Span priceLabel = new Span();
     private final Span existenciaLabel = new Span();
     private final List<Button> botonesPresentacion = new ArrayList<>();
+    /** Botón "RD$" (venta por monto); apagado si se vende por unidad. */
+    private Button pesoBtn;
 
     /** Existencia actual (unidad base) por código de artículo. */
     private final Function<Integer, BigDecimal> existenciaDeArticulo;
@@ -63,7 +64,7 @@ public class TarjetaProductoCompo extends VerticalLayout {
             List<ArticuloEmpaque> presentacionesArticulo,
             String imageUrl,
             BiConsumer<ArticuloEmpaque, BigDecimal> onCantidadChanged,
-            Consumer<ArticuloEmpaque> onVentaPorMontoRequested,
+            BiConsumer<ArticuloEmpaque, Boolean> onVentaPorMontoRequested,
             Function<Integer, BigDecimal> existenciaDeArticulo,
             Function<Integer, InventarioService.EstadoMostrador> estadoDeArticulo
     ) {
@@ -157,7 +158,11 @@ public class TarjetaProductoCompo extends VerticalLayout {
         actualizarSeleccion();
 
         info.addClickListener(e -> {
-            if (onCantidadChanged != null) {
+            // Por libra / a granel: se pregunta cuánto (libras o pesos);
+            // por unidad: agrega 1 como siempre
+            if (seVendePorPeso() && onVentaPorMontoRequested != null) {
+                onVentaPorMontoRequested.accept(seleccionada, false);
+            } else if (onCantidadChanged != null) {
                 onCantidadChanged.accept(seleccionada, BigDecimal.ONE);
             }
         });
@@ -176,15 +181,15 @@ public class TarjetaProductoCompo extends VerticalLayout {
         // (editar cantidad o eliminar la línea).
 
         // Venta por monto: "dame 50 pesos de queso"
-        Button pesoBtn = new Button("RD$", e -> {
-            if (onVentaPorMontoRequested != null) {
-                onVentaPorMontoRequested.accept(seleccionada);
+        pesoBtn = new Button("RD$", e -> {
+            if (onVentaPorMontoRequested != null && seVendePorPeso()) {
+                onVentaPorMontoRequested.accept(seleccionada, true);
             }
         });
         pesoBtn.addThemeVariants(ButtonVariant.LUMO_CONTRAST);
-        pesoBtn.setTooltipText("Vender por monto: cuántos pesos quiere el cliente");
         pesoBtn.getElement().setAttribute("aria-label", "Vender por monto en pesos");
         pesoBtn.getStyle().set("font-weight", "700");
+        actualizarBotonPeso();
 
         // Botón Sumar (+)
         Button plusBtn = new Button(VaadinIcon.PLUS.create(), e -> {
@@ -275,6 +280,24 @@ public class TarjetaProductoCompo extends VerticalLayout {
         }
 
         actualizarExistencia();
+        actualizarBotonPeso();
+    }
+
+    /** true si la presentación elegida se vende por libra, pesada o a granel. */
+    private boolean seVendePorPeso() {
+        return com.maxsoft.application.util.LineaPosUtil.permiteDecimales(seleccionada);
+    }
+
+    /** "RD$" solo para lo que se vende por peso; por unidad queda apagado. */
+    private void actualizarBotonPeso() {
+        if (pesoBtn == null) {
+            return; // aún en el constructor
+        }
+        boolean porPeso = seVendePorPeso();
+        pesoBtn.setEnabled(porPeso);
+        pesoBtn.setTooltipText(porPeso
+                ? "Vender por monto: cuántos pesos quiere el cliente"
+                : "Se vende por unidad: no se vende por monto");
     }
 
     /**

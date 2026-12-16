@@ -155,6 +155,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     // Cantidad escrita antes del producto ("50*"): el siguiente producto que
     // se escanee, busque o toque entra con ella. null = 1 (lo normal).
     private BigDecimal cantidadPendiente;
+    /** "100$" escrito en el buscador: el próximo producto entra por ese monto. */
+    private BigDecimal montoPendiente;
 
     // Panel izquierdo (catálogo y botones de caja)
     private PanelProductos panelProductos;
@@ -769,7 +771,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 this::agregarAlTicketActivo,
                 // Tarjeta: con "50*" pendiente, el toque entra con esa cantidad
                 (articulo, cantidad) -> {
-                    if (cantidadPendiente != null && BigDecimal.ONE.compareTo(cantidad) == 0) {
+                    if (hayPendiente() && BigDecimal.ONE.compareTo(cantidad) == 0) {
                         agregarAlTicketActivo(articulo);
                     } else {
                         agregarAlTicketActivo(articulo, cantidad);
@@ -832,6 +834,14 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     // ============================================================
     private void agregarAlTicketActivo(ArticuloEmpaque articulo) {
 
+        // "100$" pendiente: entra lo que alcance con ese monto
+        if (montoPendiente != null && articulo != null) {
+            BigDecimal monto = montoPendiente;
+            quitarCantidadPendiente();
+            agregarPorMonto(articulo, monto);
+            return;
+        }
+
         // Elegir un producto (buscador o toque en la tarjeta) agrega 1 unidad,
         // o la cantidad escrita antes con "50*".
         if (cantidadPendiente == null || articulo == null) {
@@ -877,14 +887,88 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             return;
         }
 
+        montoPendiente = null;
         cantidadPendiente = cantidad;
 
         // Se ve dentro del buscador, donde está mirando el cajero
-        Span indicador = new Span(cantidad.stripTrailingZeros().toPlainString() + " ×");
+        mostrarPendiente(cantidad.stripTrailingZeros().toPlainString() + " ×",
+                "El próximo producto entra con esta cantidad (Esc cancela)");
+    }
+
+    /**
+     * "100$" en el buscador: el siguiente producto entra por ese monto
+     * (cantidad = monto / precio, con 4 decimales). Solo para lo que se vende
+     * por peso, o si el monto da unidades completas.
+     */
+    @ClientCallable
+    public void fijarMontoPendiente(String texto) {
+
+        BigDecimal monto;
+        try {
+            monto = new BigDecimal(texto.trim());
+        } catch (RuntimeException e) {
+            return;
+        }
+
+        if (monto.signum() <= 0) {
+            ClaseUtil.mostrarNotificacion(
+                    "El monto debe ser mayor que cero.",
+                    NotificationVariant.LUMO_WARNING
+            );
+            return;
+        }
+
+        cantidadPendiente = null;
+        montoPendiente = monto;
+
+        mostrarPendiente("RD$ " + monto.stripTrailingZeros().toPlainString(),
+                "El próximo producto entra por este monto (Esc cancela)");
+    }
+
+    private void mostrarPendiente(String texto, String ayuda) {
+        Span indicador = new Span(texto);
         indicador.getElement().getThemeList().add("badge primary");
-        indicador.setTitle("El próximo producto entra con esta cantidad (Esc cancela)");
+        indicador.setTitle(ayuda);
         searchBox.setPrefixComponent(indicador);
         ScriptsNavegadorPos.marcarCantidadPendiente(getElement(), true);
+    }
+
+    /** true si hay "50*" o "100$" esperando producto. */
+    private boolean hayPendiente() {
+        return cantidadPendiente != null || montoPendiente != null;
+    }
+
+    /** Agrega lo que alcance con el monto: RD$ 100 de papa a 60 → 1.6667 lb. */
+    private void agregarPorMonto(ArticuloEmpaque articulo, BigDecimal monto) {
+
+        BigDecimal precio = LineaPosUtil.precioEmpaque(articulo, articulo);
+        if (precio.signum() <= 0) {
+            ClaseUtil.mostrarNotificacion(
+                    "El producto no tiene precio de venta; no se puede vender por monto.",
+                    NotificationVariant.LUMO_WARNING
+            );
+            enfocarBuscador();
+            return;
+        }
+
+        BigDecimal cantidad = monto.divide(precio, ESCALA_CALCULO, RoundingMode.HALF_UP);
+
+        // Por unidad: solo si el monto da unidades completas (RD$ 100 = 2 refrescos de 50)
+        if (LineaPosUtil.decimalesNoPermitidos(cantidad, articulo)) {
+            ClaseUtil.mostrarNotificacion(
+                    articulo.getNombreArticulo() + " se vende por unidad: con RD$ "
+                    + monto.stripTrailingZeros().toPlainString()
+                    + " no salen unidades completas (precio RD$ "
+                    + precio.setScale(2, RoundingMode.HALF_UP).toPlainString() + ").",
+                    NotificationVariant.LUMO_WARNING
+            );
+            enfocarBuscador();
+            return;
+        }
+
+        if (cantidad.signum() > 0) {
+            agregarAlTicketActivo(articulo, cantidad);
+        }
     }
 
     /** Esc en el buscador vacío con una cantidad pendiente. */
@@ -895,10 +979,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
     private void quitarCantidadPendiente() {
 
-        if (cantidadPendiente == null) {
+        if (!hayPendiente()) {
             return;
         }
         cantidadPendiente = null;
+        montoPendiente = null;
         searchBox.setPrefixComponent(VaadinIcon.SEARCH.create());
         ScriptsNavegadorPos.marcarCantidadPendiente(getElement(), false);
     }
@@ -2033,13 +2118,30 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     // CANTIDADES
     // ============================================================
     /**
-     * Botón "RD$" de la tarjeta: el cajero escribe un monto en dinero y se agrega
-     * la cantidad equivalente (monto / precio de la presentación).
+     * Venta por peso: tocar un producto por libra (o su botón "RD$") abre el
+     * diálogo de cantidad / monto. Lo que se vende por unidad no entra aquí.
+     *
+     * @param enfocarMonto true si vino del botón "RD$" (cursor en el monto)
      */
     private void abrirDialogoVentaPorMonto(
-            ArticuloEmpaque articulo) {
+            ArticuloEmpaque articulo, boolean enfocarMonto) {
 
         if (articulo == null) {
+            return;
+        }
+
+        // Con "100$" o "2.5*" ya escrito, el toque usa eso sin preguntar
+        if (hayPendiente()) {
+            agregarAlTicketActivo(articulo);
+            return;
+        }
+
+        if (!LineaPosUtil.permiteDecimales(articulo)) {
+            ClaseUtil.mostrarNotificacion(
+                    articulo.getNombreArticulo() + " se vende por unidad: no se vende por monto.",
+                    NotificationVariant.LUMO_WARNING
+            );
+            enfocarBuscador();
             return;
         }
 
@@ -2060,50 +2162,12 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         new DialogoVentaPorMonto(
                 articulo.getNombreArticulo(),
-                // Presentación del precio: LIBRA, UNIDAD, PAQUETE...
-                articulo.getUnidadEmpaque() != null
-                ? articulo.getUnidadEmpaque().getDescripcion()
-                : articulo.getNombreEmpaque(),
+                LineaPosUtil.presentacionCorta(articulo),
                 precioUnitario,
-                (monto, cantidadCalculada) -> {
-
-                    if (ticketActivo == null
-                    || monto == null) {
-                        return;
-                    }
-
-                    // Se calcula con BigDecimal desde el monto (el diálogo
-                    // divide con double y puede arrastrar decimales sueltos)
-                    BigDecimal cantidad
-                    = aDecimal(monto)
-                            .divide(
-                                    precioUnitario,
-                                    ESCALA_CALCULO,
-                                    RoundingMode.HALF_UP
-                            );
-
-                    // Producto por unidad: el monto debe dar unidades enteras
-                    // (RD$ 75 de un refresco de RD$ 50 serían 1.5 refrescos)
-                    if (LineaPosUtil.tieneDecimales(cantidad)
-                    && !LineaPosUtil.permiteDecimales(articulo)) {
-
-                        ClaseUtil.mostrarNotificacion(
-                                articulo.getNombreArticulo() + " se vende por unidad: con RD$ "
-                                + aDecimal(monto).stripTrailingZeros().toPlainString()
-                                + " no salen unidades completas (precio RD$ "
-                                + precioUnitario.setScale(2, RoundingMode.HALF_UP).toPlainString() + ").",
-                                NotificationVariant.LUMO_WARNING
-                        );
-                        enfocarBuscador();
-                        return;
-                    }
-
-                    if (cantidad.signum() > 0) {
-
-                        agregarAlTicketActivo(
-                                articulo,
-                                cantidad
-                        );
+                enfocarMonto,
+                cantidad -> {
+                    if (ticketActivo != null && cantidad != null && cantidad.signum() > 0) {
+                        agregarAlTicketActivo(articulo, cantidad);
                     }
                 }
         ).open();

@@ -275,6 +275,9 @@ public final class ScriptsNavegadorPos {
      * Esc en el buscador con una cantidad pendiente llama a
      * {@code cancelarCantidadPendiente()}.
      *
+     * <p>Igual con "$": "100$" llama a {@code fijarMontoPendiente(String)} y
+     * el producto siguiente entra por RD$ 100 (venta por peso).</p>
+     *
      * <p>Se atiende en fase de captura y se detiene el evento: así el "*" no
      * llega al atajo de la vista que abre "Editar cantidad". Si el buscador no
      * tiene solo un número, "*" sigue funcionando como antes.</p>
@@ -305,15 +308,30 @@ public final class ScriptsNavegadorPos {
                         return;
                     }
 
-                    if (e.key !== '*' || e.altKey || e.ctrlKey || e.metaKey) { return; }
-                    if (!/^\\d{1,5}([.,]\\d{1,3})?$/.test(texto)) { return; }
+                    if (e.ctrlKey || e.metaKey) { return; }
+                    // "100$": el siguiente producto entra por ese monto en pesos
+                    const esMonto = e.key === '$';
+                    if (e.key !== '*' && !esMonto) { return; }
+                    if (e.key === '*' && e.altKey) { return; }
+                    const patron = esMonto ? /^\\d{1,6}([.,]\\d{1,2})?$/ : /^\\d{1,5}([.,]\\d{1,3})?$/;
+                    if (!patron.test(texto)) { return; }
 
                     e.preventDefault();
                     e.stopPropagation();
-                    buscador.opened = false;
+                    // Al cerrar la lista el combo confirma el producto
+                    // resaltado (el que coincidió con "100"): primero se
+                    // quita el resaltado y el texto, y después se cierra.
+                    buscador._focusedIndex = -1;
                     buscador.filter = '';
                     input.value = '';
-                    vista.$server.fijarCantidadPendiente(texto.replace(',', '.'));
+                    buscador.opened = false;
+                    buscador.value = '';
+                    const valor = texto.replace(',', '.');
+                    if (esMonto) {
+                        vista.$server.fijarMontoPendiente(valor);
+                    } else {
+                        vista.$server.fijarCantidadPendiente(valor);
+                    }
                 };
 
                 document.addEventListener('keydown', manejador, true);
