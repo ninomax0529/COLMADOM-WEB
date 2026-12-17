@@ -92,8 +92,11 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             return new ArrayList<>();
         }
 
+        // Cada caja liquida los pedidos que salieron de ella
+        com.maxsoft.application.modelo.Caja caja = cajaService.cajaDeEstaTerminal().orElse(null);
         return liquidacionRepo.findPendientes(codigoDelivery, ESTADO_FACTURA_DELIVERY)
                 .stream()
+                .filter(f -> cajaService.esDeLaCaja(f, caja))
                 .map(this::aDto)
                 .toList();
     }
@@ -148,7 +151,9 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
                 netoFactura(f),
                 f.getCliente(),
                 salida(f)
-        ).conEstadoEntrega(com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega()));
+        ).conEstadoEntrega(com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega()))
+                .conCaja(java.util.Optional.ofNullable(cajaService.cajaDeFactura(f))
+                        .map(com.maxsoft.application.modelo.Caja::getNombre).orElse(null));
     }
 
     /** Hora en que salió: la del reenvío o, si no, la de la factura ("fecha" es solo el día). */
@@ -287,7 +292,12 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
     public Map<Integer, PendientesMotoristaDTO> getPendientesPorMotorista() {
 
         Map<Integer, PendientesMotoristaDTO> resumen = new LinkedHashMap<>();
+        // Solo lo que se liquida en la caja de esta computadora
+        com.maxsoft.application.modelo.Caja caja = cajaService.cajaDeEstaTerminal().orElse(null);
         for (FacturaDeVenta f : liquidacionRepo.findPendientesTodos(ESTADO_FACTURA_DELIVERY)) {
+            if (!cajaService.esDeLaCaja(f, caja)) {
+                continue;
+            }
             Integer motorista = f.getDelivery().getCodigo();
             PendientesMotoristaDTO actual = resumen.getOrDefault(motorista, PendientesMotoristaDTO.VACIO);
             resumen.put(motorista, new PendientesMotoristaDTO(actual.pedidos() + 1,
@@ -595,6 +605,12 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
             if (f == null) {
                 throw new IllegalStateException("La factura " + codigo
                         + " ya fue liquidada o no está pendiente para este motorista.");
+            }
+            // El dinero entra a la caja de donde salió el pedido
+            if (!cajaService.esDeLaCaja(f, turnoActual.getCaja())) {
+                com.maxsoft.application.modelo.Caja origen = cajaService.cajaDeFactura(f);
+                throw new IllegalStateException("El pedido #" + codigo + " salió de "
+                        + (origen != null ? origen.getNombre() : "otra caja") + ": se liquida en esa caja.");
             }
             // Solo se liquida lo que se marcó entregado
             switch (com.maxsoft.application.enums.EstadoEntrega.de(f.getEstadoEntrega())) {

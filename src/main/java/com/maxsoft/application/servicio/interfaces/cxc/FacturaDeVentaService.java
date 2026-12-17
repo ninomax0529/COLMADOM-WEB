@@ -46,4 +46,7 @@ public interface FacturaDeVentaService {
     /** Ventas desde la apertura del turno de caja (barra de estado del POS). */
     com.maxsoft.application.dto.ResumenVentasTurnoDTO resumenVentasDesde(java.time.LocalDateTime desde);
 
+    /** Facturas, total y fiado de las ventas cobradas en ese turno de caja. */
+    com.maxsoft.application.dto.ResumenVentasTurnoDTO resumenVentasTurno(Long turno);
+
 }

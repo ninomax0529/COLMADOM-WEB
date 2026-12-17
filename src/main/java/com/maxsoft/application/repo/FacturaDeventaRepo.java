@@ -54,5 +54,16 @@ public interface FacturaDeventaRepo extends JpaRepository<FacturaDeVenta, Intege
             """, nativeQuery = true)
     List<Object[]> resumenVentasDesde(@Param("desde") java.time.LocalDateTime desde);
 
+    /** Igual que resumenVentasDesde, pero solo las ventas cobradas en ese turno de caja. */
+    @Query(value = """
+            SELECT COUNT(*),
+                   COALESCE(SUM(total - total_devuelto), 0),
+                   COALESCE(SUM(CASE WHEN tipo_venta = 2 THEN total - total_devuelto ELSE 0 END), 0)
+            FROM factura_de_venta
+            WHERE (anulada IS NULL OR anulada = 0)
+              AND caja_turno = :turno
+            """, nativeQuery = true)
+    List<Object[]> resumenVentasTurno(@Param("turno") Long turno);
+
 
 }

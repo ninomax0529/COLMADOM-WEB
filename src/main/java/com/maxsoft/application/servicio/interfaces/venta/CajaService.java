@@ -300,7 +300,66 @@ public interface CajaService {
         return obs.isEmpty() ? null : obs;
     }
 
+    /** Largo máximo del nombre de una caja (columna caja.nombre). */
+    int MAX_NOMBRE_CAJA = 40;
+
+    /**
+     * Nombre de caja normalizado (sin espacios de más, en mayúsculas), o
+     * error si está vacío o es muy largo.
+     */
+    static String validarNombreCaja(String nombre) {
+        String n = nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ").toUpperCase(java.util.Locale.ROOT);
+        if (n.isEmpty()) {
+            throw new IllegalArgumentException("Escriba el nombre de la caja.");
+        }
+        if (n.length() > MAX_NOMBRE_CAJA) {
+            throw new IllegalArgumentException("El nombre de la caja no puede pasar de " + MAX_NOMBRE_CAJA + " caracteres.");
+        }
+        return n;
+    }
+
+    /**
+     * El turno abierto de la caja de esta computadora. Si la computadora no
+     * eligió caja y hay una sola activa, es la de esa caja.
+     */
     Optional<CajaTurno> obtenerCajaAbierta();
+
+    /** La caja de esta computadora (o la única activa); vacío si hay que elegirla. */
+    Optional<com.maxsoft.application.modelo.Caja> cajaDeEstaTerminal();
+
+    /** Si hay varias cajas activas y esta computadora todavía no eligió la suya. */
+    boolean hayQueElegirCaja();
+
+    /** Esta computadora cobra en esa caja desde ahora (la recuerda el navegador). */
+    void elegirCajaDeEstaTerminal(Integer codigoCaja);
+
+    /** Cajas activas, por nombre. */
+    List<com.maxsoft.application.modelo.Caja> cajasActivas();
+
+    /** Todas las cajas (activas e inactivas), por nombre. */
+    List<com.maxsoft.application.modelo.Caja> todasLasCajas();
+
+    /** La caja de la que salió una factura (por su turno); null si no se sabe. */
+    com.maxsoft.application.modelo.Caja cajaDeFactura(com.maxsoft.application.modelo.FacturaDeVenta factura);
+
+    /**
+     * Si la factura salió de esa caja. Con caja null, o si no se sabe de qué
+     * caja salió la factura, cuenta como de la caja.
+     */
+    default boolean esDeLaCaja(com.maxsoft.application.modelo.FacturaDeVenta factura,
+            com.maxsoft.application.modelo.Caja caja) {
+        if (caja == null) {
+            return true;
+        }
+        com.maxsoft.application.modelo.Caja deFactura = cajaDeFactura(factura);
+        return deFactura == null || deFactura.getCodigo().equals(caja.getCodigo());
+    }
+
+    /** Turnos abiertos ahora en todas las cajas. */
+    List<CajaTurno> turnosAbiertos();
+
+    /** Crea o renombra una caja, o la activa/desactiva. */
+    com.maxsoft.application.modelo.Caja guardarCaja(com.maxsoft.application.modelo.Caja caja);
 
     CajaTurno abrirCaja(BigDecimal montoApertura, String cajero, String observaciones);
 

@@ -47,6 +47,8 @@ public class ModuloVenta extends AppLayout {
         RouterLink linkFacturaVenta = createLink(VaadinIcon.FILE_TABLE, "Factura Venta", FacturaDeVentaView.class);
         RouterLink linkCajaDiaria = createLink(VaadinIcon.MONEY, "Caja Diaria",
                 com.maxsoft.application.view.venta.cajaChica.CajaDiariaView.class);
+        RouterLink linkCajas = createLink(VaadinIcon.DESKTOP, "Cajas",
+                com.maxsoft.application.view.venta.cajaChica.CajasView.class);
 
         RouterLink linkModulo = createLink(VaadinIcon.EXIT, "Salir", ModuloPrincipal.class);
 ////
@@ -55,6 +57,7 @@ public class ModuloVenta extends AppLayout {
                 linkCliente,
                 linkFacturaVenta,
                 linkCajaDiaria,
+                linkCajas,
                 linkModulo);
 
         menuLayout.setPadding(false);

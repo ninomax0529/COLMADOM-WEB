@@ -760,15 +760,16 @@ public class PanelProductos extends VerticalLayout {
      * Estado del turno como etiquetas de colores:
      * [● Caja abierta 4:43 p. m.] [👤 Admin] [🧾 12 ventas] [💵 RD$ 3,375.00] [📒 Fiado RD$ 1,370.00]
      */
-    public void mostrarTurnoAbierto(String desde, String cajero, long ventas,
+    public void mostrarTurnoAbierto(String nombreCaja, String desde, String cajero, long ventas,
             BigDecimal total, BigDecimal fiado) {
 
         barraEstadoTurno.removeAll();
-        Div estado = kpi(null, "Caja abierta", "desde " + desde, "estado");
+        Div estado = kpi(null, (nombreCaja != null ? nombreCaja : "Caja") + " abierta", "desde " + desde, "estado");
         // Punto verde que "late": la caja está abierta
         Div punto = new Div();
         punto.addClassName("pc-punto");
         estado.addComponentAsFirst(punto);
+        permitirCambiarCaja(estado);
         barraEstadoTurno.add(estado);
         if (cajero != null && !cajero.isBlank()) {
             barraEstadoTurno.add(kpi(VaadinIcon.USER, "Cajero", cajero, "cajero"));
@@ -782,9 +783,28 @@ public class PanelProductos extends VerticalLayout {
         }
     }
 
-    public void mostrarCajaCerrada() {
+    public void mostrarCajaCerrada(String nombreCaja) {
         barraEstadoTurno.removeAll();
-        barraEstadoTurno.add(kpi(VaadinIcon.LOCK, "Caja cerrada", "Abra la caja para vender [Alt+A]", "cerrada"));
+        Div estado = kpi(VaadinIcon.LOCK, (nombreCaja != null ? nombreCaja : "Caja") + " cerrada",
+                "Abra la caja para vender [Alt+A]", "cerrada");
+        permitirCambiarCaja(estado);
+        barraEstadoTurno.add(estado);
+    }
+
+    /** Con más de una caja: tocar el estado cambia la caja de esta computadora. */
+    private Runnable onCambiarCaja;
+
+    public void setOnCambiarCaja(Runnable onCambiarCaja) {
+        this.onCambiarCaja = onCambiarCaja;
+    }
+
+    private void permitirCambiarCaja(Div estado) {
+        if (onCambiarCaja == null) {
+            return;
+        }
+        estado.getStyle().set("cursor", "pointer");
+        estado.getElement().setAttribute("title", "Cambiar la caja de esta computadora");
+        estado.addClickListener(e -> onCambiarCaja.run());
     }
 
     /**

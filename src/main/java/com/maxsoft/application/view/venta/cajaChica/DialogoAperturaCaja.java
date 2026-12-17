@@ -33,7 +33,8 @@ public class DialogoAperturaCaja extends Dialog {
         this.onAperturaExitosa = onAperturaExitosa;
 
         addClassName("dc-dialogo");
-        setHeaderTitle("Apertura de Caja");
+        setHeaderTitle("Apertura de Caja" + cajaService.cajaDeEstaTerminal()
+                .map(c -> " · " + c.getNombre()).orElse(""));
         setWidth("480px");
         setMaxWidth("96vw");
         setCloseOnEsc(false);
@@ -167,16 +168,18 @@ public class DialogoAperturaCaja extends Dialog {
             return;
         }
 
-        CajaTurno cajaTurno = new CajaTurno();
-        cajaTurno.setFechaApertura(LocalDateTime.now());
-        cajaTurno.setCajeroApertura(usuario);
-        cajaTurno.setMontoApertura(fondo);
-        cajaTurno.setEstado("Abierta");
-        cajaTurno.setObservaciones("Apertura con monto mayor");
+        // El servicio abre el turno en la caja de esta computadora
+        CajaTurno cajaTurno;
+        try {
+            cajaTurno = this.cajaService.abrirCaja(fondo, usuario, "Apertura con monto mayor");
+        } catch (IllegalStateException ex) {
+            Notification.show(ex.getMessage(), 4000, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            return;
+        }
 
-        this.cajaService.guardar(cajaTurno);
-
-        Notification.show("Caja abierta correctamente con RD$ " + String.format("%,.2f", fondo),
+        Notification.show((cajaTurno.getCaja() != null ? cajaTurno.getCaja().getNombre() : "Caja")
+                + " abierta correctamente con RD$ " + String.format("%,.2f", fondo),
                 3000, Notification.Position.MIDDLE)
                 .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
 

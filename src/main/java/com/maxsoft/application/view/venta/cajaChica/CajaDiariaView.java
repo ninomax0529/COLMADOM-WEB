@@ -161,6 +161,17 @@ public class CajaDiariaView extends VerticalLayout {
         gridTurnos.setMinHeight("360px");
 
         gridTurnos.addColumn(t -> "#" + t.getId()).setHeader("Turno").setWidth("80px").setFlexGrow(0);
+        // De qué caja es el turno (cada caja abre y cierra el suyo)
+        gridTurnos.addComponentColumn(t -> {
+            Span s = new Span(t.getCaja() != null ? t.getCaja().getEtiqueta() : "—");
+            if (t.getCaja() != null) {
+                s.getElement().getThemeList().add("badge contrast");
+            }
+            return s;
+        }).setHeader("Caja").setAutoWidth(true).setFlexGrow(0)
+                .setComparator(java.util.Comparator.comparing(
+                        (CajaTurno t) -> t.getCaja() != null ? t.getCaja().getEtiqueta() : "",
+                        java.util.Comparator.naturalOrder()));
         gridTurnos.addComponentColumn(t -> {
             Span s = new Span(esAbierta(t) ? "ABIERTA" : "CERRADA");
             s.addClassName(esAbierta(t) ? "cd-chip-abierta" : "cd-chip-cerrada");
@@ -212,11 +223,14 @@ public class CajaDiariaView extends VerticalLayout {
         }
         List<CajaTurno> turnos = new ArrayList<>(cajaService.getTurnos(desde, hasta));
 
-        // El turno abierto siempre va primero, aunque se haya abierto antes del rango
-        cajaService.obtenerCajaAbierta().ifPresent(abierta -> {
+        // Los turnos abiertos (de todas las cajas) siempre van primero, aunque se
+        // hayan abierto antes del rango
+        List<CajaTurno> abiertos = cajaService.turnosAbiertos();
+        for (int i = abiertos.size() - 1; i >= 0; i--) {
+            CajaTurno abierta = abiertos.get(i);
             turnos.removeIf(t -> Objects.equals(t.getId(), abierta.getId()));
             turnos.add(0, abierta);
-        });
+        }
 
         gridTurnos.setItems(turnos);
     }
@@ -350,7 +364,8 @@ public class CajaDiariaView extends VerticalLayout {
         boolean abierta = esAbierta(t);
         tabDetalle.removeAll();
         tabDetalle.add(etiquetaTab(VaadinIcon.MONEY, "Detalle del turno #" + t.getId()));
-        tituloDetalle.setText("Turno #" + t.getId() + " · "
+        tituloDetalle.setText((t.getCaja() != null ? t.getCaja().getEtiqueta() + " · " : "")
+                + "Turno #" + t.getId() + " · "
                 + (t.getFechaApertura() != null ? t.getFechaApertura().format(F_FECHA_HORA) : ""));
         estadoDetalle.setText(abierta ? "ABIERTA · en curso" : "CERRADA");
         estadoDetalle.setClassName(abierta ? "cd-chip-abierta" : "cd-chip-cerrada");

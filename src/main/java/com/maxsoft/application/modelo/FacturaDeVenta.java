@@ -55,6 +55,19 @@ public class FacturaDeVenta implements Serializable {
     @Size(max = 80)
     @Column(name = "nombre_usuario")
     private String nombreUsuario;
+
+    /** Turno de caja donde se cobró (de ahí sale la caja que imprime el ticket). */
+    @Column(name = "caja_turno")
+    private Long cajaTurno;
+
+    public Long getCajaTurno() {
+        return cajaTurno;
+    }
+
+    public void setCajaTurno(Long cajaTurno) {
+        this.cajaTurno = cajaTurno;
+    }
+
     @Size(max = 80)
     @Column(name = "anulada_por")
     private String anuladaPor;

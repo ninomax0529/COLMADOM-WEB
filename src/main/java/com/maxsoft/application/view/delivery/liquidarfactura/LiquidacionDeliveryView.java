@@ -108,6 +108,8 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
     private final ComboBox<Delivery> motoristaCombo = new ComboBox<>("Motorista");
     private final Grid<PedidoDeliveryDTO> gridPedidos = new Grid<>(PedidoDeliveryDTO.class, false);
     private final Div avisoCaja = new Div();
+    /** En qué caja se liquida (cada caja liquida los pedidos que salieron de ella). */
+    private final com.vaadin.flow.component.html.Span infoCaja = new com.vaadin.flow.component.html.Span();
     private final Div resumen = new Div();
 
     private final Button btnLiquidarSeleccion = new Button("Liquidar seleccionados", VaadinIcon.CHECK_SQUARE_O.create());
@@ -180,7 +182,8 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
         acciones.setJustifyContentMode(JustifyContentMode.END);
         acciones.getStyle().set("padding-top", "var(--lumo-space-s)");
 
-        add(titulo, avisoCaja, barra, resumen, gridPedidos, acciones);
+        infoCaja.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
+        add(titulo, infoCaja, avisoCaja, barra, resumen, gridPedidos, acciones);
         setFlexGrow(1, gridPedidos);
 
         verificarCaja();
@@ -230,6 +233,11 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
             cajaAbierta = null;
         }
         avisoCaja.setVisible(cajaAbierta == null);
+        String nombreCaja = cajaService.cajaDeEstaTerminal().map(c -> c.getNombre()).orElse(null);
+        infoCaja.setText(nombreCaja != null && cajaService.cajasActivas().size() > 1
+                ? "Liquidando en " + nombreCaja + ": solo se ven los pedidos que salieron de esta caja."
+                : "");
+        infoCaja.setVisible(!infoCaja.getText().isEmpty());
         actualizarBotones();
         // Los botones "Liquidar" de cada fila dependen de la caja
         gridPedidos.getDataProvider().refreshAll();
@@ -328,6 +336,18 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
         colFactura = gridPedidos.addColumn(p -> "#" + p.getNumeroFactura())
                 .setHeader("Factura").setAutoWidth(true)
                 .setComparator(Comparator.comparing(PedidoDeliveryDTO::getCodigoFactura));
+
+        // Caja de la que salió el pedido: ahí se liquida
+        gridPedidos.addComponentColumn(p -> {
+            com.vaadin.flow.component.html.Span s = new com.vaadin.flow.component.html.Span(
+                    p.getCaja() != null ? p.getCaja() : "—");
+            if (p.getCaja() != null) {
+                s.getElement().getThemeList().add("badge contrast");
+            }
+            return s;
+        }).setHeader("Caja").setAutoWidth(true)
+                .setComparator(Comparator.comparing(PedidoDeliveryDTO::getCaja,
+                        Comparator.nullsLast(Comparator.naturalOrder())));
 
         gridPedidos.addColumn(p -> salida(p.getFechaSalida()))
                 .setHeader("Salida").setAutoWidth(true)

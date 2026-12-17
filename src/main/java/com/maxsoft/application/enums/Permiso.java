@@ -35,6 +35,8 @@ public enum Permiso {
     VENTA_FIAR_SOBRE_LIMITE(ModuloSistema.VENTA, "Fiar por encima del límite de crédito", Tipo.ACCION, SUPERVISOR),
     VENTA_CLIENTE_RAPIDO(ModuloSistema.VENTA, "Crear clientes desde el fiado del POS", Tipo.ACCION,
             SUPERVISOR, CAJERO),
+    VENTA_CAJAS(ModuloSistema.VENTA, "Configurar las cajas (crear, renombrar, desactivar)", Tipo.ACCION,
+            SUPERVISOR),
 
     // ---------------------------------------------------------------- Clientes
     CLIENTE_VER(ModuloSistema.CLIENTES, "Ver clientes", Tipo.VER, SUPERVISOR, CAJERO),

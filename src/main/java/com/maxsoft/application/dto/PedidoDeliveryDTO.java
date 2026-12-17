@@ -76,6 +76,18 @@ public class PedidoDeliveryDTO implements Serializable {
         return FIADO.equals(tipoPago);
     }
 
+    /** Caja de la que salió el pedido (ahí se liquida); null si no se sabe. */
+    private String caja;
+
+    public String getCaja() {
+        return caja;
+    }
+
+    public PedidoDeliveryDTO conCaja(String caja) {
+        this.caja = caja;
+        return this;
+    }
+
     /** Estado de la entrega (monitor); EN_RUTA si no se ha marcado. */
     private com.maxsoft.application.enums.EstadoEntrega estadoEntrega =
             com.maxsoft.application.enums.EstadoEntrega.EN_RUTA;

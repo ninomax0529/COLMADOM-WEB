@@ -12,8 +12,11 @@ import java.util.Optional;
 @Repository
 public interface CajaTurnoRepo extends JpaRepository<CajaTurno, Integer> {
     
-    // Buscar si hay una caja actualmente abierta
-    Optional<CajaTurno> findByEstado(String estado);
+    /** El turno en ese estado de una caja (cada caja tiene a lo más un turno abierto). */
+    Optional<CajaTurno> findFirstByCajaAndEstado(com.maxsoft.application.modelo.Caja caja, String estado);
+
+    /** Todos los turnos en ese estado (uno por caja abierta). */
+    java.util.List<CajaTurno> findByEstadoOrderByIdAsc(String estado);
 
     // Turnos abiertos en un rango de fechas, del más reciente al más antiguo
     java.util.List<CajaTurno> findByFechaAperturaBetweenOrderByFechaAperturaDesc(

@@ -496,21 +496,27 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         try {
             Optional<CajaTurno> turno = cajaService.obtenerCajaAbierta();
+            // Con más de una caja se puede cambiar la de esta computadora tocando el estado
+            panelProductos.setOnCambiarCaja(cajaService.cajasActivas().size() > 1 ? this::cambiarCaja : null);
 
             if (turno.isEmpty() || turno.get().getFechaApertura() == null) {
-                panelProductos.mostrarCajaCerrada();
+                panelProductos.mostrarCajaCerrada(cajaService.cajaDeEstaTerminal()
+                        .map(com.maxsoft.application.modelo.Caja::getNombre).orElse(null));
                 return;
             }
+            String nombreCaja = turno.get().getCaja() != null ? turno.get().getCaja().getNombre() : null;
 
             java.time.LocalDateTime apertura = turno.get().getFechaApertura();
             String desde = apertura.toLocalDate().equals(java.time.LocalDate.now())
                     ? apertura.format(FORMATO_HORA)
                     : apertura.format(FORMATO_FECHA_HORA);
 
+            // Solo las ventas de este turno (cada caja tiene el suyo)
             com.maxsoft.application.dto.ResumenVentasTurnoDTO ventas
-                    = factService.resumenVentasDesde(apertura);
+                    = factService.resumenVentasTurno(turno.get().getId());
 
             panelProductos.mostrarTurnoAbierto(
+                    nombreCaja,
                     desde,
                     turno.get().getCajeroApertura(),
                     ventas.facturas(),
@@ -543,6 +549,23 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         salidaConfirmada = false;
 
+        // Con varias cajas, esta computadora debe saber en cuál cobra
+        if (cajaService.hayQueElegirCaja()) {
+            marcarCajaAbierta(false);
+            setVisible(false);
+            new com.maxsoft.application.view.venta.cajaChica.DialogoElegirCaja(cajaService, true,
+                    caja -> verificarTurnoDeCaja()).open();
+            return;
+        }
+        verificarTurnoDeCaja();
+    }
+
+    /**
+     * Muestra el POS si la caja de esta computadora tiene turno abierto; si
+     * no, pide abrirla.
+     */
+    private void verificarTurnoDeCaja() {
+
         // Tanto en el primer attach como al volver a la vista se consulta la
         // caja: antes, al volver, el POS se mostraba aunque la caja se hubiera
         // cerrado mientras tanto.
@@ -562,6 +585,24 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         setVisible(false);
 
         abrirDialogoAperturaInicial();
+    }
+
+    /**
+     * Cambia la caja de esta computadora. Con una venta en curso no: la venta
+     * quedaría cobrada en otra caja.
+     */
+    private void cambiarCaja() {
+        boolean hayVentaEnCurso = listaTicketsAbiertos.stream().anyMatch(t -> t.getItems() != null && !t.getItems().isEmpty());
+        if (hayVentaEnCurso) {
+            Notification.show("Termine o vacíe las ventas en curso antes de cambiar de caja.", 4000,
+                    Notification.Position.MIDDLE).addThemeVariants(NotificationVariant.LUMO_WARNING);
+            return;
+        }
+        new com.maxsoft.application.view.venta.cajaChica.DialogoElegirCaja(cajaService, false, caja -> {
+            Notification.show("Esta computadora ahora cobra en " + caja.getNombre(), 3000,
+                    Notification.Position.MIDDLE).addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+            verificarTurnoDeCaja();
+        }).open();
     }
 
     private void abrirDialogoAperturaInicial() {

@@ -183,18 +183,21 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             factura.setDelivery(ticketVenta.getDelivery());
             factura.setNombreDelivery(ticketVenta.getDelivery().getNombre());
             factura.setEstadoEntrega(com.maxsoft.application.enums.EstadoEntrega.EN_RUTA.name());
-            // Con cuánto paga el cliente: el monitor muestra la devuelta que lleva el motorista
-            BigDecimal pagaCon = ticketVenta.getEfectivoRecibido();
-            factura.setPagaCon(pagaCon != null && pagaCon.signum() > 0 ? pagaCon.setScale(2, java.math.RoundingMode.HALF_UP) : null);
         } else {
             factura.setDelivery(null);
             factura.setNombreDelivery("N/A");
         }
+        // Con cuánto paga el cliente: el ticket imprime recibido y devuelta, y en
+        // delivery el monitor muestra la devuelta que lleva el motorista
+        BigDecimal pagaCon = ticketVenta.getEfectivoRecibido();
+        factura.setPagaCon(pagaCon != null && pagaCon.signum() > 0 ? pagaCon.setScale(2, java.math.RoundingMode.HALF_UP) : null);
 
         factura.setFecha(new Date());
         factura.setFechaCreacion(new Date());
         factura.setFechaActualizacion(new Date());
         factura.setNombreUsuario(nombreUsuario);
+        // De qué caja sale la venta (el ticket imprime su nombre)
+        factura.setCajaTurno(turnoActual.getId());
 
         // ITBIS incluido en el precio: cada línea toma la tasa de su artículo según la
         // ficha actual (0 si es exento) y desglosa el ITBIS dentro de lo cobrado.
@@ -691,7 +694,16 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     @Override
     @Transactional(readOnly = true)
     public com.maxsoft.application.dto.ResumenVentasTurnoDTO resumenVentasDesde(java.time.LocalDateTime desde) {
-        List<Object[]> filas = facttRepo.resumenVentasDesde(desde);
+        return resumen(facttRepo.resumenVentasDesde(desde));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.maxsoft.application.dto.ResumenVentasTurnoDTO resumenVentasTurno(Long turno) {
+        return resumen(facttRepo.resumenVentasTurno(turno));
+    }
+
+    private static com.maxsoft.application.dto.ResumenVentasTurnoDTO resumen(List<Object[]> filas) {
         if (filas.isEmpty()) {
             return new com.maxsoft.application.dto.ResumenVentasTurnoDTO(0, BigDecimal.ZERO, BigDecimal.ZERO);
         }

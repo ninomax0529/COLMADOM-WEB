@@ -61,7 +61,12 @@ public class DialogoCierreCaja extends Dialog {
         BigDecimal efectivoEsperado = r.getEfectivoEsperado();
 
         // ---------- Banda superior: datos del turno ----------
-        Div banda = DialogoCajaEstilo.banda(VaadinIcon.LOCK, "Turno #" + turno.getId(),
+        // La caja que se está cerrando, bien visible (con varias cajas, cada una cierra lo suyo)
+        if (turno.getCaja() != null) {
+            setHeaderTitle("Cierre y Arqueo de " + turno.getCaja().getEtiqueta());
+        }
+        Div banda = DialogoCajaEstilo.banda(VaadinIcon.LOCK,
+                (turno.getCaja() != null ? "Cerrando " + turno.getCaja().getEtiqueta() + " · " : "") + "Turno #" + turno.getId(),
                 "Abierto: " + (turno.getFechaApertura() != null ? turno.getFechaApertura().format(F_FECHA) : "")
                 + (turno.getCajeroApertura() != null ? "  ·  Cajero: " + turno.getCajeroApertura() : ""));
 
@@ -274,11 +279,12 @@ public class DialogoCierreCaja extends Dialog {
 
         com.vaadin.flow.component.confirmdialog.ConfirmDialog cd = new com.vaadin.flow.component.confirmdialog.ConfirmDialog();
         cd.addClassNames("dc-dialogo", "dc-cierre", "pos-dialogo");
-        cd.setHeader("¿Está seguro de cerrar la caja del turno #" + turno.getId() + "?");
+        String etiquetaCaja = turno.getCaja() != null ? turno.getCaja().getEtiqueta() : "la caja";
+        cd.setHeader("¿Está seguro de cerrar " + etiquetaCaja + " (turno #" + turno.getId() + ")?");
         cd.setText(cuerpo);
         cd.setCancelable(true);
         cd.setCancelText("No, volver");
-        cd.setConfirmText("Sí, cerrar la caja");
+        cd.setConfirmText("Sí, cerrar " + etiquetaCaja);
         cd.setConfirmButtonTheme("error primary");
         cd.addConfirmListener(ev -> {
             confirmando = false;

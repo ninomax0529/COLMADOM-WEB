@@ -59,8 +59,12 @@ final class TicketCierreCaja {
                     .append(" &nbsp;RNC: ").append(esc(empresa.getRnc())).append("</div>");
         }
         h.append("<hr class='d'><div class='c b g'>")
-                .append(cerrada ? "CIERRE DE CAJA" : "CORTE PARCIAL DE CAJA").append("</div>")
-                .append("<div class='c b'>Turno #").append(t.getId()).append("</div>");
+                .append(cerrada ? "CIERRE DE CAJA" : "CORTE PARCIAL DE CAJA").append("</div>");
+        // La caja que se cierra (con varias cajas, cada una tiene su cierre)
+        if (t.getCaja() != null) {
+            h.append("<div class='c b g'>").append(esc(t.getCaja().getEtiqueta())).append("</div>");
+        }
+        h.append("<div class='c b'>Turno #").append(t.getId()).append("</div>");
         if (!cerrada) {
             h.append("<div class='c'>(la caja sigue abierta)</div>");
         } else if (reimpresion) {

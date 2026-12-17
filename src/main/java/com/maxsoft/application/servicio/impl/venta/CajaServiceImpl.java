@@ -5,6 +5,7 @@
 package com.maxsoft.application.servicio.impl.venta;
 
 import com.maxsoft.application.dto.ResumenCajaDTO;
+import com.maxsoft.application.modelo.Caja;
 import com.maxsoft.application.modelo.CajaTurno;
 import com.maxsoft.application.modelo.DesgloseCaja;
 import com.maxsoft.application.modelo.Empresa;
@@ -37,6 +38,13 @@ public class CajaServiceImpl implements CajaService {
     private CajaTurnoRepo cajaTurnoRepo;
 
     @Autowired
+    private com.maxsoft.application.repo.CajaRepo cajaRepo;
+
+    /** La caja de esta computadora (cookie del navegador). */
+    @Autowired
+    private CajaTerminal cajaTerminal;
+
+    @Autowired
     private MovimientoCajaRepo movimientoCajaRepository;
 
     @Autowired
@@ -55,8 +63,17 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional(readOnly = true)
     public List<String> pedidosDeliverySinLiquidar() {
+        return pedidosDeliverySinLiquidar(cajaDeEstaTerminal().orElse(null));
+    }
+
+    /**
+     * Los pedidos de delivery en la calle que salieron de esa caja (los que no
+     * se sabe de qué caja salieron cuentan para todas). Con caja null, todos.
+     */
+    private List<String> pedidosDeliverySinLiquidar(Caja caja) {
         java.text.DecimalFormat moneda = new java.text.DecimalFormat("#,##0.00");
         return liquidacionDeliveryRepo.findPendientesTodos(ESTADO_FACTURA_DELIVERY).stream()
+                .filter(f -> esDeLaCaja(f, caja))
                 .map(f -> "#" + f.getCodigo()
                         + " · " + (f.getDelivery() != null && f.getDelivery().getNombre() != null
                                 ? f.getDelivery().getNombre() : "motorista")
@@ -71,8 +88,8 @@ public class CajaServiceImpl implements CajaService {
      * trae el motorista entra a la caja al liquidar. Primero se liquidan, se
      * marcan como regreso y se anulan, o se reenvían y liquidan.
      */
-    private void exigirSinDeliveryPendiente() {
-        List<String> pendientes = pedidosDeliverySinLiquidar();
+    private void exigirSinDeliveryPendiente(CajaTurno turno) {
+        List<String> pendientes = pedidosDeliverySinLiquidar(turno.getCaja());
         if (!pendientes.isEmpty()) {
             throw new IllegalStateException("No se puede cerrar la caja: hay " + pendientes.size()
                     + (pendientes.size() == 1 ? " pedido de delivery sin liquidar (" : " pedidos de delivery sin liquidar (")
@@ -82,19 +99,107 @@ public class CajaServiceImpl implements CajaService {
         }
     }
 
+    private static final String ABIERTA = "ABIERTA";
+
     @Override
     public Optional<CajaTurno> obtenerCajaAbierta() {
-        return cajaTurnoRepo.findByEstado("ABIERTA");
+        Optional<Caja> caja = cajaDeEstaTerminal();
+        if (caja.isPresent()) {
+            return cajaTurnoRepo.findFirstByCajaAndEstado(caja.get(), ABIERTA);
+        }
+        // Sin caja elegida (o un proceso automático): solo si hay un único turno abierto
+        List<CajaTurno> abiertos = cajaTurnoRepo.findByEstadoOrderByIdAsc(ABIERTA);
+        return abiertos.size() == 1 ? Optional.of(abiertos.get(0)) : Optional.empty();
+    }
+
+    @Override
+    public Optional<Caja> cajaDeEstaTerminal() {
+        Integer codigo = cajaTerminal.codigo();
+        if (codigo != null) {
+            Optional<Caja> elegida = cajaRepo.findById(codigo).filter(c -> Boolean.TRUE.equals(c.getActiva()));
+            if (elegida.isPresent()) {
+                return elegida;
+            }
+        }
+        List<Caja> activas = cajaRepo.findByActivaTrueOrderByNombreAsc();
+        return activas.size() == 1 ? Optional.of(activas.get(0)) : Optional.empty();
+    }
+
+    @Override
+    public boolean hayQueElegirCaja() {
+        return cajaDeEstaTerminal().isEmpty() && !cajaRepo.findByActivaTrueOrderByNombreAsc().isEmpty();
+    }
+
+    @Override
+    public void elegirCajaDeEstaTerminal(Integer codigoCaja) {
+        Caja caja = cajaRepo.findById(codigoCaja)
+                .filter(c -> Boolean.TRUE.equals(c.getActiva()))
+                .orElseThrow(() -> new IllegalArgumentException("La caja no existe o está desactivada."));
+        cajaTerminal.fijar(caja.getCodigo());
+    }
+
+    @Override
+    public List<Caja> cajasActivas() {
+        return cajaRepo.findByActivaTrueOrderByNombreAsc();
+    }
+
+    @Override
+    public List<Caja> todasLasCajas() {
+        return cajaRepo.findAll(org.springframework.data.domain.Sort.by("nombre"));
+    }
+
+    @Override
+    public Caja cajaDeFactura(com.maxsoft.application.modelo.FacturaDeVenta factura) {
+        if (factura == null || factura.getCajaTurno() == null) {
+            return null;
+        }
+        return cajaTurnoRepo.findById(factura.getCajaTurno().intValue()).map(CajaTurno::getCaja).orElse(null);
+    }
+
+    @Override
+    public List<CajaTurno> turnosAbiertos() {
+        return cajaTurnoRepo.findByEstadoOrderByIdAsc(ABIERTA);
+    }
+
+    @Override
+    @Transactional
+    public Caja guardarCaja(Caja caja) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.VENTA_CAJAS);
+        String nombre = CajaService.validarNombreCaja(caja.getNombre());
+        boolean repetido = cajaRepo.findAll().stream()
+                .anyMatch(c -> !c.getCodigo().equals(caja.getCodigo()) && c.getNombre().equalsIgnoreCase(nombre));
+        if (repetido) {
+            throw new IllegalArgumentException("Ya existe una caja llamada " + nombre + ".");
+        }
+        boolean activa = !Boolean.FALSE.equals(caja.getActiva());
+        if (!activa && caja.getCodigo() != null) {
+            Caja actual = cajaRepo.findById(caja.getCodigo())
+                    .orElseThrow(() -> new IllegalArgumentException("La caja no existe."));
+            if (cajaTurnoRepo.findFirstByCajaAndEstado(actual, ABIERTA).isPresent()) {
+                throw new IllegalStateException(actual.getNombre() + " tiene un turno abierto: ciérrelo antes de desactivarla.");
+            }
+            boolean otraActiva = cajaRepo.findByActivaTrueOrderByNombreAsc().stream()
+                    .anyMatch(c -> !c.getCodigo().equals(caja.getCodigo()));
+            if (!otraActiva) {
+                throw new IllegalStateException("Debe quedar al menos una caja activa.");
+            }
+        }
+        caja.setNombre(nombre);
+        caja.setActiva(activa);
+        return cajaRepo.save(caja);
     }
 
     @Override
     @Transactional
     public CajaTurno abrirCaja(BigDecimal montoApertura, String cajero, String observaciones) {
-        if (obtenerCajaAbierta().isPresent()) {
-            throw new IllegalStateException("Ya existe un turno de caja abierto actualmente.");
+        Caja caja = cajaDeEstaTerminal().orElseThrow(() -> new IllegalStateException(
+                "Elija primero en qué caja cobra esta computadora."));
+        if (cajaTurnoRepo.findFirstByCajaAndEstado(caja, ABIERTA).isPresent()) {
+            throw new IllegalStateException(caja.getNombre() + " ya tiene un turno abierto.");
         }
 
         CajaTurno nuevoTurno = new CajaTurno();
+        nuevoTurno.setCaja(caja);
         nuevoTurno.setFechaApertura(LocalDateTime.now());
         nuevoTurno.setMontoApertura(montoApertura);
         nuevoTurno.setCajeroApertura(cajero);
@@ -141,7 +246,7 @@ public class CajaServiceImpl implements CajaService {
         if (!"ABIERTA".equals(cajaTurnoDb.getEstado())) {
             throw new IllegalStateException("La caja ya se encuentra cerrada.");
         }
-        exigirSinDeliveryPendiente();
+        exigirSinDeliveryPendiente(cajaTurnoDb);
 
         BigDecimal montoCierreReal = BigDecimal.ZERO;
         for (DesgloseCaja d : desglosesEntrada) {
@@ -354,7 +459,7 @@ public class CajaServiceImpl implements CajaService {
         if (!"ABIERTA".equalsIgnoreCase(turno.getEstado())) {
             throw new IllegalStateException("La caja ya se encuentra cerrada.");
         }
-        exigirSinDeliveryPendiente();
+        exigirSinDeliveryPendiente(turno);
         if (montoContado == null || montoContado.signum() < 0) {
             throw new IllegalArgumentException("Ingrese el efectivo contado en la caja.");
         }

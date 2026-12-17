@@ -43,6 +43,20 @@ public class CajaTurno implements Serializable {
     @Basic(optional = false)
     @Column(name = "id")
     private Long id;
+
+    /** Caja (punto de cobro) donde se abrió el turno. */
+    @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.EAGER)
+    @jakarta.persistence.JoinColumn(name = "caja")
+    private Caja caja;
+
+    public Caja getCaja() {
+        return caja;
+    }
+
+    public void setCaja(Caja caja) {
+        this.caja = caja;
+    }
+
     @Basic(optional = false)
     @NotNull
     @Column(name = "fecha_apertura")
