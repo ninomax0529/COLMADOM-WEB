@@ -119,6 +119,10 @@ public class FacturaDeVentaView extends VerticalLayout {
 
     private final com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService;
 
+    /** Filtro por caja; los totales del pie quedan de esa caja. */
+    private final com.vaadin.flow.component.combobox.ComboBox<String> cbCaja =
+            new com.vaadin.flow.component.combobox.ComboBox<>("Caja");
+
     @Autowired
     public FacturaDeVentaView(FacturaDeVentaService entradaServiceArg,
             com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService) {
@@ -195,6 +199,13 @@ public class FacturaDeVentaView extends VerticalLayout {
         txtBuscar.setValueChangeMode(ValueChangeMode.LAZY);
         txtBuscar.addValueChangeListener(e -> aplicarFiltroTexto());
 
+        cbCaja.setItems(cajaService.todasLasCajas().stream()
+                .map(com.maxsoft.application.modelo.Caja::getEtiqueta).toList());
+        cbCaja.setPlaceholder("Todas las cajas");
+        cbCaja.setClearButtonVisible(true);
+        cbCaja.setWidth("170px");
+        cbCaja.addValueChangeListener(e -> aplicarFiltroTexto());
+
         btnBuscar = new Button("Buscar", VaadinIcon.SEARCH.create(), e -> buscar());
         btnBuscar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         btnBuscar.addClickShortcut(Key.ENTER);
@@ -207,7 +218,7 @@ public class FacturaDeVentaView extends VerticalLayout {
         Span ayuda = new Span("Doble clic en una factura para ver su detalle");
         ayuda.addClassName("fv-ayuda");
 
-        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, txtBuscar, btnBuscar, btnLimpiar, ayuda);
+        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, cbCaja, txtBuscar, btnBuscar, btnLimpiar, ayuda);
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
         // Permite que los filtros pasen a otra línea en pantallas angostas
@@ -225,6 +236,7 @@ public class FacturaDeVentaView extends VerticalLayout {
         dpDesde.setValue(LocalDate.now().minusDays(30));
         dpHasta.setValue(LocalDate.now());
         txtBuscar.clear();
+        cbCaja.clear();
         buscar();
     }
 
@@ -277,7 +289,12 @@ public class FacturaDeVentaView extends VerticalLayout {
 
         String term = txtBuscar.getValue() == null ? "" : txtBuscar.getValue().trim().toLowerCase();
 
+        String caja = cbCaja.getValue();
+
         dataViewFacturas.setFilter(f -> {
+            if (caja != null && !caja.equals(cajaDe(f))) {
+                return false;
+            }
             if (term.isEmpty()) {
                 return true;
             }
