@@ -197,31 +197,69 @@
     text-overflow: ellipsis;
 }
 
-/* Caja abierta: verde con punto que late */
+/* Caja abierta: borde verde, nombre de la caja grande, etiqueta ABIERTA y punto que late */
 .pos-cabecera .pc-kpi-estado {
-    background: var(--pc-verde-suave);
-    border-color: transparent;
+    background: linear-gradient(135deg, var(--pc-verde-suave), rgba(22, 163, 74, 0.04));
+    border: 2px solid var(--pc-verde);
+    box-shadow: 0 3px 10px rgba(22, 163, 74, 0.18);
+    padding: 0.4rem 0.7rem;
 }
 
-.pos-cabecera .pc-kpi-estado .pc-kpi-etiqueta {
-    color: var(--pc-verde);
+.pos-cabecera .pc-estado-fila {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.pos-cabecera .pc-estado-caja {
+    font-size: 1.2rem;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    color: #15803d;
+    white-space: nowrap;
+}
+
+.pos-cabecera .pc-estado-badge {
+    flex: none;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #fff;
+    background: var(--pc-verde);
+}
+
+.pos-cabecera .pc-estado-desde {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--lumo-secondary-text-color);
+    white-space: nowrap;
 }
 
 .pos-cabecera .pc-punto {
     flex: none;
-    width: 0.7rem;
-    height: 0.7rem;
-    margin: 0 0.35rem 0 0.2rem;
+    width: 0.95rem;
+    height: 0.95rem;
+    margin: 0 0.3rem 0 0.15rem;
     border-radius: 50%;
     background: var(--pc-verde);
-    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55);
-    animation: pc-latido 1.8s infinite;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6);
+    animation: pc-latido 1.6s infinite;
 }
 
 @keyframes pc-latido {
-    0%   { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55); }
-    70%  { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
+    0%   { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6); }
+    70%  { box-shadow: 0 0 0 10px rgba(22, 163, 74, 0); }
     100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pos-cabecera .pc-punto {
+        animation: none;
+    }
 }
 
 /* Vendido: el dato más importante, en verde sólido */

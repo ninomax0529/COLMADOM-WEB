@@ -764,11 +764,23 @@ public class PanelProductos extends VerticalLayout {
             BigDecimal total, BigDecimal fiado) {
 
         barraEstadoTurno.removeAll();
-        Div estado = kpi(null, (nombreCaja != null ? nombreCaja : "Caja") + " abierta", "desde " + desde, "estado");
-        // Punto verde que "late": la caja está abierta
+        // [● CJ-01 (ABIERTA)]
+        //    desde 10:41 a. m.     -- punto verde que "late", borde verde
         Div punto = new Div();
         punto.addClassName("pc-punto");
-        estado.addComponentAsFirst(punto);
+        com.vaadin.flow.component.html.Span caja = new com.vaadin.flow.component.html.Span(
+                nombreCaja != null ? nombreCaja : "Caja");
+        caja.addClassName("pc-estado-caja");
+        com.vaadin.flow.component.html.Span badge = new com.vaadin.flow.component.html.Span("ABIERTA");
+        badge.addClassName("pc-estado-badge");
+        Div fila = new Div(caja, badge);
+        fila.addClassName("pc-estado-fila");
+        com.vaadin.flow.component.html.Span hora = new com.vaadin.flow.component.html.Span("desde " + desde);
+        hora.addClassName("pc-estado-desde");
+        Div textos = new Div(fila, hora);
+        textos.addClassName("pc-kpi-textos");
+        Div estado = new Div(punto, textos);
+        estado.addClassNames("pc-kpi", "pc-kpi-estado");
         permitirCambiarCaja(estado);
         barraEstadoTurno.add(estado);
         if (cajero != null && !cajero.isBlank()) {
