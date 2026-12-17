@@ -87,6 +87,7 @@ public class FacturaDeVentaView extends VerticalLayout {
     private Button btnBuscar;
     private Button btnLimpiar;
     private Button btnReporteCaja;
+    private Button btnImprimirTicket;
 
     private final TabSheet tabs = new TabSheet();
 
@@ -126,12 +127,18 @@ public class FacturaDeVentaView extends VerticalLayout {
 
     private final com.maxsoft.application.repo.EmpresaRepo empresaRepo;
 
+    /** Reimprime el ticket igual que el POS (impresora de caja). */
+    private final com.maxsoft.application.view.componente.pos.ImpresoraFacturaPos impresora;
+
     @Autowired
     public FacturaDeVentaView(FacturaDeVentaService entradaServiceArg,
             com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService,
-            com.maxsoft.application.repo.EmpresaRepo empresaRepo) {
+            com.maxsoft.application.repo.EmpresaRepo empresaRepo,
+            com.maxsoft.application.servicio.interfaces.reporte.ReporteService reporteService) {
         this.cajaService = cajaService;
         this.empresaRepo = empresaRepo;
+        this.impresora = new com.maxsoft.application.view.componente.pos.ImpresoraFacturaPos(reporteService);
+        addDetachListener(e -> impresora.liberar());
 
         addClassName("fv-vista");
         setSizeFull();
@@ -153,6 +160,8 @@ public class FacturaDeVentaView extends VerticalLayout {
 
         tabs.add(etiquetaTab(VaadinIcon.LIST, "Facturas"), grid);
         tabs.add(etiquetaTab(VaadinIcon.FILE_TEXT_O, "Detalle"), panelDetalle);
+
+        grid.asSingleSelect().addValueChangeListener(e -> btnImprimirTicket.setEnabled(e.getValue() != null));
 
         grid.addItemDoubleClickListener(c -> {
 
@@ -217,6 +226,11 @@ public class FacturaDeVentaView extends VerticalLayout {
 
         btnLimpiar = new Button("Limpiar", VaadinIcon.REFRESH.create(), e -> limpiarFiltros());
 
+        btnImprimirTicket = new Button("Imprimir ticket", VaadinIcon.PRINT.create(),
+                e -> imprimirTicket(grid.asSingleSelect().getValue()));
+        btnImprimirTicket.setTooltipText("Reimprime el ticket de la factura seleccionada");
+        btnImprimirTicket.setEnabled(false);
+
         btnReporteCaja = new Button("Ventas por caja", VaadinIcon.FILE_TEXT_O.create(), e -> abrirReportePorCaja());
         btnReporteCaja.setTooltipText("PDF de ventas por caja y por día con las facturas que se ven en la lista");
     }
@@ -226,12 +240,21 @@ public class FacturaDeVentaView extends VerticalLayout {
         Span ayuda = new Span("Doble clic en una factura para ver su detalle");
         ayuda.addClassName("fv-ayuda");
 
-        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, cbCaja, txtBuscar, btnBuscar, btnLimpiar, btnReporteCaja, ayuda);
+        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, cbCaja, txtBuscar, btnBuscar, btnLimpiar, btnImprimirTicket, btnReporteCaja, ayuda);
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
         // Permite que los filtros pasen a otra línea en pantallas angostas
         barra.getStyle().set("flex-wrap", "wrap");
         return barra;
+    }
+
+    /** Reimprime el ticket (el mismo del POS). Las anuladas también, por si se necesita la copia. */
+    private void imprimirTicket(FacturaDeVenta f) {
+        if (f == null || f.getCodigo() == null) {
+            mostrarNotificacion("Seleccione una factura.", NotificationVariant.LUMO_WARNING);
+            return;
+        }
+        impresora.imprimir(f.getCodigo());
     }
 
     /** PDF de ventas por caja y por día con las facturas visibles (respeta fechas, caja y búsqueda). */
@@ -436,6 +459,9 @@ public class FacturaDeVentaView extends VerticalLayout {
         if (f.getDelivery() != null) {
             chips.add(chip("DELIVERY", "fv-chip-delivery"));
         }
+        Button imprimir = new Button("Imprimir ticket", VaadinIcon.PRINT.create(), e -> imprimirTicket(f));
+        imprimir.addThemeVariants(ButtonVariant.LUMO_SMALL);
+        chips.add(imprimir);
         List<com.maxsoft.application.util.PagoVentaUtil.Pago> pagos = pagosPorFactura.getOrDefault(f.getCodigo(), List.of());
         if (pagos.isEmpty()) {
             cabeceraDetalle.add(new Div(numero, datos), chips);
@@ -605,6 +631,14 @@ public class FacturaDeVentaView extends VerticalLayout {
 
         // Las anuladas se ven tachadas y en gris
         grid.setPartNameGenerator(f -> esAnulada(f) ? "fv-fila-anulada" : null);
+
+        // Reimprimir el ticket sin entrar al detalle (como en Caja Diaria)
+        grid.addComponentColumn(f -> {
+            Button imp = new Button(VaadinIcon.PRINT.create(), e -> imprimirTicket(f));
+            imp.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            imp.setTooltipText("Imprimir ticket de la factura #" + f.getCodigo());
+            return imp;
+        }).setHeader("Ticket").setKey("ticket").setWidth("80px").setFlexGrow(0);
 
         dataViewFacturas = grid.setItems(listaFactura);
         grid.setSizeFull();

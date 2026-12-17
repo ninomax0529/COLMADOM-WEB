@@ -109,8 +109,9 @@ public class ImpresoraFacturaPos {
 
         } catch (Exception ex) {
             log.error("Error al imprimir la factura #{}", facturaCodigo, ex);
-            Notification.show("La factura #" + facturaCodigo
-                    + " se guardó, pero hubo un error al generar el documento.",
+            // Vale para el POS y para la reimpresión desde la consulta
+            Notification.show("No se pudo generar el ticket de la factura #" + facturaCodigo
+                    + " (la factura sí está guardada).",
                     5000, Notification.Position.TOP_CENTER)
                     .addThemeVariants(NotificationVariant.LUMO_ERROR);
         }

@@ -101,6 +101,11 @@ public class CajaServiceImpl implements CajaService {
 
     private static final String ABIERTA = "ABIERTA";
 
+    /** Turno abierto, sin importar mayúsculas ni espacios (hubo turnos viejos con «Abierta»). */
+    private static boolean esAbierto(CajaTurno turno) {
+        return turno != null && turno.getEstado() != null && ABIERTA.equalsIgnoreCase(turno.getEstado().trim());
+    }
+
     @Override
     public Optional<CajaTurno> obtenerCajaAbierta() {
         Optional<Caja> caja = cajaDeEstaTerminal();
@@ -236,7 +241,7 @@ public class CajaServiceImpl implements CajaService {
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
 
-        if (!"ABIERTA".equals(turno.getEstado())) {
+        if (!esAbierto(turno)) {
             throw new IllegalStateException("No se pueden registrar movimientos en una caja cerrada.");
         }
 
@@ -260,7 +265,7 @@ public class CajaServiceImpl implements CajaService {
         CajaTurno cajaTurnoDb = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
 
-        if (!"ABIERTA".equals(cajaTurnoDb.getEstado())) {
+        if (!esAbierto(cajaTurnoDb)) {
             throw new IllegalStateException("La caja ya se encuentra cerrada.");
         }
         exigirSinDeliveryPendiente(cajaTurnoDb);
@@ -309,7 +314,7 @@ public class CajaServiceImpl implements CajaService {
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
 
-        if (!"ABIERTA".toLowerCase().equals(turno.getEstado().toLowerCase())) {
+        if (!esAbierto(turno)) {
             throw new IllegalStateException("No se pueden registrar movimientos en una caja cerrada.");
         }
 
@@ -473,7 +478,7 @@ public class CajaServiceImpl implements CajaService {
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
 
-        if (!"ABIERTA".equalsIgnoreCase(turno.getEstado())) {
+        if (!esAbierto(turno)) {
             throw new IllegalStateException("La caja ya se encuentra cerrada.");
         }
         exigirSinDeliveryPendiente(turno);

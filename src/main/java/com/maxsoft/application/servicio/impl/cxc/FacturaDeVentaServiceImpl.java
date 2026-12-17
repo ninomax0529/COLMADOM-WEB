@@ -379,6 +379,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         factura.setAnulada(true);
         factura.setFechaActualizacion(new Date());
         factura.setFechaAnulada(new Date());
+        factura.setAnuladaPor(nombreUsuario);
 
         FacturaDeVenta facturaAnulada = facttRepo.save(factura);
         List<DetalleFacturaDeVenta> listaDetFactura = sinDepositos(facttRepo.getDetalle(facturaAnulada.getCodigo()));
@@ -547,6 +548,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         if (esDevolucionTotal) {
             factura.setAnulada(true);
             factura.setFechaAnulada(new Date());
+            factura.setAnuladaPor(usuario);
         }
         factura.setFechaActualizacion(new Date());
         FacturaDeVenta facturaGuardada = facttRepo.save(factura);

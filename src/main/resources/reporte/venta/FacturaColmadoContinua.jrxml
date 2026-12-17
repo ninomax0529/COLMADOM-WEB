@@ -26,6 +26,10 @@
   NULLIF(NULLIF(TRIM(fac.direccion), ''), 'EMPRESA') AS direccion,
   CASE WHEN fac.delivery IS NULL THEN NULL ELSE fac.nombre_delivery END AS delivery,
   fac.total AS monto_fact,
+  CASE WHEN fac.anulada = 1 THEN CONCAT('Anulada',
+         IFNULL(CONCAT(' el ', DATE_FORMAT(fac.fecha_anulada, '%d/%m/%Y %h:%i %p')), ''),
+         IFNULL(CONCAT(' por ', NULLIF(TRIM(fac.anulada_por), '')), ''))
+       END AS anulacion,
   fac.paga_con,
   fac.paga_con - IFNULL((SELECT SUM(fp.monto) FROM forma_pago_factura_venta fp
                          WHERE fp.factura = fac.codigo AND fp.forma = 'EFECTIVO'), fac.total) AS devuelta,
@@ -74,6 +78,7 @@ ORDER BY det.numero_de_linea, det.codigo]]>
 	<field name="direccion" class="java.lang.String"/>
 	<field name="delivery" class="java.lang.String"/>
 	<field name="monto_fact" class="java.math.BigDecimal"/>
+	<field name="anulacion" class="java.lang.String"/>
 	<field name="total_itbis" class="java.math.BigDecimal"/>
 	<field name="total_descuento" class="java.math.BigDecimal"/>
 	<field name="articulo" class="java.lang.String"/>
@@ -93,7 +98,7 @@ ORDER BY det.numero_de_linea, det.codigo]]>
 	<field name="empresa_rnc" class="java.lang.String"/>
 	<field name="empresa_logo" class="java.awt.Image"/>
 	<title>
-		<band height="152" splitType="Stretch">
+		<band height="182" splitType="Stretch">
 			<!-- Empresa -->
 			<image scaleImage="RetainShape" hAlign="Center" vAlign="Middle" onErrorType="Blank">
 				<reportElement x="0" y="0" width="201" height="40" isRemoveLineWhenBlank="true" uuid="0b6f2c1e-6a1d-4f53-9a10-1c2b3d4e5f01">
@@ -220,6 +225,28 @@ ORDER BY det.numero_de_linea, det.codigo]]>
 					<pen lineWidth="0.5" lineStyle="Dashed"/>
 				</graphicElement>
 			</line>
+			<!-- Anulada: solo si la factura está anulada (si no, el espacio se quita) -->
+			<staticText>
+				<reportElement positionType="Float" x="0" y="153" width="201" height="16" isRemoveLineWhenBlank="true" uuid="0b6f2c1e-6a1d-4f53-9a10-1c2b3d4e5f70">
+					<printWhenExpression><![CDATA[$F{anulacion} != null]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="1.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="11" isBold="true"/>
+				</textElement>
+				<text><![CDATA[*** FACTURA ANULADA ***]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement positionType="Float" x="0" y="170" width="201" height="10" isRemoveLineWhenBlank="true" uuid="0b6f2c1e-6a1d-4f53-9a10-1c2b3d4e5f71">
+					<printWhenExpression><![CDATA[$F{anulacion} != null]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="7"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{anulacion} + " - sin valor"]]></textFieldExpression>
+			</textField>
 		</band>
 	</title>
 	<columnHeader>
