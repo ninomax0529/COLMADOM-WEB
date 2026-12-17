@@ -22,6 +22,9 @@ public class SeguridadConfig {
     SecurityFilterChain cadenaDeSeguridad(HttpSecurity http) throws Exception {
         // Archivos estáticos de META-INF/resources (imágenes, sonidos del POS)
         http.authorizeHttpRequests(a -> a.requestMatchers("/images/**", "/sounds/**", "/icons/**").permitAll());
+        // Los PDF (reportes, comprobantes, etiquetas) se muestran en un iframe de la
+        // propia app: se permite enmarcar solo desde el mismo sitio (antes DENY).
+        http.headers(h -> h.frameOptions(f -> f.sameOrigin()));
         http.with(VaadinSecurityConfigurer.vaadin(), vaadin -> vaadin.loginView(LoginView.class));
         return http.build();
     }

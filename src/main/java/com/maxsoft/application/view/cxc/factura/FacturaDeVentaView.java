@@ -86,6 +86,7 @@ public class FacturaDeVentaView extends VerticalLayout {
     private final TextField txtBuscar = new TextField();
     private Button btnBuscar;
     private Button btnLimpiar;
+    private Button btnReporteCaja;
 
     private final TabSheet tabs = new TabSheet();
 
@@ -123,10 +124,14 @@ public class FacturaDeVentaView extends VerticalLayout {
     private final com.vaadin.flow.component.combobox.ComboBox<String> cbCaja =
             new com.vaadin.flow.component.combobox.ComboBox<>("Caja");
 
+    private final com.maxsoft.application.repo.EmpresaRepo empresaRepo;
+
     @Autowired
     public FacturaDeVentaView(FacturaDeVentaService entradaServiceArg,
-            com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService) {
+            com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService,
+            com.maxsoft.application.repo.EmpresaRepo empresaRepo) {
         this.cajaService = cajaService;
+        this.empresaRepo = empresaRepo;
 
         addClassName("fv-vista");
         setSizeFull();
@@ -211,6 +216,9 @@ public class FacturaDeVentaView extends VerticalLayout {
         btnBuscar.addClickShortcut(Key.ENTER);
 
         btnLimpiar = new Button("Limpiar", VaadinIcon.REFRESH.create(), e -> limpiarFiltros());
+
+        btnReporteCaja = new Button("Ventas por caja", VaadinIcon.FILE_TEXT_O.create(), e -> abrirReportePorCaja());
+        btnReporteCaja.setTooltipText("PDF de ventas por caja y por día con las facturas que se ven en la lista");
     }
 
     private HorizontalLayout crearBarraFiltros() {
@@ -218,12 +226,60 @@ public class FacturaDeVentaView extends VerticalLayout {
         Span ayuda = new Span("Doble clic en una factura para ver su detalle");
         ayuda.addClassName("fv-ayuda");
 
-        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, cbCaja, txtBuscar, btnBuscar, btnLimpiar, ayuda);
+        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, cbCaja, txtBuscar, btnBuscar, btnLimpiar, btnReporteCaja, ayuda);
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
         // Permite que los filtros pasen a otra línea en pantallas angostas
         barra.getStyle().set("flex-wrap", "wrap");
         return barra;
+    }
+
+    /** PDF de ventas por caja y por día con las facturas visibles (respeta fechas, caja y búsqueda). */
+    private void abrirReportePorCaja() {
+        if (dataViewFacturas == null) {
+            return;
+        }
+        try {
+            List<com.maxsoft.application.reporte.venta.VentasPorCaja.Venta> ventas = dataViewFacturas.getItems()
+                    .map(f -> new com.maxsoft.application.reporte.venta.VentasPorCaja.Venta(
+                            aLocalDate(f.getFecha()), cajaDe(f), esAnulada(f), esCredito(f), neto(f),
+                            montoPagado(f, com.maxsoft.application.enums.FormaPago.TARJETA),
+                            montoPagado(f, com.maxsoft.application.enums.FormaPago.TRANSFERENCIA)))
+                    .toList();
+
+            String filtro = (cbCaja.getValue() != null ? cbCaja.getValue() : "Todas las cajas")
+                    + (txtBuscar.getValue() != null && !txtBuscar.getValue().isBlank()
+                    ? "  ·  Búsqueda: «" + txtBuscar.getValue().trim() + "»" : "");
+            byte[] pdf = com.maxsoft.application.reporte.venta.VentasPorCajaPdf.generar(ventas,
+                    dpDesde.getValue(), dpHasta.getValue(), filtro,
+                    empresaRepo.findFirstByOrderByCodigoAsc().orElse(null));
+
+            com.vaadin.flow.server.StreamResource recurso = new com.vaadin.flow.server.StreamResource(
+                    "ventas-por-caja.pdf", () -> new java.io.ByteArrayInputStream(pdf));
+            recurso.setContentType("application/pdf");
+            com.vaadin.flow.component.html.IFrame visor = new com.vaadin.flow.component.html.IFrame();
+            visor.getElement().setAttribute("src", recurso);
+            visor.setSizeFull();
+            visor.getStyle().set("border", "none");
+
+            com.vaadin.flow.component.dialog.Dialog dialogo = new com.vaadin.flow.component.dialog.Dialog();
+            dialogo.setHeaderTitle("Ventas por caja y por día");
+            dialogo.setWidth("90vw");
+            dialogo.setHeight("90vh");
+            dialogo.add(visor);
+            dialogo.getFooter().add(new Button("Cerrar", e -> dialogo.close()));
+            dialogo.open();
+        } catch (RuntimeException ex) {
+            log.error("No se pudo generar el reporte de ventas por caja", ex);
+            mostrarNotificacion("No se pudo generar el reporte: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+        }
+    }
+
+    private BigDecimal montoPagado(FacturaDeVenta f, com.maxsoft.application.enums.FormaPago forma) {
+        return pagosPorFactura.getOrDefault(f.getCodigo(), List.of()).stream()
+                .filter(p -> p.forma() == forma && p.monto() != null)
+                .map(com.maxsoft.application.util.PagoVentaUtil.Pago::monto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** Caja de la que salió la factura; vacío en las viejas, de antes del multi-caja. */
