@@ -20,8 +20,9 @@ public class SeguridadConfig {
 
     @Bean
     SecurityFilterChain cadenaDeSeguridad(HttpSecurity http) throws Exception {
-        // Archivos estáticos de META-INF/resources (imágenes, sonidos del POS)
-        http.authorizeHttpRequests(a -> a.requestMatchers("/images/**", "/sounds/**", "/icons/**").permitAll());
+        // Archivos estáticos de META-INF/resources (imágenes, sonidos del POS) y
+        // fotos de artículos servidas desde la carpeta local (FotosArticulosConfig)
+        http.authorizeHttpRequests(a -> a.requestMatchers("/images/**", "/sounds/**", "/icons/**", "/fotos/**").permitAll());
         // Los PDF (reportes, comprobantes, etiquetas) se muestran en un iframe de la
         // propia app: se permite enmarcar solo desde el mismo sitio (antes DENY).
         http.headers(h -> h.frameOptions(f -> f.sameOrigin()));

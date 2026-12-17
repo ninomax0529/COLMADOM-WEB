@@ -57,13 +57,6 @@ public class PanelProductos extends VerticalLayout {
      */
     private static final int DIAS_MAS_VENDIDOS = 30;
 
-    /**
-     * Imagen por defecto de las tarjetas. Conviene reemplazarla por un recurso
-     * local (ej. "images/producto.png") para no depender de internet.
-     */
-    private static final String IMAGEN_POR_DEFECTO
-            = "https://images.unsplash.com/photo-1528825871115-3581a5387919?w=300&auto=format&fit=crop&q=60";
-
     // DecimalFormat no es thread-safe: instancia propia, no estática compartida
     private final DecimalFormat FORMATO_PRECIO = new DecimalFormat("#,##0.00");
 
@@ -703,7 +696,7 @@ public class PanelProductos extends VerticalLayout {
 
         return new TarjetaProductoCompo(
                 presentaciones,
-                IMAGEN_POR_DEFECTO,
+                presentaciones.get(0).getArticulo() != null ? presentaciones.get(0).getArticulo().getRutaImg() : null,
                 (articulo, cantidad) -> {
                     if (onAgregarCantidadAlTicketActivo != null) {
                         onAgregarCantidadAlTicketActivo.accept(articulo, cantidad);

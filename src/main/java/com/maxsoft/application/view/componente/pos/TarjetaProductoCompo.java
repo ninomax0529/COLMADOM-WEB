@@ -31,13 +31,6 @@ import java.util.function.Function;
  */
 public class TarjetaProductoCompo extends VerticalLayout {
 
-    /**
-     * Mientras todas las tarjetas usen la misma foto genérica, la imagen solo
-     * ocupa espacio y obliga a descargarla. Poner en true cuando los artículos
-     * tengan su propia foto.
-     */
-    private static final boolean MOSTRAR_IMAGEN = false;
-
     // DecimalFormat no es thread-safe: instancia propia, no estática compartida
     private final DecimalFormat FORMATO_PRECIO = new DecimalFormat("#,##0.00");
 
@@ -100,18 +93,9 @@ public class TarjetaProductoCompo extends VerticalLayout {
 
         String nombre = seleccionada.getNombreArticulo() != null ? seleccionada.getNombreArticulo() : "";
 
-        // Imagen del producto (opcional)
-        if (MOSTRAR_IMAGEN && imageUrl != null && !imageUrl.isBlank()) {
-            Image img = new Image(imageUrl, nombre);
-            img.setWidth("100px");
-            img.setHeight("80px");
-            img.getElement().setAttribute("loading", "lazy");
-            img.getStyle()
-                    .set("object-fit", "cover")
-                    .set("border-radius", "6px")
-                    .set("margin-bottom", "0.5rem");
-            info.add(img);
-        }
+        // Foto del producto: espacio fijo para que todas las tarjetas queden
+        // alineadas. Sin foto, o si no carga (servidor apagado), un ícono.
+        info.add(crearFoto(com.maxsoft.application.util.ImagenArticuloUtil.paraMostrar(imageUrl), nombre));
 
         // Título/Descripción: máximo 2 líneas y altura fija para que los
         // precios y botones queden alineados entre tarjetas
@@ -211,6 +195,30 @@ public class TarjetaProductoCompo extends VerticalLayout {
         info.getStyle().set("margin-bottom", "0.5rem");
 
         add(info, controls);
+    }
+
+    /**
+     * Recuadro de la foto (alto fijo). La imagen se pide solo cuando la tarjeta
+     * aparece en pantalla (lazy); si falla, se oculta y queda el ícono.
+     */
+    private static Div crearFoto(String url, String nombre) {
+        Div marco = new Div();
+        marco.addClassName("pc-foto");
+        Div sinFoto = new Div(VaadinIcon.PACKAGE.create());
+        sinFoto.addClassName("pc-foto-vacia");
+        if (url != null) {
+            Image img = new Image(url, nombre);
+            img.addClassName("pc-foto-img");
+            img.getElement().setAttribute("loading", "lazy");
+            img.getElement().setAttribute("decoding", "async");
+            // Imagen rota: se quita y se muestra el ícono
+            img.getElement().setAttribute("onerror",
+                    "this.style.display='none';this.nextElementSibling.style.display='flex';");
+            sinFoto.getStyle().set("display", "none");
+            marco.add(img);
+        }
+        marco.add(sinFoto);
+        return marco;
     }
 
     /**

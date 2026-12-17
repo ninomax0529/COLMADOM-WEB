@@ -21,7 +21,10 @@ import com.maxsoft.application.util.ClaseUtil;
 import com.maxsoft.application.util.NavigationContext;
 import com.maxsoft.application.view.componente.ToolBarBotonera;
 import com.maxsoft.application.view.inventario.articulo.ArticuloView;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -119,6 +122,9 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     private final Checkbox chkSeCompra = new Checkbox("Artículo de compra (se adquiere a suplidores)", true);
     private final ComboBox<Proveedor> cbProveedorPrincipal = new ComboBox<>("Suplidor principal");
     private final TextField txtCodigoProveedor = new TextField("Código del artículo en el suplidor");
+    /** URL completa de la foto (articulo.ruta_img); la imagen no se guarda en la base. */
+    private final TextField txtUrlImagen = new TextField("URL de la imagen");
+    private final Div vistaFoto = new Div();
     private final IntegerField txtDiasEntrega = new IntegerField("Tiempo de entrega (días)");
     private final BigDecimalField txtCantidadMinimaCompra = new BigDecimalField("Cantidad mínima de compra (unidad base)");
     private final BigDecimalField txtDescuentoCompra = new BigDecimalField("Descuento habitual del suplidor (%)");
@@ -222,6 +228,15 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                     return;
                 }
 
+                String url = txtUrlImagen.getValue();
+                if (url != null && !url.isBlank() && !com.maxsoft.application.util.ImagenArticuloUtil.esValida(url.trim())) {
+                    tabs.setSelectedTab(tabGeneral);
+                    txtUrlImagen.focus();
+                    ClaseUtil.mostrarNotificacion("La URL de la imagen debe ser completa: http://... o https://...",
+                            NotificationVariant.LUMO_WARNING);
+                    return;
+                }
+
                 guardarArticulo();
 
             } catch (Exception ex) {
@@ -301,6 +316,9 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         hbEstado.getStyle().set("flex-wrap", "wrap");
 
         FormLayout formLayout = new FormLayout(hlArt, hbPrecio, hbItbis, hbEstado, cbCategoria, rbbGrupo);
+        Component foto = crearCampoFoto();
+        formLayout.add(foto);
+        formLayout.setColspan(foto, 2);
 
         binder.bind(chkParaVenta, Articulo::getParaVenta, Articulo::setParaVenta);
         binder.bind(chkHabilitado, Articulo::getHabilitado, Articulo::setHabilitado);
@@ -321,6 +339,59 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         binder.bind(rbbGrupo, Articulo::getUnidadDeVenta, Articulo::setUnidadDeVenta);
 
         containerTabGeneral.add(formLayout);
+    }
+
+    /**
+     * URL completa de la foto (solo se guarda la dirección, no la imagen) con
+     * vista previa: si la imagen no carga se avisa para corregirla.
+     */
+    private Component crearCampoFoto() {
+        txtUrlImagen.setWidthFull();
+        txtUrlImagen.setMaxLength(com.maxsoft.application.util.ImagenArticuloUtil.MAX_LARGO);
+        txtUrlImagen.setPlaceholder("http://192.168.1.10:8082/fotos/arroz.jpg");
+        txtUrlImagen.setHelperText("Dirección completa de la imagen en el servidor. Vacía: sin foto.");
+        txtUrlImagen.setClearButtonVisible(true);
+        txtUrlImagen.setValueChangeMode(com.vaadin.flow.data.value.ValueChangeMode.LAZY);
+
+        binder.forField(txtUrlImagen)
+                .withNullRepresentation("")
+                .withValidator(v -> v == null || v.isBlank()
+                        || com.maxsoft.application.util.ImagenArticuloUtil.esValida(v.trim()),
+                        "Debe ser una URL completa que empiece con http:// o https://")
+                .bind(Articulo::getRutaImg,
+                        (a, v) -> a.setRutaImg(com.maxsoft.application.util.ImagenArticuloUtil.normalizar(v)));
+
+        vistaFoto.getStyle()
+                .set("width", "88px").set("height", "88px").set("flex", "none")
+                .set("border-radius", "8px").set("border", "1px solid var(--lumo-contrast-10pct)")
+                .set("background", "var(--lumo-contrast-5pct)")
+                .set("display", "flex").set("align-items", "center").set("justify-content", "center")
+                .set("overflow", "hidden").set("color", "var(--lumo-secondary-text-color)")
+                .set("font-size", "var(--lumo-font-size-xs)").set("text-align", "center");
+        txtUrlImagen.addValueChangeListener(e -> mostrarVistaFoto(e.getValue()));
+
+        HorizontalLayout fila = new HorizontalLayout(vistaFoto, txtUrlImagen);
+        fila.setWidthFull();
+        fila.setAlignItems(com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment.CENTER);
+        fila.setFlexGrow(1, txtUrlImagen);
+        return fila;
+    }
+
+    /** Vista previa de la foto; si la URL no carga lo dice en el recuadro. */
+    private void mostrarVistaFoto(String url) {
+        vistaFoto.removeAll();
+        String valida = com.maxsoft.application.util.ImagenArticuloUtil.paraMostrar(url);
+        if (valida == null) {
+            vistaFoto.add(new Span(url == null || url.isBlank() ? "Sin foto" : "URL no válida"));
+            return;
+        }
+        com.vaadin.flow.component.html.Image img = new com.vaadin.flow.component.html.Image(valida, "Vista previa");
+        img.getStyle().set("max-width", "100%").set("max-height", "100%").set("object-fit", "contain");
+        img.getElement().setAttribute("onerror",
+                "this.style.display='none';this.nextElementSibling.style.display='block';");
+        Span error = new Span("No se pudo cargar la imagen");
+        error.getStyle().set("display", "none").set("color", "var(--lumo-error-text-color)").set("padding", "0.2rem");
+        vistaFoto.add(img, error);
     }
 
     /**
@@ -1223,6 +1294,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         }
 
         binder.setBean(articulo);
+        mostrarVistaFoto(txtUrlImagen.getValue());
         txtTasaItbis.setEnabled(!articulo.getExentoItbis());
         if (!articulo.getExentoItbis() && articulo.getItbisGravado() == null) {
             // Artículo viejo sin tasa: se muestra la tasa con que vende el POS
