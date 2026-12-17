@@ -114,8 +114,15 @@ public class FacturaDeVentaView extends VerticalLayout {
     private Grid.Column<DetalleFacturaDeVenta> colItbis;
     private Grid.Column<DetalleFacturaDeVenta> colTotal;
 
+    /** Caja («CAJA 01») de cada turno de las facturas cargadas. */
+    private java.util.Map<Long, String> cajaPorTurno = java.util.Map.of();
+
+    private final com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService;
+
     @Autowired
-    public FacturaDeVentaView(FacturaDeVentaService entradaServiceArg) {
+    public FacturaDeVentaView(FacturaDeVentaService entradaServiceArg,
+            com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService) {
+        this.cajaService = cajaService;
 
         addClassName("fv-vista");
         setSizeFull();
@@ -208,6 +215,11 @@ public class FacturaDeVentaView extends VerticalLayout {
         return barra;
     }
 
+    /** Caja de la que salió la factura; vacío en las viejas, de antes del multi-caja. */
+    private String cajaDe(FacturaDeVenta f) {
+        return f.getCajaTurno() == null ? "" : cajaPorTurno.getOrDefault(f.getCajaTurno(), "");
+    }
+
     private void limpiarFiltros() {
 
         dpDesde.setValue(LocalDate.now().minusDays(30));
@@ -238,6 +250,8 @@ public class FacturaDeVentaView extends VerticalLayout {
 
             pagosPorFactura = this.facturaService.formasDePago(
                     resultado.stream().map(FacturaDeVenta::getCodigo).toList());
+            cajaPorTurno = cajaService.etiquetasDeTurnos(
+                    resultado.stream().map(FacturaDeVenta::getCajaTurno).toList());
             listaFactura.clear();
             listaFactura.addAll(resultado);
             grid.getDataProvider().refreshAll();
@@ -274,7 +288,8 @@ public class FacturaDeVentaView extends VerticalLayout {
             boolean matchPago = textoPago(f).toLowerCase().contains(term)
                     || pagosPorFactura.getOrDefault(f.getCodigo(), List.of()).stream()
                             .anyMatch(p -> p.referencia() != null && p.referencia().toLowerCase().contains(term));
-            return matchCod || matchCli || matchUsr || matchPago;
+            boolean matchCaja = cajaDe(f).toLowerCase().contains(term);
+            return matchCod || matchCli || matchUsr || matchPago || matchCaja;
         });
 
         actualizarTotalesFacturas();
@@ -455,6 +470,13 @@ public class FacturaDeVentaView extends VerticalLayout {
         grid.addColumn(FacturaDeVenta::getNombreUsuario)
                 .setHeader("Usuario")
                 .setKey("usuario");
+
+        grid.addColumn(this::cajaDe)
+                .setHeader("Caja")
+                .setKey("caja")
+                .setAutoWidth(true)
+                .setFlexGrow(0)
+                .setSortable(true);
 
         grid.addComponentColumn(this::chipTipo)
                 .setHeader("Tipo")

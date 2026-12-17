@@ -57,6 +57,7 @@ public class CajaDiariaView extends VerticalLayout {
 
     private final DatePicker dpDesde = new DatePicker("Desde");
     private final DatePicker dpHasta = new DatePicker("Hasta");
+    private final ComboBox<com.maxsoft.application.modelo.Caja> cbCaja = new ComboBox<>("Caja");
     private final Grid<CajaTurno> gridTurnos = new Grid<>(CajaTurno.class, false);
     private final Grid<FilaMovimiento> gridMovimientos = new Grid<>(FilaMovimiento.class, false);
     private final ComboBox<String> cbTipo = new ComboBox<>();
@@ -143,7 +144,15 @@ public class CajaDiariaView extends VerticalLayout {
         Span ayuda = new Span("Doble clic en un turno para ver su detalle y movimientos");
         ayuda.addClassName("cd-ayuda");
 
-        HorizontalLayout h = new HorizontalLayout(dpDesde, dpHasta, btnHoy, btnBuscar, btnRefrescar, ayuda);
+        // Filtro por caja (todas las cajas, activas o no, para ver turnos viejos)
+        cbCaja.setItems(cajaService.todasLasCajas());
+        cbCaja.setItemLabelGenerator(com.maxsoft.application.modelo.Caja::getEtiqueta);
+        cbCaja.setPlaceholder("Todas las cajas");
+        cbCaja.setClearButtonVisible(true);
+        cbCaja.setWidth("180px");
+        cbCaja.addValueChangeListener(e -> buscar());
+
+        HorizontalLayout h = new HorizontalLayout(dpDesde, dpHasta, cbCaja, btnHoy, btnBuscar, btnRefrescar, ayuda);
         h.setAlignItems(FlexComponent.Alignment.BASELINE);
         h.addClassName("cd-filtros");
         h.setWidthFull();
@@ -230,6 +239,10 @@ public class CajaDiariaView extends VerticalLayout {
             CajaTurno abierta = abiertos.get(i);
             turnos.removeIf(t -> Objects.equals(t.getId(), abierta.getId()));
             turnos.add(0, abierta);
+        }
+        com.maxsoft.application.modelo.Caja caja = cbCaja.getValue();
+        if (caja != null) {
+            turnos.removeIf(t -> t.getCaja() == null || !caja.getCodigo().equals(t.getCaja().getCodigo()));
         }
 
         gridTurnos.setItems(turnos);

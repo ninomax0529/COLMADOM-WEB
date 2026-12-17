@@ -157,6 +157,23 @@ public class CajaServiceImpl implements CajaService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Map<Long, String> etiquetasDeTurnos(java.util.Collection<Long> turnos) {
+        java.util.Map<Long, String> mapa = new java.util.HashMap<>();
+        if (turnos == null || turnos.isEmpty()) {
+            return mapa;
+        }
+        List<Integer> ids = turnos.stream().filter(java.util.Objects::nonNull)
+                .map(Long::intValue).distinct().toList();
+        for (CajaTurno t : cajaTurnoRepo.findAllById(ids)) {
+            if (t.getCaja() != null) {
+                mapa.put(t.getId(), t.getCaja().getEtiqueta());
+            }
+        }
+        return mapa;
+    }
+
+    @Override
     public List<CajaTurno> turnosAbiertos() {
         return cajaTurnoRepo.findByEstadoOrderByIdAsc(ABIERTA);
     }

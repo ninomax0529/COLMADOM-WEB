@@ -355,8 +355,24 @@ public interface CajaService {
         return deFactura == null || deFactura.getCodigo().equals(caja.getCodigo());
     }
 
+    /**
+     * Nota para un movimiento hecho en una caja distinta a la de la factura,
+     * p. ej. " (venta de CAJA 01)"; vacío si es la misma caja o no se sabe.
+     */
+    default String notaOtraCaja(com.maxsoft.application.modelo.FacturaDeVenta factura, CajaTurno turno, String que) {
+        com.maxsoft.application.modelo.Caja origen = cajaDeFactura(factura);
+        if (origen == null || turno == null || turno.getCaja() == null
+                || origen.getCodigo().equals(turno.getCaja().getCodigo())) {
+            return "";
+        }
+        return " (" + que + " de " + origen.getEtiqueta() + ")";
+    }
+
     /** Turnos abiertos ahora en todas las cajas. */
     List<CajaTurno> turnosAbiertos();
+
+    /** Etiqueta de la caja («CAJA 01») de cada turno, en una sola consulta. */
+    java.util.Map<Long, String> etiquetasDeTurnos(java.util.Collection<Long> turnos);
 
     /** Crea o renombra una caja, o la activa/desactiva. */
     com.maxsoft.application.modelo.Caja guardarCaja(com.maxsoft.application.modelo.Caja caja);

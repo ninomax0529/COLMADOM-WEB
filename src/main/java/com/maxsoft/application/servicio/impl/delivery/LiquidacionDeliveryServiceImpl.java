@@ -931,7 +931,12 @@ public class LiquidacionDeliveryServiceImpl implements LiquidacionDeliveryServic
         l.setUsuarioAnulacion(user);
         LiquidacionDelivery anulada = liquidacionRepo.save(l);
 
-        // 5. Caja: sale el efectivo que había entrado
+        // 5. Caja: sale el efectivo que había entrado. Si se anula en otra caja,
+        // el movimiento dice de qué caja era la liquidación.
+        if (!detalles.isEmpty()) {
+            CajaTurno donde = turno != null ? turno : cajaService.obtenerCajaAbierta().orElse(null);
+            nota = nota.replaceFirst(":", cajaService.notaOtraCaja(detalles.get(0).getFactura(), donde, "liquidación") + ":");
+        }
         if (turno != null) {
             cajaService.registrarMovimientoPos(turno.getId().intValue(), CajaService.TIPO_ANULACION_DELIVERY,
                     efectivo.negate(), nota + " - Motorista: " + l.getDelivery().getNombre(), user);

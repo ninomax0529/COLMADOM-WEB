@@ -401,7 +401,9 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                 transferencia = transferencia.add(fp.getMonto());
             }
         }
-        String motivo = "Anulación de Venta #" + facturaAnulada.getCodigo() + ". Motivo: " + motivoAnulacion;
+        String motivo = "Anulación de Venta #" + facturaAnulada.getCodigo()
+                + cajaService.notaOtraCaja(facturaAnulada, turnoActual, "venta")
+                + ". Motivo: " + motivoAnulacion;
         BigDecimal efectivo = cobrado.subtract(tarjeta).subtract(transferencia);
         if (efectivo.signum() > 0) {
             cajaService.registrarMovimientoPos(
@@ -558,7 +560,9 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         // 7. Reembolso por forma: queda guardado (tope de las próximas devoluciones) y en la caja.
         // El efectivo sale de la gaveta; datáfono y transferencia quedan como referencia.
         String texto = (esDevolucionTotal ? "Devolución Total" : "Devolución Parcial")
-                + " Factura #" + facturaGuardada.getCodigo() + ". Motivo: " + solicitud.getMotivo();
+                + " Factura #" + facturaGuardada.getCodigo()
+                + cajaService.notaOtraCaja(facturaGuardada, turnoActual, "venta")
+                + ". Motivo: " + solicitud.getMotivo();
         Date ahora = new Date();
         for (PagoVentaUtil.Pago p : reembolsos) {
             com.maxsoft.application.modelo.FormaPagoDevolucionVenta fila = new com.maxsoft.application.modelo.FormaPagoDevolucionVenta();
