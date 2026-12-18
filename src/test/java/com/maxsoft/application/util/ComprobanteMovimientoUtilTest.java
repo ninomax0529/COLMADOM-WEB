@@ -34,9 +34,24 @@ class ComprobanteMovimientoUtilTest {
     }
 
     @Test
+    void abonosDeClientesYPagosAProveedores() {
+        Comprobante ing = ComprobanteMovimientoUtil.de("POS_COBRO_CXC_TARJETA",
+                "Cobro a cliente RAMON PERZ - Recibo de Ingreso #79 (tarjeta, ref. 32514, pago combinado)");
+        assertEquals(Clase.RECIBO_INGRESO, ing.clase());
+        assertEquals(79, ing.numero());
+
+        Comprobante egr = ComprobanteMovimientoUtil.de("POS_PAGO_PROVEEDOR", "Egreso por compra #2 Recibo de Egreso #1");
+        assertEquals(Clase.RECIBO_EGRESO, egr.clase());
+        assertEquals(1, egr.numero());
+
+        Comprobante anul = ComprobanteMovimientoUtil.de("POS_ANULACION_PAGO_PROVEEDOR",
+                "Anulación Recibo de Egreso #53. Motivo: Prueba de anular");
+        assertEquals(Clase.RECIBO_EGRESO, anul.clase());
+        assertEquals(53, anul.numero());
+    }
+
+    @Test
     void sinComprobante() {
-        assertNull(ComprobanteMovimientoUtil.de("POS_COBRO_CXC", "Cobro a cliente RAMON PERZ - Recibo de Ingreso #79"));
-        assertNull(ComprobanteMovimientoUtil.de("POS_PAGO_PROVEEDOR", "Egreso por compra #2 Recibo de Egreso #1"));
         assertNull(ComprobanteMovimientoUtil.de("POS_DEVOLUCION_DEPOSITO", "Devolución de depósito: 1 Casco de cerveza"));
         assertNull(ComprobanteMovimientoUtil.de(null, null));
     }

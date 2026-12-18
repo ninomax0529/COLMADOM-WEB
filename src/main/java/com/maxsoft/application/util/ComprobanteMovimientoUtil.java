@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class ComprobanteMovimientoUtil {
 
     public enum Clase {
-        FACTURA, LIQUIDACION_DELIVERY, ABONO_MOTORISTA, FONDO_EXTRA
+        FACTURA, LIQUIDACION_DELIVERY, ABONO_MOTORISTA, FONDO_EXTRA, RECIBO_INGRESO, RECIBO_EGRESO
     }
 
     /** El comprobante: su clase, número (null en fondo extra: se usa el id del movimiento) y texto. */
@@ -24,6 +24,8 @@ public final class ComprobanteMovimientoUtil {
     private static final Pattern FACTURA = Pattern.compile("(?i)factura #(\\d+)");
     private static final Pattern DELIVERY = Pattern.compile("(?i)delivery #(\\d+)");
     private static final Pattern NUMERO = Pattern.compile("#(\\d+)");
+    private static final Pattern RECIBO_INGRESO = Pattern.compile("(?i)recibo de ingreso #(\\d+)");
+    private static final Pattern RECIBO_EGRESO = Pattern.compile("(?i)recibo de egreso #(\\d+)");
 
     private ComprobanteMovimientoUtil() {
     }
@@ -39,6 +41,15 @@ public final class ComprobanteMovimientoUtil {
         if (t.equals("POS_ABONO_MOTORISTA")) {
             Integer n = numero(NUMERO, d);
             return n == null ? null : new Comprobante(Clase.ABONO_MOTORISTA, n, "Recibo del abono del motorista #" + n);
+        }
+        // Abonos de clientes (CxC) y pagos a proveedores, también sus anulaciones
+        if (t.contains("COBRO_CXC")) {
+            Integer n = numero(RECIBO_INGRESO, d);
+            return n == null ? null : new Comprobante(Clase.RECIBO_INGRESO, n, "Recibo de ingreso #" + n);
+        }
+        if (t.contains("PAGO_PROVEEDOR")) {
+            Integer n = numero(RECIBO_EGRESO, d);
+            return n == null ? null : new Comprobante(Clase.RECIBO_EGRESO, n, "Recibo de egreso #" + n);
         }
         if (t.contains("DELIVERY")) {
             Integer n = numero(DELIVERY, d);

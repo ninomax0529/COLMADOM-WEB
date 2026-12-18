@@ -81,11 +81,15 @@ public class CajaDiariaView extends VerticalLayout {
     private final com.maxsoft.application.servicio.interfaces.delivery.LiquidacionDeliveryService liquidacionService;
     /** Reimprime el ticket de la factura igual que el POS (impresora de caja). */
     private final com.maxsoft.application.view.componente.pos.ImpresoraFacturaPos impresora;
+    /** Tickets de los recibos de ingreso (abonos CxC) y de egreso (pagos a proveedores). */
+    private final com.maxsoft.application.servicio.impl.cxc.ComprobanteReciboService comprobanteRecibo;
 
     public CajaDiariaView(CajaService cajaService,
             com.maxsoft.application.servicio.interfaces.delivery.LiquidacionDeliveryService liquidacionService,
-            com.maxsoft.application.servicio.interfaces.reporte.ReporteService reporteService) {
+            com.maxsoft.application.servicio.interfaces.reporte.ReporteService reporteService,
+            com.maxsoft.application.servicio.impl.cxc.ComprobanteReciboService comprobanteRecibo) {
         this.cajaService = cajaService;
+        this.comprobanteRecibo = comprobanteRecibo;
         this.liquidacionService = liquidacionService;
         this.impresora = new com.maxsoft.application.view.componente.pos.ImpresoraFacturaPos(reporteService);
         addDetachListener(e -> impresora.liberar());
@@ -509,6 +513,10 @@ public class CajaDiariaView extends VerticalLayout {
                         liquidacionService.generarComprobanteAbonoHtml(c.numero()));
                 case FONDO_EXTRA -> ImpresionHtmlUtil.imprimir(getUI().orElse(null),
                         cajaService.generarComprobanteFondoExtraHtml(f.mov.getId()));
+                case RECIBO_INGRESO -> ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                        comprobanteRecibo.reciboIngresoHtml(c.numero()));
+                case RECIBO_EGRESO -> ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                        comprobanteRecibo.reciboEgresoHtml(c.numero()));
             }
         } catch (Exception ex) {
             aviso("No se pudo imprimir: " + c.etiqueta() + ". " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
