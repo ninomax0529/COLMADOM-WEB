@@ -4,6 +4,7 @@ import com.maxsoft.application.dto.ResumenCajaDTO;
 import com.maxsoft.application.modelo.CajaTurno;
 import com.maxsoft.application.modelo.MovimientosCaja;
 import com.maxsoft.application.servicio.interfaces.venta.CajaService;
+import com.maxsoft.application.util.ComprobanteMovimientoUtil;
 import com.maxsoft.application.util.ImpresionHtmlUtil;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
@@ -77,8 +78,17 @@ public class CajaDiariaView extends VerticalLayout {
     private List<FilaMovimiento> filas = new ArrayList<>();
     private CajaTurno turnoSeleccionado;
 
-    public CajaDiariaView(CajaService cajaService) {
+    private final com.maxsoft.application.servicio.interfaces.delivery.LiquidacionDeliveryService liquidacionService;
+    /** Reimprime el ticket de la factura igual que el POS (impresora de caja). */
+    private final com.maxsoft.application.view.componente.pos.ImpresoraFacturaPos impresora;
+
+    public CajaDiariaView(CajaService cajaService,
+            com.maxsoft.application.servicio.interfaces.delivery.LiquidacionDeliveryService liquidacionService,
+            com.maxsoft.application.servicio.interfaces.reporte.ReporteService reporteService) {
         this.cajaService = cajaService;
+        this.liquidacionService = liquidacionService;
+        this.impresora = new com.maxsoft.application.view.componente.pos.ImpresoraFacturaPos(reporteService);
+        addDetachListener(e -> impresora.liberar());
 
         addClassName("caja-diaria");
         setSizeFull();
@@ -353,9 +363,24 @@ public class CajaDiariaView extends VerticalLayout {
         }).setHeader("Cheque (ref.)").setTextAlign(ColumnTextAlign.END).setAutoWidth(true);
         gridMovimientos.addColumn(f -> rd(f.saldo)).setHeader("Efectivo en gaveta")
                 .setTextAlign(ColumnTextAlign.END).setAutoWidth(true).setPartNameGenerator(f -> "cd-saldo");
+        // Reimprimir el comprobante del movimiento (factura, liquidación, abono, fondo extra)
+        gridMovimientos.addComponentColumn(f -> {
+            ComprobanteMovimientoUtil.Comprobante c = comprobante(f);
+            if (c == null) {
+                return new Span();
+            }
+            Button imp = new Button(VaadinIcon.PRINT.create(), e -> imprimirComprobante(f));
+            imp.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            imp.setTooltipText("Imprimir: " + c.etiqueta());
+            return imp;
+        }).setHeader("Imprimir").setWidth("90px").setFlexGrow(0).setTextAlign(ColumnTextAlign.CENTER);
 
-        gridMovimientos.asSingleSelect().addValueChangeListener(e -> btnReimprimir.setEnabled(e.getValue() != null
-                && ("POS_" + CajaService.TIPO_FONDO_EXTRA).equals(e.getValue().mov.getTipo())));
+        gridMovimientos.asSingleSelect().addValueChangeListener(e -> btnReimprimir.setEnabled(
+                e.getValue() != null && comprobante(e.getValue()) != null));
+    }
+
+    private static ComprobanteMovimientoUtil.Comprobante comprobante(FilaMovimiento f) {
+        return ComprobanteMovimientoUtil.de(f.mov.getTipo(), f.mov.getDescripcion());
     }
 
     private void mostrarTurno(CajaTurno t) {
@@ -465,14 +490,28 @@ public class CajaDiariaView extends VerticalLayout {
     }
 
     private void reimprimir() {
-        FilaMovimiento f = gridMovimientos.asSingleSelect().getValue();
-        if (f == null) {
+        imprimirComprobante(gridMovimientos.asSingleSelect().getValue());
+    }
+
+    /** Reimprime el comprobante del movimiento según su tipo. */
+    private void imprimirComprobante(FilaMovimiento f) {
+        ComprobanteMovimientoUtil.Comprobante c = f == null ? null : comprobante(f);
+        if (c == null) {
             return;
         }
         try {
-            ImpresionHtmlUtil.imprimir(getUI().orElse(null), cajaService.generarComprobanteFondoExtraHtml(f.mov.getId()));
+            switch (c.clase()) {
+                // La impresora de caja avisa ella misma si falla
+                case FACTURA -> impresora.imprimir(c.numero());
+                case LIQUIDACION_DELIVERY -> ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                        liquidacionService.generarComprobanteHtml(c.numero()));
+                case ABONO_MOTORISTA -> ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                        liquidacionService.generarComprobanteAbonoHtml(c.numero()));
+                case FONDO_EXTRA -> ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                        cajaService.generarComprobanteFondoExtraHtml(f.mov.getId()));
+            }
         } catch (Exception ex) {
-            aviso("No se pudo imprimir el comprobante: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+            aviso("No se pudo imprimir: " + c.etiqueta() + ". " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
         }
     }
 
