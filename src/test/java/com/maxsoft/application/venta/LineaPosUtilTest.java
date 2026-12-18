@@ -15,6 +15,16 @@ import org.junit.jupiter.api.Test;
 /** Líneas del POS con multi-empaque (unidad / caja). Sin base de datos. */
 class LineaPosUtilTest {
 
+    @Test
+    void casillaGranelSegunUnidadDeVenta() {
+        assertEquals(Boolean.TRUE, LineaPosUtil.granelSegunUnidad("LIBRA"));
+        assertEquals(Boolean.TRUE, LineaPosUtil.granelSegunUnidad(" pesado "));
+        assertEquals(Boolean.FALSE, LineaPosUtil.granelSegunUnidad("UNIDAD"));
+        assertEquals(Boolean.FALSE, LineaPosUtil.granelSegunUnidad("paquete"));
+        assertEquals(null, LineaPosUtil.granelSegunUnidad("KILO"));
+        assertEquals(null, LineaPosUtil.granelSegunUnidad(null));
+    }
+
     private final Articulo cerveza = articulo(10, "100", "5");
     private final ArticuloEmpaque unidad = empaque(1, cerveza, "Unidad", "1", null);
     private final ArticuloEmpaque caja = empaque(2, cerveza, "Caja 24", "24", "2280");

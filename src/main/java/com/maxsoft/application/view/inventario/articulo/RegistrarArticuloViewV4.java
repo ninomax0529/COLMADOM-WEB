@@ -313,8 +313,10 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
 
         chkParaVenta.setTooltipText("Se ofrece al cliente; desmárquelo para insumos o artículos de consumo interno");
         chkHabilitado.setTooltipText("Desmárquelo para dar de baja el artículo sin borrarlo");
-        chkVentaAgranel.setTooltipText("En el POS se vende por libras o por monto (RD$ 100), con decimales."
-                + " Los de unidad de venta LIBRA o PESADO ya se venden así aunque no la marque.");
+        chkVentaAgranel.setTooltipText(TOOLTIP_GRANEL);
+        // La casilla sigue a la unidad de venta: LIBRA la marca, UNIDAD/PAQUETE
+        // la desmarca; solo queda libre con otras unidades (KILO, ONZA...)
+        rbbGrupo.addValueChangeListener(e -> ajustarGranelSegunUnidad(e.getValue()));
         HorizontalLayout hbEstado = new HorizontalLayout(chkParaVenta, chkHabilitado, chkVentaAgranel);
         hbEstado.getStyle().set("flex-wrap", "wrap");
 
@@ -342,6 +344,28 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         binder.bind(rbbGrupo, Articulo::getUnidadDeVenta, Articulo::setUnidadDeVenta);
 
         containerTabGeneral.add(formLayout);
+    }
+
+    private static final String TOOLTIP_GRANEL
+            = "En el POS se vende por peso o por monto (RD$ 100), con decimales.";
+
+    /**
+     * Marca y bloquea la casilla "a granel" cuando la unidad ya lo decide
+     * (LIBRA: sí; UNIDAD, PAQUETE: no). Con otra unidad queda libre.
+     */
+    private void ajustarGranelSegunUnidad(UnidadDeVenta unidad) {
+        String nombre = unidad == null ? null : unidad.getNombre();
+        Boolean fijo = com.maxsoft.application.util.LineaPosUtil.granelSegunUnidad(nombre);
+        if (fijo == null) {
+            chkVentaAgranel.setEnabled(true);
+            chkVentaAgranel.setTooltipText(TOOLTIP_GRANEL);
+            return;
+        }
+        chkVentaAgranel.setValue(fijo);
+        chkVentaAgranel.setEnabled(false);
+        chkVentaAgranel.setTooltipText(fijo
+                ? "Ya se vende por peso por ser " + nombre.trim().toUpperCase() + "."
+                : "No se vende por peso: la unidad " + nombre.trim().toUpperCase() + " se vende entera.");
     }
 
     /**

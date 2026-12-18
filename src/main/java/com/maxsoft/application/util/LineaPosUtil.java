@@ -58,6 +58,27 @@ public final class LineaPosUtil {
         return tieneDecimales(cantidad) && !permiteDecimales(empaque);
     }
 
+    /** Unidades que se venden siempre enteras (no tiene sentido "a granel"). */
+    private static final List<String> UNIDADES_ENTERAS
+            = List.of("UNIDAD", "PAQUETE", "CAJA", "FARDO", "DOCENA");
+
+    /**
+     * Qué debe valer la casilla "Se vende por peso / a granel" según la unidad
+     * de venta base: TRUE si la unidad ya es fraccionable (LIBRA...), FALSE si
+     * es de las que se venden enteras (UNIDAD, PAQUETE...), null si la decide
+     * el usuario (KILO, ONZA, LITRO... u otra unidad).
+     */
+    public static Boolean granelSegunUnidad(String nombreUnidad) {
+        if (nombreUnidad == null || nombreUnidad.isBlank()) {
+            return null;
+        }
+        if (esFraccionable(nombreUnidad)) {
+            return Boolean.TRUE;
+        }
+        String n = nombreUnidad.trim().toUpperCase();
+        return UNIDADES_ENTERAS.stream().anyMatch(n::equals) ? Boolean.FALSE : null;
+    }
+
     private static boolean esFraccionable(String nombreUnidad) {
         if (nombreUnidad == null) {
             return false;
