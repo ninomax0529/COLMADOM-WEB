@@ -17,4 +17,22 @@ public interface CategoriaService {
      * existe, la crea habilitada.
      */
     Categoria obtenerOCrear(String nombre, String usuario);
+
+    /** Cuántos artículos tiene cada categoría (por código); las vacías no salen. */
+    java.util.Map<Integer, Long> articulosPorCategoria();
+
+    /**
+     * Crea (codigo null) o actualiza el nombre y si está habilitada. El nombre
+     * no puede repetirse (sin distinguir mayúsculas).
+     *
+     * @throws IllegalArgumentException si el nombre está vacío, es largo o ya existe
+     */
+    Categoria guardar(Integer codigo, String nombre, boolean habilitada, String usuario);
+
+    /**
+     * Borra una categoría sin artículos ni subcategorías.
+     *
+     * @throws IllegalArgumentException si la usan artículos (deshabilítela)
+     */
+    void eliminar(Integer codigo);
 }

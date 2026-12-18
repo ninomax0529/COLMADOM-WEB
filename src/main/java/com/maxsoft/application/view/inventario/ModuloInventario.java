@@ -224,7 +224,9 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
     private void createDrawer() {
 
         RouterLink linkArticulo = createLink(VaadinIcon.DASHBOARD, "Articulo", ArticuloView.class);
- 
+        RouterLink linkCategorias = createLink(VaadinIcon.TAGS, "Categorías",
+                com.maxsoft.application.view.inventario.categoria.CategoriasView.class);
+
         RouterLink linkEntrada = createLink(VaadinIcon.FILE_TABLE, "Entrada ", EntradaDeIventarioView.class);
         RouterLink linkSalida = createLink(VaadinIcon.FILE_TABLE, "Salida ", SalidaDeIventarioView.class);
 //        RouterLink linkAjuste = createLink(VaadinIcon.FILE_TABLE, "Ajuste", RegistroAjusteDeInventarioView.class);
@@ -253,6 +255,7 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
 //        // Layout vertical que contiene los enlaces del menú
         VerticalLayout menuLayout = new VerticalLayout(
                 linkArticulo,
+                linkCategorias,
 
                 linkEntrada,
                 //                linkConsultaEntradaInventarioView,

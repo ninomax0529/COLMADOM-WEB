@@ -16,6 +16,12 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface ArticuloRepo extends JpaRepository<Articulo, Integer>{
+
+    /** Cuántos artículos tiene cada categoría: filas [codigoCategoria, cantidad]. */
+    @Query("SELECT a.categoria, COUNT(a) FROM Articulo a WHERE a.categoria IS NOT NULL GROUP BY a.categoria")
+    List<Object[]> contarPorCategoria();
+
+    long countByCategoria(Integer categoria);
     
     // Retorna todos los productos que están en negativo para auditar compras no entradas
     @Query("SELECT a FROM Articulo a WHERE a.inventariable = true AND a.existencia < 0")
