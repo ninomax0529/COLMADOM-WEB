@@ -57,6 +57,16 @@ public class PanelProductos extends VerticalLayout {
      */
     private static final int DIAS_MAS_VENDIDOS = 30;
 
+    /**
+     * Tope de tarjetas de "Más vendidos" (la vista con que abre el catálogo):
+     * los artículos de mayor rotación, es decir, vendidos en los últimos
+     * DIAS_MAS_VENDIDOS días, del que más veces se vendió al que menos.
+     */
+    private static final int MAXIMO_MAS_VENDIDOS = 40;
+
+    /** Artículos (clave de tarjeta) de mayor rotación; vacío si aún no hay ventas. */
+    private final Set<Object> masVendidos;
+
     // DecimalFormat no es thread-safe: instancia propia, no estática compartida
     private final DecimalFormat FORMATO_PRECIO = new DecimalFormat("#,##0.00");
 
@@ -141,13 +151,17 @@ public class PanelProductos extends VerticalLayout {
         // Una sola consulta al servicio para el buscador y para el catálogo.
         // Solo los artículos registrados en el almacén de venta (mostrador):
         // los que están solo en el almacén principal no se venden en el POS.
+        Map<Integer, Long> vecesVendido = articuloServicel.vecesVendidoUltimosDias(DIAS_MAS_VENDIDOS);
         this.catalogo = ordenarPorMasVendidos(
                 articuloServicel.getArticuloEmpaqueParaVenta().stream()
                         .filter(ae -> ae.getArticulo() != null
                         && existencias.containsKey(ae.getArticulo().getCodigo()))
                         .toList(),
-                articuloServicel.vecesVendidoUltimosDias(DIAS_MAS_VENDIDOS));
-        this.catalogoFiltrado = agruparPorArticulo(catalogo);
+                vecesVendido);
+        this.masVendidos = articulosDeMayorRotacion(catalogo, vecesVendido, MAXIMO_MAS_VENDIDOS);
+        // Al abrir se ven solo los de mayor rotación; sin ventas todavía, todo
+        this.catalogoFiltrado = agruparPorArticulo(masVendidos.isEmpty() ? catalogo
+                : catalogo.stream().filter(ae -> masVendidos.contains(claveGrupo(ae))).toList());
 
         // Título compacto: no compite con el buscador y el catálogo por espacio
         H2 title = new H2("Colmado - Punto de Venta");
@@ -498,16 +512,28 @@ public class PanelProductos extends VerticalLayout {
         List<Categoria> visibles = categorias == null ? List.of()
                 : categorias.stream().filter(c -> porCategoria.containsKey(c.getCodigo())).toList();
 
-        if (visibles.isEmpty()) {
+        if (visibles.isEmpty() && masVendidos.isEmpty()) {
             barraCategorias.setVisible(false);
             return;
         }
 
         List<Button> botones = new ArrayList<>();
 
+        // "Más vendidos" (artículos de mayor rotación) es la vista inicial
+        if (!masVendidos.isEmpty()) {
+            Button top = crearBotonCategoria("Más vendidos", VaadinIcon.STAR, "#ea580c",
+                    masVendidos.size(), ae -> masVendidos.contains(claveGrupo(ae)), botones);
+            top.setTooltipText("Los " + masVendidos.size() + " artículos que más se vendieron en los últimos "
+                    + DIAS_MAS_VENDIDOS + " días. Los demás: «Todos», una categoría o el buscador.");
+            top.addClassName("pos-cat-activa");
+            barraCategorias.add(top);
+        }
+
         Button todos = crearBotonCategoria("Todos", VaadinIcon.GRID_BIG, "#334155",
                 todosLosArticulos.size(), ae -> true, botones);
-        todos.addClassName("pos-cat-activa");
+        if (masVendidos.isEmpty()) {
+            todos.addClassName("pos-cat-activa");
+        }
         barraCategorias.add(todos);
 
         for (Categoria c : visibles) {
@@ -622,6 +648,27 @@ public class PanelProductos extends VerticalLayout {
                 .thenComparing(ae -> ae.getNombreArticulo() == null ? "" : ae.getNombreArticulo(),
                         String.CASE_INSENSITIVE_ORDER));
         return ordenada;
+    }
+
+    /**
+     * Artículos de mayor rotación: suma las ventas de todas sus presentaciones,
+     * deja los que se vendieron al menos una vez y toma los primeros
+     * {@code maximo}, del más vendido al menos vendido.
+     */
+    static Set<Object> articulosDeMayorRotacion(List<ArticuloEmpaque> catalogo, Map<Integer, Long> veces, int maximo) {
+        Map<Object, Long> porArticulo = new LinkedHashMap<>();
+        for (ArticuloEmpaque ae : catalogo) {
+            long v = veces.getOrDefault(ae.getCodigo(), 0L);
+            if (v > 0) {
+                porArticulo.merge(claveGrupo(ae), v, Long::sum);
+            }
+        }
+        Set<Object> top = new java.util.LinkedHashSet<>();
+        porArticulo.entrySet().stream()
+                .sorted(Map.Entry.<Object, Long>comparingByValue().reversed())
+                .limit(maximo)
+                .forEach(e -> top.add(e.getKey()));
+        return top;
     }
 
     /**
