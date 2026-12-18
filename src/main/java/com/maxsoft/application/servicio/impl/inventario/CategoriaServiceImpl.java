@@ -28,6 +28,15 @@ public class CategoriaServiceImpl implements CategoriaService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<Categoria> listarTodas() {
+        return categoriaRepo.findAll().stream()
+                .sorted(Comparator.comparing((Categoria c) -> c.getNombre() == null ? "" : c.getNombre(),
+                        String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public Categoria obtenerOCrear(String nombre, String usuario) {
         String limpio = nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ");

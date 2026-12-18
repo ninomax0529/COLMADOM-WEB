@@ -58,6 +58,12 @@ public class ArticuloView extends VerticalLayout {
     TextField txtFiltroArt = new TextField();
     ComboBox<String> cbClaseAbc = new ComboBox<>();
     ComboBox<String> cbEstado = new ComboBox<>();
+    /** Filtro por categoría: su código, o SIN_CATEGORIA. */
+    ComboBox<Integer> cbCategoria = new ComboBox<>();
+    private static final Integer SIN_CATEGORIA = -1;
+    /** Nombre de cada categoría por su código (el artículo guarda solo el código). */
+    private Map<Integer, String> nombresCategoria = Map.of();
+    private List<com.maxsoft.application.modelo.Categoria> categorias = List.of();
 
     // Filtro de estado: habilitado y de venta (ver chipEstado)
     private static final String ESTADO_ACTIVOS = "Activos";
@@ -69,9 +75,16 @@ public class ArticuloView extends VerticalLayout {
     private GridListDataView<Articulo> dataView;
 
     @Autowired
-    public ArticuloView(ArticuloService articuloServiceArg, ClasificacionAbcService clasificacionAbcService) {
+    public ArticuloView(ArticuloService articuloServiceArg, ClasificacionAbcService clasificacionAbcService,
+            com.maxsoft.application.servicio.interfaces.inventario.CategoriaService categoriaService) {
 
         this.articuloService = articuloServiceArg;
+        // Nombres de la tabla categoria (todas, también las deshabilitadas), por nombre
+        this.categorias = categoriaService.listarTodas();
+        this.nombresCategoria = categorias.stream()
+                .filter(c -> c.getCodigo() != null)
+                .collect(Collectors.toMap(c -> c.getCodigo(), c -> c.getNombre() == null ? "" : c.getNombre(),
+                        (a, b) -> a, java.util.LinkedHashMap::new));
         this.clasificacion = clasificacionAbcService.obtenerTodas().stream()
                 .collect(Collectors.toMap(ArticuloClasificacionAbc::getArticulo, Function.identity()));
 
@@ -83,7 +96,7 @@ public class ArticuloView extends VerticalLayout {
         configurarGrid();
         configurarFiltros();
 
-        HorizontalLayout filtros = new HorizontalLayout(txtFiltroArt, cbEstado, cbClaseAbc);
+        HorizontalLayout filtros = new HorizontalLayout(txtFiltroArt, cbCategoria, cbEstado, cbClaseAbc);
         filtros.setWidthFull();
         filtros.setAlignItems(Alignment.BASELINE);
         filtros.expand(txtFiltroArt);
@@ -110,6 +123,9 @@ public class ArticuloView extends VerticalLayout {
 
         grid.addColumn(Articulo::getCodigo).setHeader("Código").setAutoWidth(true);
         grid.addColumn(Articulo::getDescripcion).setHeader("Descripcion").setAutoWidth(true);
+        grid.addColumn(this::nombreCategoria).setHeader("Categoría").setAutoWidth(true)
+                .setSortable(true)
+                .setComparator(Comparator.comparing(this::nombreCategoria, String.CASE_INSENSITIVE_ORDER));
 
         // Solo se marca lo que no es normal: deshabilitado o que no se vende
         grid.addComponentColumn(this::chipEstado)
@@ -131,13 +147,7 @@ public class ArticuloView extends VerticalLayout {
 
         grid.addComponentColumn(articulo -> {
 
-            Button editar = new Button("Editar ", event -> {
-
-                String key = NavigationContext.store(articulo);
-
-                UI.getCurrent().navigate(RegistrarArticuloViewV4.class, key);
-
-            });
+            Button editar = new Button("Editar ", event -> abrirFicha(articulo));
 
             editar.setVisible(com.maxsoft.application.seguridad.AccesoVista
                     .tienePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR));
@@ -193,6 +203,47 @@ public class ArticuloView extends VerticalLayout {
         };
     }
 
+    private void abrirFicha(Articulo articulo) {
+        String key = NavigationContext.store(articulo);
+        UI.getCurrent().navigate(RegistrarArticuloViewV4.class, key);
+    }
+
+    /**
+     * Enter en el buscador: si el grid quedó con un solo artículo, abre su
+     * ficha. El texto llega con el evento (el campo es LAZY y puede no haberse
+     * sincronizado todavía si se escribió y se dio Enter enseguida).
+     */
+    private void enterEnBuscador(String texto) {
+        if (texto != null && !texto.equals(txtFiltroArt.getValue())) {
+            txtFiltroArt.setValue(texto);
+        }
+        if (dataView.getItemCount() != 1) {
+            return;
+        }
+        if (!com.maxsoft.application.seguridad.AccesoVista
+                .tienePermiso(com.maxsoft.application.enums.Permiso.INV_ARTICULOS_EDITAR)) {
+            com.vaadin.flow.component.notification.Notification.show(
+                    "No tiene permiso para abrir la ficha del artículo.", 3000,
+                    com.vaadin.flow.component.notification.Notification.Position.MIDDLE);
+            return;
+        }
+        dataView.getItems().findFirst().ifPresent(this::abrirFicha);
+    }
+
+    private boolean deshabilitada(Integer codigo) {
+        return categorias.stream().anyMatch(c -> codigo.equals(c.getCodigo())
+                && !Boolean.TRUE.equals(c.getHabilitada()));
+    }
+
+    /** Nombre de la categoría del artículo; vacío si no tiene. */
+    private String nombreCategoria(Articulo articulo) {
+        Integer cat = articulo.getCategoria();
+        if (cat == null) {
+            return "";
+        }
+        return nombresCategoria.getOrDefault(cat, "Categoría #" + cat);
+    }
+
     private int ordenAbc(Articulo articulo) {
         ArticuloClasificacionAbc abc = clasificacion.get(articulo.getCodigo());
         int i = abc == null ? -1 : ORDEN_CLASES.indexOf(abc.getClase());
@@ -207,6 +258,11 @@ public class ArticuloView extends VerticalLayout {
         txtFiltroArt.setClearButtonVisible(true);
         txtFiltroArt.setValueChangeMode(ValueChangeMode.LAZY);
         txtFiltroArt.addValueChangeListener(e -> dataView.refreshAll());
+        txtFiltroArt.getElement().addEventListener("keydown",
+                e -> enterEnBuscador(e.getEventData().getString("element.value")))
+                .setFilter("event.key === 'Enter'")
+                .addEventData("element.value");
+        txtFiltroArt.setTooltipText("Enter: si queda un solo artículo, abre su ficha");
 
         cbClaseAbc.setItems(ORDEN_CLASES);
         cbClaseAbc.setItemLabelGenerator(ClasificacionAbcView::nombreClase);
@@ -215,14 +271,33 @@ public class ArticuloView extends VerticalLayout {
         cbClaseAbc.setWidth("220px");
         cbClaseAbc.addValueChangeListener(e -> dataView.refreshAll());
 
+        // Todas las categorías de la tabla categoria, por nombre, y "Sin categoría" al final
+        List<Integer> opciones = new ArrayList<>(nombresCategoria.keySet());
+        opciones.add(SIN_CATEGORIA);
+        cbCategoria.setItems(opciones);
+        cbCategoria.setItemLabelGenerator(c -> SIN_CATEGORIA.equals(c) ? "Sin categoría"
+                : nombresCategoria.getOrDefault(c, "Categoría #" + c)
+                + (deshabilitada(c) ? " (deshabilitada)" : ""));
+        cbCategoria.setPlaceholder("Categoría: todas");
+        cbCategoria.setClearButtonVisible(true);
+        cbCategoria.setWidth("220px");
+        cbCategoria.addValueChangeListener(e -> dataView.refreshAll());
+
         cbEstado.setItems(ESTADO_ACTIVOS, ESTADO_NO_VENTA, ESTADO_DESHABILITADOS);
         cbEstado.setPlaceholder("Estado: todos");
         cbEstado.setClearButtonVisible(true);
         cbEstado.setWidth("200px");
         cbEstado.addValueChangeListener(e -> dataView.refreshAll());
 
-        // Un solo filtro: texto (nombre o código), estado y clase ABC
+        // Un solo filtro: texto (nombre o código), categoría, estado y clase ABC
         dataView.setFilter(art -> {
+
+            Integer categoria = cbCategoria.getValue();
+            if (categoria != null && (SIN_CATEGORIA.equals(categoria)
+                    ? art.getCategoria() != null
+                    : !categoria.equals(art.getCategoria()))) {
+                return false;
+            }
 
             if (cbEstado.getValue() != null && !cumpleEstado(art, cbEstado.getValue())) {
                 return false;
