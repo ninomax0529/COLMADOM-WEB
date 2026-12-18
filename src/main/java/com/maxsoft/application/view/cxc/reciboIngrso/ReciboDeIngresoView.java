@@ -101,8 +101,13 @@ public class ReciboDeIngresoView extends VerticalLayout {
     private Grid.Column<DetalleReciboDeIngreso> colDescripcion;
     private Grid.Column<DetalleReciboDeIngreso> colDetTotal;
 
+    /** Ticket de 80 mm del recibo (el mismo de Caja Diaria). */
+    private final com.maxsoft.application.servicio.impl.cxc.ComprobanteReciboService comprobanteRecibo;
+
     public ReciboDeIngresoView(ReciboDeIngresoService reciboDeIngresoService,
-            ClienteService clienteService) {
+            ClienteService clienteService,
+            com.maxsoft.application.servicio.impl.cxc.ComprobanteReciboService comprobanteRecibo) {
+        this.comprobanteRecibo = comprobanteRecibo;
         this.reciboDeIngresoService = reciboDeIngresoService;
         this.clienteService = clienteService;
 
@@ -410,6 +415,10 @@ public class ReciboDeIngresoView extends VerticalLayout {
             btnVer.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
             btnVer.setTooltipText("Ver detalle del recibo");
 
+            Button btnImprimir = new Button(VaadinIcon.PRINT.create(), e -> imprimir(recibo));
+            btnImprimir.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            btnImprimir.setTooltipText("Imprimir recibo de ingreso #" + recibo.getCodigo());
+
             Button btnAnular = new Button(VaadinIcon.BAN.create(), e -> confirmarAnulacion(recibo));
             btnAnular.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY_INLINE);
             boolean anulable = !esAnulado(recibo) && !esAutomatico(recibo);
@@ -420,7 +429,7 @@ public class ReciboDeIngresoView extends VerticalLayout {
 
             // Anular es de supervisor
             btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CXC_ANULAR_RECIBO));
-            acciones.add(btnVer, btnAnular);
+            acciones.add(btnVer, btnImprimir, btnAnular);
             return acciones;
         })).setHeader("Acciones").setKey("acciones").setSortable(false);
 
@@ -478,6 +487,16 @@ public class ReciboDeIngresoView extends VerticalLayout {
      * cobro entró a la caja, el efectivo sale de la caja abierta. Antes solo
      * marcaba el recibo como anulado y las facturas quedaban como pagadas.
      */
+    /** Imprime el ticket del recibo (los anulados salen marcados ANULADO). */
+    private void imprimir(ReciboDeIngreso recibo) {
+        try {
+            com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                    comprobanteRecibo.reciboIngresoHtml(recibo.getCodigo()));
+        } catch (Exception ex) {
+            mostrarNotificacion("No se pudo imprimir el recibo: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+        }
+    }
+
     private void confirmarAnulacion(ReciboDeIngreso recibo) {
 
         Dialog dialog = new Dialog();
