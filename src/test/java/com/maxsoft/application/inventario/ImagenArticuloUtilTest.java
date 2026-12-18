@@ -12,6 +12,16 @@ import org.junit.jupiter.api.Test;
 class ImagenArticuloUtilTest {
 
     @Test
+    void nombreDeArchivoDeFotoSubida() {
+        assertEquals("6-arroz-pinco-de-1lb-20261218103000.jpg",
+                ImagenArticuloUtil.nombreArchivo(6, "  ARROZ PINCO DE 1LB ", "20261218103000"));
+        assertEquals("nuevo-cafe-santo-domingo-1.jpg",
+                ImagenArticuloUtil.nombreArchivo(null, "Café Santo Domingo", "1"));
+        assertEquals("articulo", ImagenArticuloUtil.slug("../\\ ¿?"));
+        assertEquals(40, ImagenArticuloUtil.slug("a".repeat(60)).length());
+    }
+
+    @Test
     void aceptaUrlsHttpYHttpsDelServidorLocal() {
         assertEquals("http://192.168.1.10:8082/fotos/arroz.jpg",
                 ImagenArticuloUtil.normalizar("  http://192.168.1.10:8082/fotos/arroz.jpg "));

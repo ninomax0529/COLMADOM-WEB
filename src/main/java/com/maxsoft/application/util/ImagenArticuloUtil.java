@@ -54,4 +54,33 @@ public final class ImagenArticuloUtil {
     public static String paraMostrar(String url) {
         return url != null && esValida(url.trim()) ? url.trim() : null;
     }
+
+    /**
+     * Texto apto para nombre de archivo: minúsculas, sin acentos, solo letras,
+     * números y guiones, máximo 40 caracteres. "articulo" si queda vacío.
+     */
+    public static String slug(String texto) {
+        if (texto == null) {
+            return "articulo";
+        }
+        String s = java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("(^-+|-+$)", "");
+        if (s.length() > 40) {
+            s = s.substring(0, 40).replaceAll("-+$", "");
+        }
+        return s.isEmpty() ? "articulo" : s;
+    }
+
+    /**
+     * Nombre del archivo de una foto subida: código, descripción y sello de
+     * tiempo (cada subida es un archivo nuevo, así el navegador no muestra la
+     * foto vieja de su caché). Sin código (artículo nuevo): "nuevo-...".
+     */
+    public static String nombreArchivo(Integer codigo, String descripcion, String sello) {
+        String prefijo = codigo != null && codigo > 0 ? String.valueOf(codigo) : "nuevo";
+        return prefijo + "-" + slug(descripcion) + "-" + sello + ".jpg";
+    }
 }

@@ -125,6 +125,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     /** URL completa de la foto (articulo.ruta_img); la imagen no se guarda en la base. */
     private final TextField txtUrlImagen = new TextField("URL de la imagen");
     private final Div vistaFoto = new Div();
+    private final com.maxsoft.application.servicio.FotoArticuloService fotoArticuloService;
     private final IntegerField txtDiasEntrega = new IntegerField("Tiempo de entrega (días)");
     private final BigDecimalField txtCantidadMinimaCompra = new BigDecimalField("Cantidad mínima de compra (unidad base)");
     private final BigDecimalField txtDescuentoCompra = new BigDecimalField("Descuento habitual del suplidor (%)");
@@ -181,8 +182,10 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             com.maxsoft.application.servicio.interfaces.inventario.LoteService loteServiceArg,
             CategoriaService categoriaServiceArg,
             com.maxsoft.application.servicio.interfaces.inventario.ClasificacionAbcService clasificacionAbcServiceArg,
-            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseServiceArg
+            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseServiceArg,
+            com.maxsoft.application.servicio.FotoArticuloService fotoArticuloServiceArg
     ) {
+        this.fotoArticuloService = fotoArticuloServiceArg;
         this.clasificacionAbcService = clasificacionAbcServiceArg;
         this.envaseService = envaseServiceArg;
         this.loteService = loteServiceArg;
@@ -349,7 +352,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         txtUrlImagen.setWidthFull();
         txtUrlImagen.setMaxLength(com.maxsoft.application.util.ImagenArticuloUtil.MAX_LARGO);
         txtUrlImagen.setPlaceholder("http://192.168.1.10:8082/fotos/arroz.jpg");
-        txtUrlImagen.setHelperText("Dirección completa de la imagen en el servidor. Vacía: sin foto.");
+        txtUrlImagen.setHelperText("Suba una foto o pegue la dirección completa de la imagen. Vacía: sin foto.");
         txtUrlImagen.setClearButtonVisible(true);
         txtUrlImagen.setValueChangeMode(com.vaadin.flow.data.value.ValueChangeMode.LAZY);
 
@@ -370,11 +373,51 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                 .set("font-size", "var(--lumo-font-size-xs)").set("text-align", "center");
         txtUrlImagen.addValueChangeListener(e -> mostrarVistaFoto(e.getValue()));
 
-        HorizontalLayout fila = new HorizontalLayout(vistaFoto, txtUrlImagen);
+        HorizontalLayout fila = new HorizontalLayout(vistaFoto, txtUrlImagen, crearSubirFoto());
         fila.setWidthFull();
         fila.setAlignItems(com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment.CENTER);
         fila.setFlexGrow(1, txtUrlImagen);
         return fila;
+    }
+
+    /**
+     * Botón «Subir foto»: la imagen se guarda en la carpeta de fotos del
+     * servidor y su URL queda en el campo; el artículo la guarda al presionar
+     * Guardar.
+     */
+    private Component crearSubirFoto() {
+        com.vaadin.flow.component.upload.receivers.MemoryBuffer buffer
+                = new com.vaadin.flow.component.upload.receivers.MemoryBuffer();
+        com.vaadin.flow.component.upload.Upload upload = new com.vaadin.flow.component.upload.Upload(buffer);
+        upload.setAcceptedFileTypes("image/jpeg", "image/png", "image/gif", "image/bmp",
+                ".jpg", ".jpeg", ".png", ".gif", ".bmp");
+        upload.setMaxFiles(1);
+        upload.setMaxFileSize(com.maxsoft.application.servicio.FotoArticuloService.TAMANO_MAXIMO);
+        upload.setUploadButton(new Button("Subir foto", new Icon(VaadinIcon.UPLOAD)));
+        upload.setDropLabel(new Span("o arrástrela aquí"));
+        upload.getStyle().set("flex", "none").set("padding", "var(--lumo-space-xs)");
+
+        upload.addSucceededListener(e -> {
+            try (java.io.InputStream in = buffer.getInputStream()) {
+                String url = fotoArticuloService.guardar(in.readAllBytes(), txtCodigo.getValue(), txtDescripcion.getValue());
+                txtUrlImagen.setValue(url);
+                ClaseUtil.mostrarNotificacion("Foto subida. Presione Guardar para dejarla en el artículo.",
+                        NotificationVariant.LUMO_SUCCESS);
+            } catch (IllegalArgumentException ex) {
+                ClaseUtil.mostrarNotificacion(ex.getMessage(), NotificationVariant.LUMO_WARNING);
+            } catch (java.io.IOException ex) {
+                log.error("No se pudo guardar la foto del artículo", ex);
+                ClaseUtil.mostrarNotificacion("No se pudo guardar la foto en el servidor: " + ex.getMessage(),
+                        NotificationVariant.LUMO_ERROR);
+            } finally {
+                upload.clearFileList();
+            }
+        });
+        upload.addFileRejectedListener(e -> ClaseUtil.mostrarNotificacion(
+                "Archivo no aceptado: debe ser una imagen JPG, PNG, GIF o BMP de hasta "
+                + (com.maxsoft.application.servicio.FotoArticuloService.TAMANO_MAXIMO / 1024 / 1024) + " MB.",
+                NotificationVariant.LUMO_WARNING));
+        return upload;
     }
 
     /** Vista previa de la foto; si la URL no carga lo dice en el recuadro. */
