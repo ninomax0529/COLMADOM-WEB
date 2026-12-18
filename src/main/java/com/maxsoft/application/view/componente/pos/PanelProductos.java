@@ -294,8 +294,17 @@ public class PanelProductos extends VerticalLayout {
         scrollCatalogo.setWidthFull();
         scrollCatalogo.getStyle().set("overflow-y", "auto").set("min-height", "0");
 
-        add(encabezado, searchBox, barraCategorias, scrollCatalogo);
-        expand(scrollCatalogo);
+        // Categorías en una columna a la izquierda del catálogo
+        HorizontalLayout cuerpo = new HorizontalLayout(barraCategorias, scrollCatalogo);
+        cuerpo.setWidthFull();
+        cuerpo.setPadding(false);
+        cuerpo.setSpacing(true);
+        cuerpo.setAlignItems(FlexComponent.Alignment.STRETCH);
+        cuerpo.getStyle().set("min-height", "0");
+        cuerpo.expand(scrollCatalogo);
+
+        add(encabezado, searchBox, cuerpo);
+        expand(cuerpo);
     }
 
     // ============================================================
@@ -492,7 +501,6 @@ public class PanelProductos extends VerticalLayout {
     private void configurarBarraCategorias(List<Categoria> categorias) {
 
         barraCategorias.setSpacing(false);
-        barraCategorias.setWidthFull();
         barraCategorias.addClassName("pos-categorias");
 
         // Productos (tarjetas) por categoría: el número que lleva cada botón
