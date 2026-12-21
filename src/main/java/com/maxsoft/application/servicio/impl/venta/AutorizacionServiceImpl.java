@@ -83,10 +83,11 @@ public class AutorizacionServiceImpl implements AutorizacionService {
             boolean bloqueado = intentos.falloDeAutorizacion(login);
             bitacora.registrar(EventoAcceso.AUTORIZACION_FALLIDA, login, detalle + " · clave incorrecta");
             if (bloqueado) {
-                bitacora.registrar(EventoAcceso.BLOQUEADO, login, "Bloqueado " + IntentosDeEntrada.MINUTOS_BLOQUEO
+                int minutos = intentos.minutosBloqueo();
+                bitacora.registrar(EventoAcceso.BLOQUEADO, login, "Bloqueado " + minutos
                         + " min por claves de supervisor incorrectas en el POS");
                 throw new IllegalArgumentException("Clave incorrecta. El usuario " + u.getUsuario() + " quedó bloqueado "
-                        + IntentosDeEntrada.MINUTOS_BLOQUEO + " minutos.");
+                        + minutos + " minutos.");
             }
             throw new IllegalArgumentException("Usuario o clave incorrectos.");
         }

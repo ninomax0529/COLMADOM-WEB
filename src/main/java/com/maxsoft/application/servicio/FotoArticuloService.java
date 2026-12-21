@@ -1,5 +1,7 @@
 package com.maxsoft.application.servicio;
 
+import com.maxsoft.application.enums.Parametro;
+import com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService;
 import com.maxsoft.application.util.ImagenArticuloUtil;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -19,39 +21,56 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
  * Guarda la foto subida de un artículo en la carpeta de fotos del servidor
  * (la misma que sirve FotosArticulosConfig en /fotos/) y devuelve su URL
- * completa. La imagen se gira según el EXIF del celular, se reduce a 500 px
- * como máximo y se guarda como JPEG: en la base de datos solo va la URL.
+ * completa. La imagen se gira según el EXIF del celular, se reduce al lado
+ * máximo configurado (por defecto 500 px) y se guarda como JPEG con la
+ * calidad configurada: en la base de datos solo va la URL.
  */
 @Service
 public class FotoArticuloService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FotoArticuloService.class);
 
-    /** Lado mayor de la foto guardada, en píxeles. */
-    public static final int LADO_MAXIMO = 500;
-    /** Tamaño máximo del archivo que se acepta subir. */
+    /**
+     * Tamaño máximo del archivo que se acepta subir (igual que
+     * spring.servlet.multipart.max-file-size).
+     */
     public static final int TAMANO_MAXIMO = 15 * 1024 * 1024;
 
     private static final DateTimeFormatter SELLO = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private final Path carpeta;
     private final String urlBase;
+    /** Lado y calidad de la foto (Configuración → Impresión y fotos); null = los valores por defecto. */
+    private final ConfiguracionService parametros;
 
+    @Autowired
     public FotoArticuloService(
             @Value("${colmadom.fotos.carpeta:C:/colmadom/fotos}") String carpeta,
             @Value("${colmadom.fotos.url-base:}") String urlBase,
-            @Value("${server.port:8082}") int puerto) {
+            @Value("${server.port:8082}") int puerto,
+            ConfiguracionService parametros) {
+        this.parametros = parametros;
         this.carpeta = Path.of(carpeta).toAbsolutePath().normalize();
         String base = urlBase == null || urlBase.isBlank()
                 ? "http://" + ipDelServidor() + ":" + puerto + "/fotos/"
                 : urlBase.trim();
         this.urlBase = base.endsWith("/") ? base : base + "/";
+    }
+
+    /** Sin configuración (pruebas): lado y calidad por defecto. */
+    public FotoArticuloService(String carpeta, String urlBase, int puerto) {
+        this(carpeta, urlBase, puerto, null);
+    }
+
+    private int parametro(Parametro p) {
+        return parametros != null ? parametros.entero(p) : Integer.parseInt(p.getPorDefecto());
     }
 
     public String getUrlBase() {
@@ -79,7 +98,8 @@ public class FotoArticuloService {
         if (original == null) {
             throw new IllegalArgumentException("No se pudo leer la imagen. Use una foto JPG, PNG, GIF o BMP.");
         }
-        BufferedImage lista = preparar(original, orientacionExif(datos), LADO_MAXIMO);
+        BufferedImage lista = preparar(original, orientacionExif(datos), parametro(Parametro.FOTO_LADO_MAXIMO));
+        float calidad = parametro(Parametro.FOTO_CALIDAD) / 100f;
 
         String nombre = ImagenArticuloUtil.nombreArchivo(codigo, descripcion, LocalDateTime.now().format(SELLO));
         Files.createDirectories(carpeta);
@@ -90,7 +110,7 @@ public class FotoArticuloService {
         Path temporal = Files.createTempFile(carpeta, "subiendo-", ".tmp");
         try {
             try (OutputStream out = Files.newOutputStream(temporal)) {
-                escribirJpeg(lista, out);
+                escribirJpeg(lista, out, calidad);
             }
             Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);
         } finally {
@@ -151,13 +171,13 @@ public class FotoArticuloService {
         return out;
     }
 
-    private static void escribirJpeg(BufferedImage img, OutputStream out) throws IOException {
+    private static void escribirJpeg(BufferedImage img, OutputStream out, float calidad) throws IOException {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
             writer.setOutput(ios);
             ImageWriteParam p = writer.getDefaultWriteParam();
             p.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-            p.setCompressionQuality(0.85f);
+            p.setCompressionQuality(calidad);
             writer.write(null, new IIOImage(img, null, null), p);
         } finally {
             writer.dispose();

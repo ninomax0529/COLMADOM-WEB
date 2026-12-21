@@ -107,7 +107,35 @@ public enum Parametro {
             "Conteo cíclico: cada cuántos días se cuenta un C", "Igual, para los artículos C."),
     CONTEO_POR_DIA(GrupoParametro.INVENTARIO, Tipo.ENTERO, "10", "1", "200",
             "Conteo cíclico: artículos por día",
-            "Cuántos artículos propone contar el conteo cíclico cada día.");
+            "Cuántos artículos propone contar el conteo cíclico cada día."),
+
+    // ---------------------------------------------------------------- Impresión y fotos
+    POS_IMPRIMIR_TICKET(GrupoParametro.IMPRESION, Tipo.BOOLEANO, "true", null, null,
+            "Imprimir el ticket al facturar",
+            "El POS imprime el ticket al cobrar, al fiar y al enviar un delivery. Si lo desactiva, el ticket"
+            + " se imprime solo cuando el cliente lo pida, con «Reimprimir» (Alt+P)."),
+    FOTO_LADO_MAXIMO(GrupoParametro.IMPRESION, Tipo.ENTERO, "500", "200", "1600",
+            "Fotos: tamaño en píxeles",
+            "Lado mayor con que se guarda la foto de un artículo. Más grande se ve más nítida pero pesa más y"
+            + " el catálogo del POS carga más lento. Solo cambia las fotos que se suban después."),
+    FOTO_CALIDAD(GrupoParametro.IMPRESION, Tipo.ENTERO, "85", "50", "100",
+            "Fotos: calidad (%)",
+            "Calidad JPEG de la foto guardada. Menos calidad, archivo más liviano. Solo cambia las fotos que"
+            + " se suban después."),
+
+    // ---------------------------------------------------------------- Seguridad
+    SEGURIDAD_MINUTOS_INACTIVIDAD(GrupoParametro.SEGURIDAD, Tipo.ENTERO, "15", "0", "480",
+            "Minutos sin uso para cerrar la sesión",
+            "Si nadie usa la pantalla en estos minutos, la sesión se cierra (un minuto antes avisa). 0 = no"
+            + " se cierra nunca. En el POS no se cierra. Vale para las pantallas que se abran después."),
+    SEGURIDAD_INTENTOS_MAXIMOS(GrupoParametro.SEGURIDAD, Tipo.ENTERO, "5", "3", "20",
+            "Intentos fallidos para bloquear",
+            "Después de estas claves incorrectas seguidas (al entrar o como supervisor en el POS) el usuario"
+            + " queda bloqueado."),
+    SEGURIDAD_MINUTOS_BLOQUEO(GrupoParametro.SEGURIDAD, Tipo.ENTERO, "15", "1", "1440",
+            "Minutos de bloqueo",
+            "Cuánto dura el bloqueo por intentos fallidos. Un administrador lo puede quitar antes desde"
+            + " Usuarios.");
 
     /** Cómo se escribe y valida el valor. */
     public enum Tipo {

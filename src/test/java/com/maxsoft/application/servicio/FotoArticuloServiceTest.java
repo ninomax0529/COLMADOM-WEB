@@ -40,6 +40,21 @@ class FotoArticuloServiceTest {
     }
 
     @Test
+    void usaElLadoConfigurado() throws Exception {
+        var config = org.mockito.Mockito.mock(
+                com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService.class);
+        org.mockito.Mockito.when(config.entero(com.maxsoft.application.enums.Parametro.FOTO_LADO_MAXIMO))
+                .thenReturn(800);
+        org.mockito.Mockito.when(config.entero(com.maxsoft.application.enums.Parametro.FOTO_CALIDAD))
+                .thenReturn(70);
+        FotoArticuloService s = new FotoArticuloService(carpeta.toString(), "http://x/fotos/", 8082, config);
+        String url = s.guardar(png(2000, 1000), 7, "LECHE");
+        BufferedImage leida = ImageIO.read(carpeta.resolve(url.substring(url.lastIndexOf('/') + 1)).toFile());
+        assertEquals(800, leida.getWidth());
+        assertEquals(400, leida.getHeight());
+    }
+
+    @Test
     void rechazaArchivoQueNoEsImagen() {
         FotoArticuloService s = new FotoArticuloService(carpeta.toString(), "http://x/fotos/", 8082);
         assertThrows(IllegalArgumentException.class, () -> s.guardar("hola".getBytes(), 1, "x"));

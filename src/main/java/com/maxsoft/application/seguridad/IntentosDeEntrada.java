@@ -1,7 +1,9 @@
 package com.maxsoft.application.seguridad;
 
 import com.maxsoft.application.enums.EventoAcceso;
+import com.maxsoft.application.enums.Parametro;
 import com.maxsoft.application.repo.UsuarioRepo;
+import com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService;
 import com.maxsoft.application.servicio.interfaces.seguridad.BitacoraAccesoService;
 import java.time.LocalDateTime;
 import org.springframework.context.event.EventListener;
@@ -16,8 +18,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Cuenta los intentos fallidos de inicio de sesión: al quinto seguido el
- * usuario queda bloqueado 15 minutos. Entrar bien pone el contador en cero.
+ * Cuenta los intentos fallidos de inicio de sesión: al llegar al máximo
+ * (por defecto 5 seguidos) el usuario queda bloqueado los minutos
+ * configurados (por defecto 15). Entrar bien pone el contador en cero.
  * Cada intento queda en la bitácora de acceso. La clave de supervisor mal
  * puesta en el POS cuenta igual.
  */
@@ -26,15 +29,25 @@ public class IntentosDeEntrada {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(IntentosDeEntrada.class);
 
-    public static final int MAXIMO_INTENTOS = 5;
-    public static final int MINUTOS_BLOQUEO = 15;
-
     private final UsuarioRepo usuarioRepo;
     private final BitacoraAccesoService bitacora;
+    private final ConfiguracionService parametros;
 
-    public IntentosDeEntrada(UsuarioRepo usuarioRepo, BitacoraAccesoService bitacora) {
+    public IntentosDeEntrada(UsuarioRepo usuarioRepo, BitacoraAccesoService bitacora,
+            ConfiguracionService parametros) {
         this.usuarioRepo = usuarioRepo;
         this.bitacora = bitacora;
+        this.parametros = parametros;
+    }
+
+    /** Claves incorrectas seguidas que bloquean al usuario (Configuración → Seguridad). */
+    public int maximoIntentos() {
+        return parametros.entero(Parametro.SEGURIDAD_INTENTOS_MAXIMOS);
+    }
+
+    /** Minutos que dura el bloqueo (Configuración → Seguridad). */
+    public int minutosBloqueo() {
+        return parametros.entero(Parametro.SEGURIDAD_MINUTOS_BLOQUEO);
     }
 
     private static String ip(AbstractAuthenticationEvent evento) {
@@ -54,13 +67,15 @@ public class IntentosDeEntrada {
      * @return true si con este fallo quedó bloqueado
      */
     private boolean contarFallo(String login) {
+        int maximo = maximoIntentos();
+        int minutos = minutosBloqueo();
         return usuarioRepo.bloquearPorUsuario(login).map(u -> {
             int intentos = u.getIntentosFallidos() + 1;
-            if (intentos >= MAXIMO_INTENTOS) {
-                u.setBloqueadoHasta(LocalDateTime.now().plusMinutes(MINUTOS_BLOQUEO));
+            if (intentos >= maximo) {
+                u.setBloqueadoHasta(LocalDateTime.now().plusMinutes(minutos));
                 u.setIntentosFallidos(0);
                 log.warn("Usuario {} bloqueado {} minutos por {} intentos fallidos.", u.getUsuario(),
-                        MINUTOS_BLOQUEO, MAXIMO_INTENTOS);
+                        minutos, maximo);
                 return true;
             }
             u.setIntentosFallidos(intentos);
@@ -75,7 +90,7 @@ public class IntentosDeEntrada {
         bitacora.registrar(EventoAcceso.CLAVE_INCORRECTA, login, "Inicio de sesión", ip(evento));
         if (contarFallo(login)) {
             bitacora.registrar(EventoAcceso.BLOQUEADO, login,
-                    "Bloqueado " + MINUTOS_BLOQUEO + " min por " + MAXIMO_INTENTOS + " intentos fallidos", ip(evento));
+                    "Bloqueado " + minutosBloqueo() + " min por " + maximoIntentos() + " intentos fallidos", ip(evento));
         }
     }
 

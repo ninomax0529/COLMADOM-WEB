@@ -388,7 +388,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         if (ultimaFacturaImpresa == null) {
 
             ClaseUtil.mostrarNotificacion(
-                    "Todavía no se ha impreso ninguna factura en esta pantalla.",
+                    "Todavía no se ha facturado nada en esta pantalla.",
                     NotificationVariant.LUMO_WARNING
             );
 
@@ -1650,7 +1650,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                                     NotificationVariant.LUMO_SUCCESS, 3500
                             );
 
-                            imprimir(factura.getCodigo());
+                            imprimirAlFacturar(factura.getCodigo());
                         }
                 );
 
@@ -1708,7 +1708,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
                                 mostrarUltimaVenta(factura, ticketAGuardar);
 
-                                imprimir(
+                                imprimirAlFacturar(
                                         factura.getCodigo()
                                 );
                             }
@@ -1866,8 +1866,22 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     // ============================================================
     // IMPRESIÓN
     // ============================================================
-    /** Última factura impresa en esta pantalla (para "Reimprimir"); null = ninguna. */
+    /** Última factura hecha en esta pantalla (para "Reimprimir"), impresa o no; null = ninguna. */
     private Integer ultimaFacturaImpresa;
+
+    /**
+     * Recién facturada: se imprime si está activado «Imprimir el ticket al
+     * facturar»; si no, queda lista para «Reimprimir».
+     */
+    private void imprimirAlFacturar(int facturaCodigo) {
+
+        if (configuracion.booleano(com.maxsoft.application.enums.Parametro.POS_IMPRIMIR_TICKET)) {
+            imprimir(facturaCodigo);
+        } else {
+            ultimaFacturaImpresa = facturaCodigo;
+            enfocarBuscador();
+        }
+    }
 
     private void imprimir(int facturaCodigo) {
 
@@ -2539,7 +2553,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         cerrarTicketFacturado(ticket);
 
-        imprimir(
+        imprimirAlFacturar(
                 factura.getCodigo()
         );
     }

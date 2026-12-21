@@ -91,6 +91,15 @@ class ConfiguracionServiceImplTest {
     }
 
     @Test
+    void booleanosYSeguridad() {
+        assertEquals("false", Parametro.POS_IMPRIMIR_TICKET.normalizar(" FALSE "));
+        assertThrows(IllegalArgumentException.class, () -> Parametro.POS_IMPRIMIR_TICKET.normalizar("si"));
+        assertEquals("0", Parametro.SEGURIDAD_MINUTOS_INACTIVIDAD.normalizar("0")); // 0 = no cierra
+        assertThrows(IllegalArgumentException.class, () -> Parametro.SEGURIDAD_INTENTOS_MAXIMOS.normalizar("2"));
+        assertThrows(IllegalArgumentException.class, () -> Parametro.SEGURIDAD_MINUTOS_BLOQUEO.normalizar("0"));
+    }
+
+    @Test
     void decimalesSeNormalizan() {
         assertEquals("18", Parametro.VENTA_ITBIS_POR_DEFECTO.normalizar("18.00"));
         assertEquals("16.5", Parametro.VENTA_ITBIS_POR_DEFECTO.normalizar("16.50"));

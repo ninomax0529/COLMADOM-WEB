@@ -21,7 +21,8 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
     private final LoginForm formulario = new LoginForm();
     private final AuthenticationContext authenticationContext;
 
-    public LoginView(AuthenticationContext authenticationContext) {
+    public LoginView(AuthenticationContext authenticationContext,
+            com.maxsoft.application.seguridad.IntentosDeEntrada intentos) {
         this.authenticationContext = authenticationContext;
 
         setSizeFull();
@@ -36,12 +37,12 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
 
         formulario.setAction("login");
         formulario.setForgotPasswordButtonVisible(false);
-        formulario.setI18n(textos());
+        formulario.setI18n(textos(intentos));
 
         add(titulo, subtitulo, formulario);
     }
 
-    private static LoginI18n textos() {
+    private static LoginI18n textos(com.maxsoft.application.seguridad.IntentosDeEntrada intentos) {
         LoginI18n i18n = LoginI18n.createDefault();
         LoginI18n.Form form = i18n.getForm();
         form.setTitle("Iniciar sesión");
@@ -51,9 +52,9 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
         LoginI18n.ErrorMessage error = i18n.getErrorMessage();
         error.setTitle("No se pudo entrar");
         error.setMessage("Usuario o clave incorrectos, o el usuario está deshabilitado. Después de "
-                + com.maxsoft.application.seguridad.IntentosDeEntrada.MAXIMO_INTENTOS
+                + intentos.maximoIntentos()
                 + " intentos fallidos seguidos el usuario se bloquea "
-                + com.maxsoft.application.seguridad.IntentosDeEntrada.MINUTOS_BLOQUEO + " minutos.");
+                + intentos.minutosBloqueo() + " minutos.");
         error.setUsername("Indique el usuario");
         error.setPassword("Indique la clave");
         return i18n;

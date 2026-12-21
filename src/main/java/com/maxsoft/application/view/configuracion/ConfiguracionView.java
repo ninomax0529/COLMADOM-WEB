@@ -46,6 +46,7 @@ import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -88,6 +89,11 @@ public class ConfiguracionView extends VerticalLayout {
     private final Button btnDescartar = new Button("Descartar", VaadinIcon.ARROW_BACKWARD.create());
     private final Span estado = new Span();
     private final Grid<ParametroSistemaHistorial> gridHistorial = new Grid<>(ParametroSistemaHistorial.class, false);
+    private final com.vaadin.flow.component.combobox.ComboBox<String> filtroSeccion
+            = new com.vaadin.flow.component.combobox.ComboBox<>("Sección");
+    private final TextField filtroTexto = new TextField("Buscar");
+    private final Span resumenHistorial = new Span();
+    private List<ParametroSistemaHistorial> historialCompleto = List.of();
     /** Mientras se cargan los valores no se marcan cambios. */
     private boolean cargando;
 
@@ -452,11 +458,45 @@ public class ConfiguracionView extends VerticalLayout {
         gridHistorial.addColumn(h -> textoValor(parametro(h.getClave()), h.getValorNuevo()))
                 .setHeader("Después").setAutoWidth(true);
         gridHistorial.addColumn(h -> Objects.toString(h.getUsuario(), "")).setHeader("Usuario").setAutoWidth(true);
-        return gridHistorial;
+
+        filtroSeccion.setItems(java.util.Arrays.stream(GrupoParametro.values())
+                .map(GrupoParametro::getDescripcion).toList());
+        filtroSeccion.setPlaceholder("Todas las secciones");
+        filtroSeccion.setClearButtonVisible(true);
+        filtroSeccion.addValueChangeListener(e -> filtrarHistorial());
+        filtroTexto.setPlaceholder("Buscar parámetro o usuario");
+        filtroTexto.setClearButtonVisible(true);
+        filtroTexto.setValueChangeMode(com.vaadin.flow.data.value.ValueChangeMode.LAZY);
+        filtroTexto.addValueChangeListener(e -> filtrarHistorial());
+        filtroTexto.setWidth("min(320px, 100%)");
+        HorizontalLayout filtros = new HorizontalLayout(filtroSeccion, filtroTexto, resumenHistorial);
+        filtros.setAlignItems(FlexComponent.Alignment.BASELINE);
+        filtros.getStyle().set("flex-wrap", "wrap");
+        resumenHistorial.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "0.9rem");
+
+        VerticalLayout v = new VerticalLayout(filtros, gridHistorial);
+        v.setSizeFull();
+        v.setPadding(false);
+        v.setFlexGrow(1, gridHistorial);
+        return v;
     }
 
     private void cargarHistorial() {
-        gridHistorial.setItems(configuracion.historial());
+        historialCompleto = configuracion.historial();
+        filtrarHistorial();
+    }
+
+    private void filtrarHistorial() {
+        String sec = filtroSeccion.getValue();
+        String txt = filtroTexto.getValue() == null ? "" : filtroTexto.getValue().trim().toLowerCase();
+        List<ParametroSistemaHistorial> filas = historialCompleto.stream()
+                .filter(h -> sec == null || sec.equals(seccion(h.getClave())))
+                .filter(h -> txt.isEmpty() || nombreClave(h.getClave()).toLowerCase().contains(txt)
+                        || Objects.toString(h.getUsuario(), "").toLowerCase().contains(txt))
+                .toList();
+        gridHistorial.setItems(filas);
+        resumenHistorial.setText((filas.size() == 1 ? "1 cambio" : filas.size() + " cambios")
+                + (historialCompleto.size() >= 500 ? " (de los últimos 500)" : ""));
     }
 
     // ============================================================
