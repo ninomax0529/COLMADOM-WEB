@@ -25,6 +25,12 @@ public interface RecepcionMercanciaService {
      */
     List<String> empaquesVendiendoConPerdida(java.util.Collection<Integer> articulos);
 
+    /**
+     * La recepción vigente donde el proveedor ya entregó ese conduce/NCF
+     * ("Recepción #12 del 01/12/2026"), o null si no se ha recibido.
+     */
+    String recepcionConDocumento(Integer proveedor, String numeroDocumento);
+
     List<RecepcionMercancia> getLista();
 
     /** Recepciones (también anuladas) con fecha entre {@code desde} y {@code hasta}; null = sin límite. */

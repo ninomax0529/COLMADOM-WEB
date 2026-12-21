@@ -351,18 +351,30 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         if (recepcion.getProveedor() == null || recepcion.getProveedor().getCodigo() == null) {
             return;
         }
-        List<RecepcionMercancia> previas = recepcionRepo.vigentesConDocumento(recepcion.getProveedor().getCodigo(),
-                recepcion.getNumeroDocumento(), ESTADO_DOCUMENTO_ANULADO);
-        if (!previas.isEmpty()) {
-            RecepcionMercancia p = previas.get(0);
-            String fecha = p.getFecha() != null
-                    ? new java.text.SimpleDateFormat("dd/MM/yyyy").format(p.getFecha()) : "";
+        String previa = recepcionConDocumento(recepcion.getProveedor().getCodigo(), recepcion.getNumeroDocumento());
+        if (previa != null) {
             throw new IllegalStateException(com.maxsoft.application.util.MensajeDetallado.de(
                     com.maxsoft.application.util.MensajeDetallado.DOCUMENTO_YA_RECIBIDO,
                     "Proveedor", recepcion.getProveedor().getNombre(),
                     "N° conduce / NCF", recepcion.getNumeroDocumento(),
-                    "Recibido en", "Recepción #" + p.getCodigo() + (fecha.isEmpty() ? "" : " del " + fecha)));
+                    "Recibido en", previa));
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String recepcionConDocumento(Integer proveedor, String numeroDocumento) {
+        if (proveedor == null || numeroDocumento == null || numeroDocumento.isBlank()) {
+            return null;
+        }
+        List<RecepcionMercancia> previas = recepcionRepo.vigentesConDocumento(proveedor, numeroDocumento.trim(),
+                ESTADO_DOCUMENTO_ANULADO);
+        if (previas.isEmpty()) {
+            return null;
+        }
+        RecepcionMercancia p = previas.get(0);
+        String fecha = p.getFecha() != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format(p.getFecha()) : "";
+        return "Recepción #" + p.getCodigo() + (fecha.isEmpty() ? "" : " del " + fecha);
     }
 
     static boolean esInformal(com.maxsoft.application.modelo.Proveedor p) {

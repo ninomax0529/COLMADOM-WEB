@@ -69,6 +69,11 @@
     color: var(--lumo-disabled-text-color);
     text-decoration: line-through;
 }
+/* Línea que no pasó la validación (recepción de mercancía) */
+.fv-vista .fv-grid::part(fv-fila-error) {
+    background-color: var(--fv-rojo-suave-fondo);
+    color: var(--fv-rojo-suave-texto);
+}
 
 /* Pendiente en rojo suave; saldado discreto */
 .fv-vista .fv-pendiente {

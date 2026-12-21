@@ -47,6 +47,8 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.router.BeforeLeaveEvent;
+import com.vaadin.flow.router.BeforeLeaveObserver;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import jakarta.annotation.security.PermitAll;
@@ -72,7 +74,7 @@ import java.util.function.Consumer;
 @jakarta.annotation.security.PermitAll
 @PageTitle("Recepción de Mercancía | MaxSoft ERP")
 @Route(value = "compra/recepcion")
-public class RecepcionMercanciaView extends VerticalLayout {
+public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeaveObserver {
 
     /** Quien está conectado: queda en lo que se registra. */
     @org.springframework.beans.factory.annotation.Autowired
@@ -106,6 +108,10 @@ public class RecepcionMercanciaView extends VerticalLayout {
 
     /** Desde esta variación del costo (en %, sube o baja) se pide confirmar antes de procesar. */
     static final BigDecimal VARIACION_A_CONFIRMAR = new BigDecimal("50");
+    /** La línea que no pasó la validación al procesar (se resalta en rojo); null = ninguna. */
+    private DetalleRecepcionMercancia filaConError;
+    /** Dónde ya se recibió el conduce/NCF digitado de este proveedor; null = no se ha recibido. */
+    private String documentoRepetido;
 
     // Encabezado
     private final ComboBox<TipoDocumento> cbTipoDocumento = new ComboBox<>("Origen");
@@ -244,16 +250,17 @@ public class RecepcionMercanciaView extends VerticalLayout {
         cbSuplidor.setItemLabelGenerator(Proveedor::getNombre);
         cbSuplidor.setWidth("280px");
         cbSuplidor.setRequired(true);
-        cbSuplidor.addValueChangeListener(e -> aplicarCondicionDelProveedor(e.getValue()));
+        cbSuplidor.addValueChangeListener(e -> {
+            aplicarCondicionDelProveedor(e.getValue());
+            revisarDocumento();
+        });
 
-        txtDocOrigen.setWidth("180px");
+        txtDocOrigen.setWidth("220px");
         txtDocOrigen.setMaxLength(50);
         txtDocOrigen.setRequiredIndicatorVisible(true);
-        txtDocOrigen.addValueChangeListener(e -> {
-            if (e.getValue() != null && !e.getValue().isBlank()) {
-                txtDocOrigen.setInvalid(false);
-            }
-        });
+        // La vista decide cuándo está inválido (vacío al procesar, o ya recibido)
+        txtDocOrigen.setManualValidation(true);
+        txtDocOrigen.addValueChangeListener(e -> revisarDocumento());
 
         cbAlmacenDestino.setItems(almacenService.getLista());
         cbAlmacenDestino.setItemLabelGenerator(Almacen::getNombre);
@@ -284,6 +291,19 @@ public class RecepcionMercanciaView extends VerticalLayout {
         txtComentario.setMaxLength(250);
         txtComentario.setRequired(true);
         txtComentario.setPlaceholder("Quién entregó, observaciones...");
+    }
+
+    /** Avisa al digitarlo si este proveedor ya entregó ese conduce/NCF (se recibiría dos veces). */
+    private void revisarDocumento() {
+        Proveedor p = cbSuplidor.getValue();
+        documentoRepetido = p != null ? recepcionService.recepcionConDocumento(p.getCodigo(), txtDocOrigen.getValue())
+                : null;
+        if (documentoRepetido != null) {
+            txtDocOrigen.setErrorMessage("Ya recibido en la " + documentoRepetido);
+            txtDocOrigen.setInvalid(true);
+        } else {
+            txtDocOrigen.setInvalid(false);
+        }
     }
 
     /** Al proveedor informal se le paga de contado: la condición queda fija en contado. */
@@ -689,6 +709,20 @@ public class RecepcionMercanciaView extends VerticalLayout {
         recibidaOcPorDetalle.clear();
         itbisPorcPorDetalle.clear();
         costoActualPorDetalle.clear();
+        filaConError = null;
+    }
+
+    /** Resalta (y muestra) la línea que no pasó la validación; null quita el resaltado. */
+    private void marcarFila(DetalleRecepcionMercancia d) {
+        DetalleRecepcionMercancia anterior = filaConError;
+        filaConError = d;
+        if (anterior != null && anterior != d) {
+            grid.getDataProvider().refreshItem(anterior);
+        }
+        if (d != null) {
+            grid.getDataProvider().refreshItem(d);
+            grid.scrollToItem(d);
+        }
     }
 
     // =====================================================================
@@ -706,6 +740,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
                 return ids.computeIfAbsent(item, k -> ids.size() + 1);
             }
         });
+        grid.setPartNameGenerator(d -> d == filaConError ? "fv-fila-error" : null);
 
         grid.addColumn(d -> d.getArticulo() != null ? d.getArticulo().getCodigo() : "-")
                 .setHeader("Código").setAutoWidth(true).setFlexGrow(0);
@@ -788,6 +823,9 @@ public class RecepcionMercanciaView extends VerticalLayout {
         recibidaOcPorDetalle.remove(d);
         itbisPorcPorDetalle.remove(d);
         costoActualPorDetalle.remove(d);
+        if (filaConError == d) {
+            filaConError = null;
+        }
         actualizarGridYTotales();
     }
 
@@ -832,6 +870,9 @@ public class RecepcionMercanciaView extends VerticalLayout {
                 v = BigDecimal.ZERO;
             }
             alCambiar.accept(v);
+            if (filaConError == d) {
+                filaConError = null; // la corrigió: deja de resaltarse
+            }
             calcularLinea(d);
             // Solo se refresca la fila editada (también devuelve el valor anterior si fue rechazado)
             grid.getDataProvider().refreshItem(d);
@@ -883,6 +924,36 @@ public class RecepcionMercanciaView extends VerticalLayout {
                 .filter(t -> ORIGEN_ORDEN_COMPRA.equals(t.getCodigo()))
                 .findFirst()
                 .ifPresentOrElse(cbTipoDocumento::setValue, () -> cambiarTipoOrigen(ORIGEN_ORDEN_COMPRA));
+        // Con un solo almacén no hay nada que elegir
+        List<Almacen> almacenes = cbAlmacenDestino.getListDataView().getItems().toList();
+        if (almacenes.size() == 1) {
+            cbAlmacenDestino.setValue(almacenes.get(0));
+        }
+    }
+
+    /** Al salir con líneas sin procesar se pregunta antes: se perderían. */
+    @Override
+    public void beforeLeave(BeforeLeaveEvent event) {
+        if (detalles.isEmpty()) {
+            return;
+        }
+        BeforeLeaveEvent.ContinueNavigationAction continuar = event.postpone();
+        int n = detalles.size();
+        Dialog dlg = new Dialog();
+        dlg.setHeaderTitle("Recepción sin procesar");
+        dlg.setWidth("min(480px, 95vw)");
+        dlg.add(new Paragraph("Hay " + n + (n == 1 ? " línea" : " líneas")
+                + " sin procesar. Si sale de la recepción se perderá" + (n == 1 ? "." : "n.")));
+        Button quedarse = new Button("Seguir aquí", e -> dlg.close());
+        quedarse.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        Button salir = new Button("Salir sin procesar", e -> {
+            dlg.close();
+            continuar.proceed();
+        });
+        salir.addThemeVariants(ButtonVariant.LUMO_ERROR);
+        dlg.getFooter().add(salir, quedarse);
+        dlg.open();
+        quedarse.focus();
     }
 
     // =====================================================================
@@ -904,7 +975,13 @@ public class RecepcionMercanciaView extends VerticalLayout {
             txtDocOrigen.focus();
             return;
         }
-        txtDocOrigen.setInvalid(false);
+        revisarDocumento(); // otra caja pudo recibirlo mientras tanto
+        if (documentoRepetido != null) {
+            ClaseUtil.mostrarNotificacion("Este conduce/NCF del proveedor ya se recibió en la " + documentoRepetido,
+                    NotificationVariant.LUMO_ERROR);
+            txtDocOrigen.focus();
+            return;
+        }
         if (dtFecha.getValue() == null || dtFecha.getValue().isAfter(LocalDate.now())) {
             ClaseUtil.mostrarNotificacion("Indique la fecha de la recepción (no puede ser futura)",
                     NotificationVariant.LUMO_WARNING);
@@ -931,8 +1008,10 @@ public class RecepcionMercanciaView extends VerticalLayout {
             return;
         }
 
+        marcarFila(null);
         for (DetalleRecepcionMercancia d : detalles) {
             if (d.getCantidadRecibida() == null || d.getCantidadRecibida().signum() <= 0) {
+                marcarFila(d);
                 ClaseUtil.mostrarNotificacion("La cantidad de '" + d.getDescripcionArticulo()
                         + "' debe ser mayor que cero", NotificationVariant.LUMO_WARNING);
                 return;
@@ -940,6 +1019,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
             // Validación final contra lo pendiente de la orden
             BigDecimal max = pendientePorDetalle.get(d);
             if (max != null && d.getCantidadRecibida().compareTo(max) > 0) {
+                marcarFila(d);
                 ClaseUtil.mostrarNotificacion("La cantidad de '" + d.getDescripcionArticulo()
                         + "' supera lo pendiente en la orden", NotificationVariant.LUMO_ERROR);
                 return;
@@ -949,11 +1029,13 @@ public class RecepcionMercanciaView extends VerticalLayout {
                     && Boolean.TRUE.equals(d.getArticulo().getPerecedero())
                     && d.getFechaVencimientoLote() == null
                     && (d.getArticulo().getDiasVencimiento() == null || d.getArticulo().getDiasVencimiento() <= 0)) {
+                marcarFila(d);
                 ClaseUtil.mostrarNotificacion("Indique la fecha de vencimiento del lote de '"
                         + d.getDescripcionArticulo() + "'", NotificationVariant.LUMO_WARNING);
                 return;
             }
             if (d.getFechaVencimientoLote() != null && d.getFechaVencimientoLote().isBefore(LocalDate.now())) {
+                marcarFila(d);
                 ClaseUtil.mostrarNotificacion("El lote de '" + d.getDescripcionArticulo()
                         + "' ya está vencido; no se puede recibir", NotificationVariant.LUMO_ERROR);
                 return;
@@ -1146,7 +1228,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
         if (layoutOrden.isVisible()) {
             cargarOrdenesPendientes(); // refrescar: la OC recibida puede haber quedado completa
         }
-        cbAlmacenDestino.clear();
+        // El almacén se conserva: la siguiente recepción casi siempre va al mismo
         cbCondicionPago.clear();
         txtDocOrigen.clear();
         cbSuplidor.clear();
