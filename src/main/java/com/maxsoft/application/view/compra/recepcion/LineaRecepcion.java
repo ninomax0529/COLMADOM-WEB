@@ -3,6 +3,7 @@ package com.maxsoft.application.view.compra.recepcion;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
 import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
+import com.maxsoft.application.view.compra.CompraUi;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
@@ -120,28 +121,6 @@ final class LineaRecepcion {
 
     /** % de cambio del costo digitado respecto al costo actual (null si no hay con qué comparar). */
     BigDecimal variacion() {
-        return variacionCosto(detalle.getPrecioUnitario(), costoActual);
-    }
-
-    /**
-     * Cuánto cambia el costo nuevo respecto al actual, en % (positivo = sube).
-     * null si no hay costo actual con qué comparar.
-     */
-    static BigDecimal variacionCosto(BigDecimal nuevo, BigDecimal actual) {
-        if (nuevo == null || actual == null || actual.signum() <= 0) {
-            return null;
-        }
-        return nuevo.subtract(actual).multiply(BigDecimal.valueOf(100)).divide(actual, 1, RoundingMode.HALF_UP);
-    }
-
-    /** Costo actual de la presentación: el suyo, o el del artículo por el factor (null si nunca se compró). */
-    static BigDecimal costoActual(Articulo articulo, ArticuloEmpaque empaque, BigDecimal factor) {
-        if (empaque != null && empaque.getPrecioCompra() != null && empaque.getPrecioCompra().signum() > 0) {
-            return empaque.getPrecioCompra();
-        }
-        if (articulo != null && articulo.getPrecioCompra() != null && articulo.getPrecioCompra().signum() > 0) {
-            return articulo.getPrecioCompra().multiply(factor).setScale(2, RoundingMode.HALF_UP);
-        }
-        return null;
+        return CompraUi.variacionCosto(detalle.getPrecioUnitario(), costoActual);
     }
 }

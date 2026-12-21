@@ -31,6 +31,13 @@ import com.maxsoft.application.util.CalculoFacturaUtil;
 import com.maxsoft.application.util.ClaseUtil;
 import com.maxsoft.application.util.CodigosCompra;
 import com.maxsoft.application.util.EnvaseUtil;
+import static com.maxsoft.application.view.compra.CompraUi.VARIACION_A_CONFIRMAR;
+import static com.maxsoft.application.view.compra.CompraUi.esVariacionGrande;
+import static com.maxsoft.application.view.compra.CompraUi.problemaParaComprar;
+import static com.maxsoft.application.view.compra.CompraUi.textoVariacion;
+
+import com.maxsoft.application.view.compra.CompraUi;
+import com.maxsoft.application.view.compra.CompraUi.Escaneo;
 import com.maxsoft.application.view.componente.EmpaqueSeleccionDialogo;
 import com.maxsoft.application.view.componente.EstiloConsulta;
 import com.maxsoft.application.view.componente.inventario.LoteUi;
@@ -42,7 +49,6 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.dialog.Dialog;
-import com.vaadin.flow.component.grid.ColumnTextAlign;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
@@ -92,8 +98,6 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
 
     private static final Logger log = LoggerFactory.getLogger(RecepcionMercanciaView.class);
     private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
-    /** Desde esta variación del costo (en %, sube o baja) se pide confirmar antes de procesar. */
-    static final BigDecimal VARIACION_A_CONFIRMAR = new BigDecimal("50");
 
     private final RecepcionMercanciaService recepcionService;
     private final OrdenDeCompraService ordenCompraService;
@@ -520,7 +524,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             porc = doc.getItbis().multiply(BigDecimal.valueOf(100)).divide(doc.getSubTotal(), 4, RoundingMode.HALF_UP);
         }
 
-        return LineaRecepcion.deOrden(det, porc, LineaRecepcion.costoActual(doc.getArticulo(), emp, factor),
+        return LineaRecepcion.deOrden(det, porc, CompraUi.costoActual(doc.getArticulo(), emp, factor),
                 pendiente, doc.getCantidadRecibida());
     }
 
@@ -586,47 +590,6 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         agregarLinea(empaque.getArticulo(), empaque, esc.cantidad());
     }
 
-    /** Por qué no se puede comprar esta presentación; null si se puede. */
-    static String problemaParaComprar(ArticuloEmpaque e) {
-        if (e == null || e.getArticulo() == null) {
-            return "No existe";
-        }
-        String nombre = e.getArticulo().getDescripcion();
-        if (!e.getArticulo().getHabilitado()) {
-            return "\"" + nombre + "\" está deshabilitado.";
-        }
-        if (Boolean.FALSE.equals(e.getEstado())) {
-            return "Esa presentación de \"" + nombre + "\" está inactiva.";
-        }
-        if (!Boolean.TRUE.equals(e.getSeCompraEn())) {
-            return "Esa presentación de \"" + nombre + "\" no está marcada para compras.";
-        }
-        return null;
-    }
-
-    /** Código leído por el escáner, con la cantidad de «12*código» (null si no es un número válido). */
-    record Escaneo(String codigo, BigDecimal cantidad) {
-
-        /** null si el texto está vacío. */
-        static Escaneo leer(String texto) {
-            String t = texto == null ? "" : texto.trim();
-            int asterisco = t.indexOf('*');
-            if (asterisco < 0) {
-                return t.isEmpty() ? null : new Escaneo(t, BigDecimal.ONE);
-            }
-            String codigo = t.substring(asterisco + 1).trim();
-            if (codigo.isEmpty()) {
-                return null;
-            }
-            try {
-                BigDecimal c = new BigDecimal(t.substring(0, asterisco).trim().replace(",", "."));
-                return new Escaneo(codigo, c.signum() > 0 ? c : null);
-            } catch (NumberFormatException ex) {
-                return new Escaneo(codigo, null);
-            }
-        }
-    }
-
     /** Agrega la presentación, o le suma la cantidad si ya está en la lista. */
     private void agregarLinea(Articulo articulo, ArticuloEmpaque empaque, BigDecimal cantidad) {
         LineaRecepcion existente = lineas.stream().filter(l -> l.esDe(articulo, empaque)).findFirst().orElse(null);
@@ -642,7 +605,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         }
 
         BigDecimal factor = empaque.getFactorConversion() != null ? empaque.getFactorConversion() : BigDecimal.ONE;
-        BigDecimal costoActual = LineaRecepcion.costoActual(articulo, empaque, factor);
+        BigDecimal costoActual = CompraUi.costoActual(articulo, empaque, factor);
 
         DetalleRecepcionMercancia det = new DetalleRecepcionMercancia();
         det.setArticulo(articulo);
@@ -738,14 +701,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         // Costo que tenía la presentación y cuánto cambia (rojo = sube, verde = baja)
         EstiloConsulta.monto(grid.addColumn(l -> l.costoActual() != null ? EstiloConsulta.moneda(l.costoActual()) : "—"))
                 .setHeader("Costo actual").setAutoWidth(true);
-        grid.addColumn(LitRenderer.<LineaRecepcion>of(
-                "<span style='color:${item.color};font-weight:${item.peso}' title='${item.ayuda}'>${item.texto}</span>")
-                .withProperty("texto", l -> textoVariacion(l.variacion()))
-                .withProperty("color", l -> colorVariacion(l.variacion()))
-                .withProperty("peso", l -> esVariacionGrande(l.variacion()) ? "700" : "400")
-                .withProperty("ayuda", l -> esVariacionGrande(l.variacion())
-                        ? "Variación grande: revise el costo digitado" : ""))
-                .setHeader("Var.").setAutoWidth(true).setTextAlign(ColumnTextAlign.END);
+        CompraUi.columnaVariacion(grid, LineaRecepcion::variacion);
         grid.addComponentColumn(l -> numero(l.itbisPorc(), "70px", l::setItbisPorc, l))
                 .setHeader("% ITBIS").setAutoWidth(true);
         EstiloConsulta.monto(grid.addColumn(l -> EstiloConsulta.moneda(l.detalle().getItbis()))).setHeader("ITBIS")
@@ -790,27 +746,6 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             filaConError = null;
         }
         actualizarGridYTotales();
-    }
-
-    static String textoVariacion(BigDecimal v) {
-        if (v == null) {
-            return "—";
-        }
-        if (v.signum() == 0) {
-            return "=";
-        }
-        return (v.signum() > 0 ? "▲ +" : "▼ ") + v.stripTrailingZeros().toPlainString() + " %";
-    }
-
-    private static String colorVariacion(BigDecimal v) {
-        if (v == null || v.signum() == 0) {
-            return "var(--lumo-secondary-text-color)";
-        }
-        return v.signum() > 0 ? "var(--lumo-error-text-color)" : "var(--lumo-success-text-color)";
-    }
-
-    static boolean esVariacionGrande(BigDecimal v) {
-        return v != null && v.abs().compareTo(VARIACION_A_CONFIRMAR) >= 0;
     }
 
     /** Campo numérico de la grilla: aplica el valor al salir del campo y recalcula la línea. */
