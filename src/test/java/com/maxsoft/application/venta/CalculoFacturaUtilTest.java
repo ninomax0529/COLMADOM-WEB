@@ -59,11 +59,28 @@ class CalculoFacturaUtilTest {
 
     @Test
     void tasaPorDefectoCuandoNoHayArticuloOTasaCero() {
-        assertEquals(0, CalculoFacturaUtil.ITBIS_DEFECTO.compareTo(CalculoFacturaUtil.tasaItbis(null)));
+        assertEquals(0, CalculoFacturaUtil.ITBIS_INICIAL.compareTo(CalculoFacturaUtil.tasaItbis(null)));
         Articulo a = new Articulo();
         a.setItbisGravado(BigDecimal.ZERO);
-        assertEquals(0, CalculoFacturaUtil.ITBIS_DEFECTO.compareTo(CalculoFacturaUtil.tasaItbis(a)),
+        assertEquals(0, CalculoFacturaUtil.ITBIS_INICIAL.compareTo(CalculoFacturaUtil.tasaItbis(a)),
                 "tasa 0 en un artículo gravado = 18 %");
+    }
+
+    @Test
+    void laConfiguracionCambiaLaTasaPorDefecto() {
+        try {
+            CalculoFacturaUtil.setItbisPorDefecto(new BigDecimal("16"));
+            Articulo sinTasa = new Articulo();
+            assertEquals(0, new BigDecimal("16").compareTo(CalculoFacturaUtil.tasaItbis(sinTasa)));
+            Articulo conTasa = new Articulo();
+            conTasa.setItbisGravado(new BigDecimal("18"));
+            assertEquals(0, new BigDecimal("18").compareTo(CalculoFacturaUtil.tasaItbis(conTasa)),
+                    "la tasa propia del artículo no cambia");
+            CalculoFacturaUtil.setItbisPorDefecto(null);
+            assertEquals(0, CalculoFacturaUtil.ITBIS_INICIAL.compareTo(CalculoFacturaUtil.itbisPorDefecto()));
+        } finally {
+            CalculoFacturaUtil.setItbisPorDefecto(CalculoFacturaUtil.ITBIS_INICIAL);
+        }
     }
 
     private static DetalleFacturaDeVenta linea(String cantidad, String precio, String pctDesc, String tasa) {

@@ -93,8 +93,8 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LiquidacionDeliveryView.class);
 
 
-    /** Minutos en ruta a partir de los cuales el pedido se marca en rojo. */
-    private static final long MINUTOS_ALERTA = 60;
+    /** Minutos en ruta a partir de los cuales el pedido se marca en rojo (Configuración, Delivery). */
+    private final long minutosAlerta;
 
     private static final DecimalFormat MONEDA_FORMAT = new DecimalFormat("#,##0.00");
 
@@ -135,8 +135,11 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
             ClienteService clienteService,
             CuentaPorCobrarService cuentaPorCobrarService,
             CajaService cajaService,
-            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService) {
+            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService,
+            com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion) {
 
+        this.minutosAlerta = configuracion.entero(
+                com.maxsoft.application.enums.Parametro.DELIVERY_MINUTOS_ALERTA_LIQUIDACION);
         this.envaseService = envaseService;
         this.liquidacionService = liquidacionService;
         this.deliveryService = deliveryService;
@@ -421,14 +424,14 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
         return Math.max(0, (System.currentTimeMillis() - p.getFechaSalida().getTime()) / 60000);
     }
 
-    /** Tiempo desde que salió el pedido; en rojo suave si pasa de una hora. */
+    /** Tiempo desde que salió el pedido; en rojo suave desde los minutos de alerta (1 hora si no se cambió). */
     private Span chipEnRuta(PedidoDeliveryDTO p) {
         long min = minutosEnRuta(p);
         if (min < 0) {
             return new Span("—");
         }
         String texto = min < 60 ? min + " min" : (min / 60) + " h " + String.format("%02d", min % 60) + " min";
-        return EstiloConsulta.chip(texto, min >= MINUTOS_ALERTA ? "fv-chip-pendiente" : "fv-chip-contado");
+        return EstiloConsulta.chip(texto, min >= minutosAlerta ?"fv-chip-pendiente" : "fv-chip-contado");
     }
 
     // ============================================================

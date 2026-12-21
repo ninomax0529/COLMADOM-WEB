@@ -66,10 +66,14 @@ public class MonitorDeliveryView extends VerticalLayout {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MonitorDeliveryView.class);
 
-    /** Hasta estos minutos fuera el pedido va en verde; luego amarillo. */
-    static final long MINUTOS_AMARILLO = 20;
-    /** Desde estos minutos fuera el pedido va en rojo. */
-    static final long MINUTOS_ROJO = 40;
+    /**
+     * Minutos fuera desde los que un pedido va en amarillo y en rojo
+     * (Configuración, sección Delivery).
+     */
+    record Semaforo(long amarillo, long rojo) {
+    }
+
+    private final Semaforo semaforo;
     private static final int REFRESCO_MS = 30_000;
     /** Motivos frecuentes cuando un pedido regresa (botones rápidos). */
     private static final List<String> MOTIVOS_REGRESO = List.of(
@@ -130,10 +134,14 @@ public class MonitorDeliveryView extends VerticalLayout {
             """;
 
     public MonitorDeliveryView(LiquidacionDeliveryService liquidacionService, DeliveryService deliveryService,
-            FacturaDeVentaService facturaService) {
+            FacturaDeVentaService facturaService,
+            com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion) {
         this.liquidacionService = liquidacionService;
         this.deliveryService = deliveryService;
         this.facturaService = facturaService;
+        this.semaforo = new Semaforo(
+                configuracion.entero(com.maxsoft.application.enums.Parametro.DELIVERY_MINUTOS_AMARILLO),
+                configuracion.entero(com.maxsoft.application.enums.Parametro.DELIVERY_MINUTOS_ROJO));
 
         setSizeFull();
         setSpacing(false);
@@ -235,9 +243,10 @@ public class MonitorDeliveryView extends VerticalLayout {
     // ALERTA DE PEDIDOS QUE PASAN A ROJO
     // ============================================================
     /** Pedidos en ruta que pasaron a rojo desde la última vez que se avisó. */
-    static List<Integer> nuevosRojos(List<PedidoEnCalleDTO> pedidos, java.util.Set<Integer> yaAvisados, long ahora) {
+    static List<Integer> nuevosRojos(List<PedidoEnCalleDTO> pedidos, java.util.Set<Integer> yaAvisados, long ahora,
+            Semaforo semaforo) {
         return pedidos.stream()
-                .filter(p -> "md-rojo".equals(claseColor(p, ahora)))
+                .filter(p -> "md-rojo".equals(claseColor(p, ahora, semaforo)))
                 .map(PedidoEnCalleDTO::codigoFactura)
                 .filter(c -> !yaAvisados.contains(c))
                 .toList();
@@ -245,10 +254,10 @@ public class MonitorDeliveryView extends VerticalLayout {
 
     private void avisarRojos() {
         long ahora = System.currentTimeMillis();
-        List<Integer> nuevos = nuevosRojos(pedidos, rojosAvisados, ahora);
+        List<Integer> nuevos = nuevosRojos(pedidos, rojosAvisados, ahora, semaforo);
         // Olvida los que ya no están en rojo (entregados, liquidados, reenviados)
         java.util.Set<Integer> rojosActuales = new java.util.HashSet<>();
-        pedidos.stream().filter(p -> "md-rojo".equals(claseColor(p, ahora)))
+        pedidos.stream().filter(p -> "md-rojo".equals(claseColor(p, ahora, semaforo)))
                 .forEach(p -> rojosActuales.add(p.codigoFactura()));
         rojosAvisados.retainAll(rojosActuales);
         rojosAvisados.addAll(nuevos);
@@ -262,7 +271,7 @@ public class MonitorDeliveryView extends VerticalLayout {
         }
         String lista = nuevos.stream().map(c -> "#" + c).collect(java.util.stream.Collectors.joining(", "));
         Notification n = Notification.show((nuevos.size() == 1 ? "El pedido " + lista + " lleva"
-                : "Los pedidos " + lista + " llevan") + " más de " + MINUTOS_ROJO + " min en la calle.",
+                : "Los pedidos " + lista + " llevan") + " " + semaforo.rojo() + " min o más en la calle.",
                 8000, Notification.Position.TOP_CENTER);
         n.addThemeVariants(NotificationVariant.LUMO_ERROR);
         if (sonidoActivo) {
@@ -278,7 +287,7 @@ public class MonitorDeliveryView extends VerticalLayout {
         btnSonido.setText(sonidoActivo ? "Sonido" : "Sin sonido");
         btnSonido.setIcon(sonidoActivo ? VaadinIcon.BELL.create() : VaadinIcon.BELL_SLASH.create());
         btnSonido.getElement().setAttribute("title", sonidoActivo
-                ? "Suena cuando un pedido pasa de " + MINUTOS_ROJO + " min. Clic para silenciar."
+                ? "Suena cuando un pedido llega a " + semaforo.rojo() + " min. Clic para silenciar."
                 : "Clic para activar el aviso con sonido.");
     }
 
@@ -380,11 +389,11 @@ public class MonitorDeliveryView extends VerticalLayout {
                 tarjeta("Motoristas en la calle", ocupados.size() + " de " + Math.max(habilitados, ocupados.size()),
                         "fv-tarjeta-total", VaadinIcon.USERS),
                 tarjeta("Pedido más viejo", masViejo < 0 ? "—" : tiempo(masViejo),
-                        masViejo >= MINUTOS_ROJO ? "fv-tarjeta-pendiente" : "fv-tarjeta-saldada", VaadinIcon.CLOCK));
+                        masViejo >= semaforo.rojo() ? "fv-tarjeta-pendiente" : "fv-tarjeta-saldada", VaadinIcon.CLOCK));
         PromedioEntregaDTO general = promedioGeneral(promedios.values());
         resumen.add(tarjeta("Entrega promedio hoy",
                 general == null ? "—" : tiempo(general.minutos()) + " (" + general.entregas() + ")",
-                general != null && general.minutos() >= MINUTOS_AMARILLO ? "fv-tarjeta-devuelto" : "fv-tarjeta-saldada",
+                general != null && general.minutos() >= semaforo.amarillo() ? "fv-tarjeta-devuelto" : "fv-tarjeta-saldada",
                 VaadinIcon.TIMER));
     }
 
@@ -507,7 +516,7 @@ public class MonitorDeliveryView extends VerticalLayout {
     }
 
     private Div tarjetaPedido(PedidoEnCalleDTO p, Delivery motorista, long ahora) {
-        String color = claseColor(p, ahora);
+        String color = claseColor(p, ahora, semaforo);
 
         Span numero = new Span("#" + p.codigoFactura());
         numero.addClassName("md-pedido-numero");
@@ -557,13 +566,13 @@ public class MonitorDeliveryView extends VerticalLayout {
     }
 
     /** Clase de color: por tiempo si está en ruta; entregado o regresó si no. */
-    static String claseColor(PedidoEnCalleDTO p, long ahora) {
+    static String claseColor(PedidoEnCalleDTO p, long ahora, Semaforo semaforo) {
         return switch (p.estado()) {
             case ENTREGADO -> "md-entregado";
             case DEVUELTO -> "md-devuelto";
             case EN_RUTA -> {
                 long min = p.minutosFuera(ahora);
-                yield min >= MINUTOS_ROJO ? "md-rojo" : min >= MINUTOS_AMARILLO ? "md-amarillo" : "md-verde";
+                yield min >= semaforo.rojo() ? "md-rojo" : min >= semaforo.amarillo() ? "md-amarillo" : "md-verde";
             }
         };
     }

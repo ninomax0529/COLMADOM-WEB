@@ -1,6 +1,7 @@
 /* =====================================================================
    Monitor de Deliveries: una columna por motorista con sus pedidos en la
-   calle. Verde < 20 min, amarillo 20–40 min, rojo > 40 min.
+   calle. Verde, amarillo y rojo según los minutos de la Configuración
+   (sección Delivery; por defecto amarillo desde 20 min y rojo desde 40).
    ===================================================================== */
 .md-vista .md-tablero {
     display: grid;

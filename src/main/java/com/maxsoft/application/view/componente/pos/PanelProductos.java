@@ -66,6 +66,12 @@ public class PanelProductos extends VerticalLayout {
      */
     private final int maximoMasVendidos;
 
+    /**
+     * Existencia que se marca como "poca" en la tarjeta cuando ni el mostrador
+     * ni el artículo tienen mínimo. Configuración: {@code POS_EXISTENCIA_POCA}.
+     */
+    private final java.math.BigDecimal existenciaPoca;
+
     /** Artículos (clave de tarjeta) de mayor rotación; vacío si aún no hay ventas. */
     private final Set<Object> masVendidos;
 
@@ -137,11 +143,13 @@ public class PanelProductos extends VerticalLayout {
             InventarioService inventarioService,
             java.util.function.Supplier<String> usuario,
             int diasMasVendidos,
-            int maximoMasVendidos
+            int maximoMasVendidos,
+            java.math.BigDecimal existenciaPoca
     ) {
         setSpacing(true);
         this.diasMasVendidos = diasMasVendidos;
         this.maximoMasVendidos = maximoMasVendidos;
+        this.existenciaPoca = existenciaPoca;
 
         this.inventarioService = inventarioService;
         this.usuario = java.util.Objects.requireNonNull(usuario, "usuario");
@@ -769,7 +777,8 @@ public class PanelProductos extends VerticalLayout {
                     }
                 },
                 codigoArticulo -> existencias.get(codigoArticulo),
-                codigoArticulo -> estadosMostrador.get(codigoArticulo)
+                codigoArticulo -> estadosMostrador.get(codigoArticulo),
+                existenciaPoca
         );
     }
 

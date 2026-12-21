@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 
 class MonitorDeliveryViewTest {
 
+    /** Los minutos por defecto de la configuración. */
+    private static final MonitorDeliveryView.Semaforo SEMAFORO = new MonitorDeliveryView.Semaforo(20, 40);
+
     @Test
     void tiempoFuera() {
         assertEquals("0 min", MonitorDeliveryView.tiempo(0));
@@ -36,14 +39,18 @@ class MonitorDeliveryViewTest {
         long ahora = 100_000_000L;
         java.util.function.LongFunction<PedidoEnCalleDTO> fuera = min -> new PedidoEnCalleDTO(1, 1, "X", null,
                 false, BigDecimal.TEN, new Date(ahora - min * 60_000L));
-        assertEquals("md-verde", MonitorDeliveryView.claseColor(fuera.apply(19), ahora));
-        assertEquals("md-amarillo", MonitorDeliveryView.claseColor(fuera.apply(20), ahora));
-        assertEquals("md-amarillo", MonitorDeliveryView.claseColor(fuera.apply(39), ahora));
-        assertEquals("md-rojo", MonitorDeliveryView.claseColor(fuera.apply(40), ahora));
+        assertEquals("md-verde", MonitorDeliveryView.claseColor(fuera.apply(19), ahora, SEMAFORO));
+        assertEquals("md-amarillo", MonitorDeliveryView.claseColor(fuera.apply(20), ahora, SEMAFORO));
+        assertEquals("md-amarillo", MonitorDeliveryView.claseColor(fuera.apply(39), ahora, SEMAFORO));
+        assertEquals("md-rojo", MonitorDeliveryView.claseColor(fuera.apply(40), ahora, SEMAFORO));
+        // Con otros minutos configurados
+        var corto = new MonitorDeliveryView.Semaforo(10, 15);
+        assertEquals("md-amarillo", MonitorDeliveryView.claseColor(fuera.apply(10), ahora, corto));
+        assertEquals("md-rojo", MonitorDeliveryView.claseColor(fuera.apply(15), ahora, corto));
         // Entregado o regresado: ya no cuenta el tiempo
         PedidoEnCalleDTO entregado = new PedidoEnCalleDTO(1, 1, "X", null, false, BigDecimal.TEN,
                 new Date(0), com.maxsoft.application.enums.EstadoEntrega.ENTREGADO, new Date(), null, null);
-        assertEquals("md-entregado", MonitorDeliveryView.claseColor(entregado, ahora));
+        assertEquals("md-entregado", MonitorDeliveryView.claseColor(entregado, ahora, SEMAFORO));
         // En ruta primero, luego los que regresaron y al final los entregados
         assertTrue(MonitorDeliveryView.ordenEstado(com.maxsoft.application.enums.EstadoEntrega.EN_RUTA)
                 < MonitorDeliveryView.ordenEstado(com.maxsoft.application.enums.EstadoEntrega.DEVUELTO));
@@ -63,9 +70,11 @@ class MonitorDeliveryViewTest {
         PedidoEnCalleDTO entregadoViejo = new PedidoEnCalleDTO(4, 1, "X", null, false, BigDecimal.TEN,
                 new Date(0), com.maxsoft.application.enums.EstadoEntrega.ENTREGADO, new Date(), null, null);
         var todos = java.util.List.of(verde, rojo, otroRojo, entregadoViejo);
-        assertEquals(java.util.List.of(2, 3), MonitorDeliveryView.nuevosRojos(todos, java.util.Set.of(), ahora));
+        assertEquals(java.util.List.of(2, 3),
+                MonitorDeliveryView.nuevosRojos(todos, java.util.Set.of(), ahora, SEMAFORO));
         // El #2 ya se avisó: solo el #3
-        assertEquals(java.util.List.of(3), MonitorDeliveryView.nuevosRojos(todos, java.util.Set.of(2), ahora));
+        assertEquals(java.util.List.of(3),
+                MonitorDeliveryView.nuevosRojos(todos, java.util.Set.of(2), ahora, SEMAFORO));
     }
 
     @Test

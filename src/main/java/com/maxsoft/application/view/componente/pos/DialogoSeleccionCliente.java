@@ -47,6 +47,9 @@ public class DialogoSeleccionCliente extends Dialog {
         /** Fecha de la deuda más vieja sin saldar del cliente (null si no debe). */
         java.util.Date deudaDesde(Cliente cliente);
 
+        /** Más de estos días debiendo se marca en rojo (Configuración, Ventas / POS). */
+        int diasDeudaVieja();
+
         /**
          * Pide permiso para fiar por encima del límite (la clave de un
          * supervisor si el conectado no lo tiene) y, si se da, ejecuta
@@ -345,7 +348,7 @@ public class DialogoSeleccionCliente extends Dialog {
                 java.time.LocalDate dia = desde.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
                 long dias = java.time.temporal.ChronoUnit.DAYS.between(dia, java.time.LocalDate.now());
                 ficha.add(filaFicha("Debe desde", textoAntiguedad(dia, java.time.LocalDate.now()),
-                        dias > DIAS_DEUDA_VIEJA ? "var(--lumo-error-text-color)" : null));
+                        dias > apoyo.diasDeudaVieja() ? "var(--lumo-error-text-color)" : null));
             }
         }
         ficha.add(filaFicha("Límite de crédito",
@@ -389,9 +392,6 @@ public class DialogoSeleccionCliente extends Dialog {
         ficha.getStyle().set("background", "var(--lumo-contrast-5pct)");
         return estado;
     }
-
-    /** Más de estos días debiendo se marca en rojo. */
-    static final int DIAS_DEUDA_VIEJA = 30;
 
     /** "08/12/2026 (hoy)", "07/12/2026 (ayer)", "23/10/2026 (hace 46 días)". */
     public static String textoAntiguedad(java.time.LocalDate desde, java.time.LocalDate hoy) {

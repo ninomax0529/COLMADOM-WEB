@@ -35,6 +35,13 @@ public interface ConfiguracionService {
      */
     int guardar(Map<Parametro, String> nuevos, String usuario);
 
+    /**
+     * Valida los valores sin guardar nada (cada uno y las reglas entre ellos).
+     *
+     * @throws IllegalArgumentException con el primer problema
+     */
+    void validar(Map<Parametro, String> nuevos);
+
     /** Los últimos cambios, del más reciente al más viejo. */
     List<ParametroSistemaHistorial> historial();
 }

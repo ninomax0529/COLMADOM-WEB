@@ -359,7 +359,13 @@ public class ConfiguracionView extends VerticalLayout {
         Map<Parametro, String> m = new LinkedHashMap<>();
         campos.forEach((p, c) -> {
             String v = c.leer.get();
-            if (!Objects.equals(v, configuracion.valor(p))) {
+            String limpio;
+            try {
+                limpio = p.normalizar(v); // 18.00 = 18: no es un cambio
+            } catch (IllegalArgumentException ex) {
+                limpio = v; // no válido: cuenta como cambio y el aviso sale al guardar
+            }
+            if (!Objects.equals(limpio, configuracion.valor(p))) {
                 m.put(p, v);
             }
         });
@@ -398,7 +404,7 @@ public class ConfiguracionView extends VerticalLayout {
         try {
             // Se valida todo antes de guardar nada
             Map<Parametro, String> parametros = cambiosEnPantalla();
-            parametros.forEach(Parametro::normalizar);
+            configuracion.validar(parametros);
             boolean empresaCambio = cambiosEmpresa() > 0;
             if (empresaCambio) {
                 empresaEnPantalla().normalizado();
@@ -482,6 +488,7 @@ public class ConfiguracionView extends VerticalLayout {
         return switch (g) {
             case EMPRESA -> VaadinIcon.BUILDING;
             case VENTAS -> VaadinIcon.CART;
+            case DELIVERY -> VaadinIcon.TRUCK;
             case INVENTARIO -> VaadinIcon.PACKAGE;
             case IMPRESION -> VaadinIcon.PRINT;
             case SEGURIDAD -> VaadinIcon.LOCK;

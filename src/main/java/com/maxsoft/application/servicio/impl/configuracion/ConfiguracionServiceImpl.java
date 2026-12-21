@@ -6,6 +6,7 @@ import com.maxsoft.application.modelo.ParametroSistemaHistorial;
 import com.maxsoft.application.repo.ParametroSistemaHistorialRepo;
 import com.maxsoft.application.repo.ParametroSistemaRepo;
 import com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService;
+import com.maxsoft.application.util.CalculoFacturaUtil;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -14,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,10 +88,30 @@ public class ConfiguracionServiceImpl implements ConfiguracionService {
                 if (c == null) {
                     c = leer();
                     cache = c;
+                    aplicarEstaticos(c);
                 }
             }
         }
         return c;
+    }
+
+    /**
+     * Los valores que usan las utilidades estáticas (cálculo de la factura),
+     * que no pueden pedirle la configuración a Spring.
+     */
+    private static void aplicarEstaticos(Map<Parametro, ParametroSistema> filas) {
+        Parametro p = Parametro.VENTA_ITBIS_POR_DEFECTO;
+        CalculoFacturaUtil.setItbisPorDefecto(new BigDecimal(vigente(p, filas.get(p))));
+    }
+
+    /** Al arrancar se carga la configuración, para que el ITBIS por defecto ya valga en la primera venta. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void alIniciar() {
+        try {
+            guardadas();
+        } catch (RuntimeException ex) {
+            log.error("No se pudo cargar la configuración al iniciar; se usan los valores por defecto", ex);
+        }
     }
 
     private Map<Parametro, ParametroSistema> leer() {
@@ -110,10 +133,7 @@ public class ConfiguracionServiceImpl implements ConfiguracionService {
     @Override
     @Transactional
     public synchronized int guardar(Map<Parametro, String> nuevos, String usuario) {
-        Map<Parametro, String> actuales = new EnumMap<>(Parametro.class);
-        for (Parametro p : Parametro.values()) {
-            actuales.put(p, valor(p));
-        }
+        Map<Parametro, String> actuales = actuales();
         Map<Parametro, String> cambios = cambios(actuales, nuevos);
         if (cambios.isEmpty()) {
             return 0;
@@ -135,6 +155,7 @@ public class ConfiguracionServiceImpl implements ConfiguracionService {
             historialRepo.save(new ParametroSistemaHistorial(p.name(), actuales.get(p), nuevo, usuario, ahora));
         }
         cache = null; // se vuelve a leer con los valores nuevos
+        guardadas();
         log.info("Configuración: {} cambiado(s) por {}: {}", cambios.size(), usuario, cambios.keySet());
         return cambios.size();
     }
@@ -153,7 +174,26 @@ public class ConfiguracionServiceImpl implements ConfiguracionService {
                 cambios.put(e.getKey(), limpio);
             }
         }
+        // Reglas entre parámetros, con lo que quedaría vigente
+        Map<Parametro, String> quedarian = new EnumMap<>(Parametro.class);
+        for (Parametro p : Parametro.values()) {
+            quedarian.put(p, cambios.getOrDefault(p, actuales.getOrDefault(p, p.getPorDefecto())));
+        }
+        Parametro.validarConjunto(quedarian);
         return cambios;
+    }
+
+    @Override
+    public void validar(Map<Parametro, String> nuevos) {
+        cambios(actuales(), nuevos);
+    }
+
+    private Map<Parametro, String> actuales() {
+        Map<Parametro, String> actuales = new EnumMap<>(Parametro.class);
+        for (Parametro p : Parametro.values()) {
+            actuales.put(p, valor(p));
+        }
+        return actuales;
     }
 
     @Override

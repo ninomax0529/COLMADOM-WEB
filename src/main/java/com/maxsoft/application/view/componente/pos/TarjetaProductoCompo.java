@@ -38,9 +38,9 @@ public class TarjetaProductoCompo extends VerticalLayout {
     private final List<ArticuloEmpaque> presentaciones;
     private ArticuloEmpaque seleccionada;
 
-    /** Por debajo de esto (si el artículo no tiene mínimo) se avisa "poco". */
-    private static final BigDecimal POCO_POR_DEFECTO = new BigDecimal("5");
     private static final String COLOR_POCO = "#c2410c";
+    /** Por debajo de esto (si el artículo no tiene mínimo) se avisa "poco" (Configuración). */
+    private final BigDecimal pocoPorDefecto;
 
     private final Span priceLabel = new Span();
     private final Span existenciaLabel = new Span();
@@ -59,8 +59,10 @@ public class TarjetaProductoCompo extends VerticalLayout {
             BiConsumer<ArticuloEmpaque, BigDecimal> onCantidadChanged,
             BiConsumer<ArticuloEmpaque, Boolean> onVentaPorMontoRequested,
             Function<Integer, BigDecimal> existenciaDeArticulo,
-            Function<Integer, InventarioService.EstadoMostrador> estadoDeArticulo
+            Function<Integer, InventarioService.EstadoMostrador> estadoDeArticulo,
+            BigDecimal pocoPorDefecto
     ) {
+        this.pocoPorDefecto = pocoPorDefecto;
         this.existenciaDeArticulo = existenciaDeArticulo;
         this.estadoDeArticulo = estadoDeArticulo;
         this.presentaciones = new ArrayList<>(presentacionesArticulo);
@@ -348,7 +350,7 @@ public class TarjetaProductoCompo extends VerticalLayout {
         } else if (articulo.getMinimo() != null && articulo.getMinimo().signum() > 0) {
             minimo = articulo.getMinimo();
         } else {
-            minimo = POCO_POR_DEFECTO;
+            minimo = pocoPorDefecto;
         }
 
         // Mostrador en su mínimo (o agotado) y hay en otro almacén: se dice

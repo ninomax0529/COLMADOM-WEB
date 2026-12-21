@@ -48,6 +48,28 @@ class ConfiguracionServiceImplTest {
     }
 
     @Test
+    void rojoDebeSerMayorQueAmarillo() {
+        Map<Parametro, String> actuales = new EnumMap<>(Parametro.class);
+        Map<Parametro, String> nuevos = new EnumMap<>(Parametro.class);
+        nuevos.put(Parametro.DELIVERY_MINUTOS_AMARILLO, "40"); // igual al rojo por defecto
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> ConfiguracionServiceImpl.cambios(actuales, nuevos));
+        assertTrue(ex.getMessage().contains("mayor"), ex.getMessage());
+
+        nuevos.put(Parametro.DELIVERY_MINUTOS_ROJO, "60");
+        assertEquals(Map.of(Parametro.DELIVERY_MINUTOS_AMARILLO, "40", Parametro.DELIVERY_MINUTOS_ROJO, "60"),
+                ConfiguracionServiceImpl.cambios(actuales, nuevos));
+    }
+
+    @Test
+    void decimalesSeNormalizan() {
+        assertEquals("18", Parametro.VENTA_ITBIS_POR_DEFECTO.normalizar("18.00"));
+        assertEquals("16.5", Parametro.VENTA_ITBIS_POR_DEFECTO.normalizar("16.50"));
+        assertThrows(IllegalArgumentException.class, () -> Parametro.VENTA_ITBIS_POR_DEFECTO.normalizar("0"));
+        assertEquals("0", Parametro.POS_EXISTENCIA_POCA.normalizar("0.00"));
+    }
+
+    @Test
     void valorGuardadoNoValidoVuelveAlPorDefecto() {
         ParametroSistema fila = new ParametroSistema(Parametro.POS_MAS_VENDIDOS_MAXIMO.name());
         fila.setValor("1");

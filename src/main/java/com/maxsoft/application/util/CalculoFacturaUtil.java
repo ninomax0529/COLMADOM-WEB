@@ -15,24 +15,40 @@ public final class CalculoFacturaUtil {
         // Constructor privado para evitar instancias (Clase de Utilidad)
     }
 
-    /** Tasa de ITBIS cuando el artículo no tiene una propia. */
-    public static final BigDecimal ITBIS_DEFECTO = BigDecimal.valueOf(18);
+    /** Tasa de ITBIS por defecto mientras la configuración no diga otra. */
+    public static final BigDecimal ITBIS_INICIAL = BigDecimal.valueOf(18);
+
+    /**
+     * Tasa de ITBIS cuando el artículo no tiene una propia. La pone la
+     * configuración (parámetro VENTA_ITBIS_POR_DEFECTO) al cargar o guardar.
+     */
+    private static volatile BigDecimal itbisPorDefecto = ITBIS_INICIAL;
 
     private static final BigDecimal CIEN = BigDecimal.valueOf(100);
 
+    /** Tasa de ITBIS (%) para artículos gravados sin tasa propia y para los artículos nuevos. */
+    public static BigDecimal itbisPorDefecto() {
+        return itbisPorDefecto;
+    }
+
+    /** Solo la configuración la cambia. */
+    public static void setItbisPorDefecto(BigDecimal tasa) {
+        itbisPorDefecto = tasa != null && tasa.signum() > 0 ? tasa : ITBIS_INICIAL;
+    }
+
     /**
      * Tasa de ITBIS (%) del artículo: 0 si está exento; si no, su
-     * itbis_gravado o, si no tiene, el 18 %.
+     * itbis_gravado o, si no tiene, la tasa por defecto (18 % si no se cambió).
      */
     public static BigDecimal tasaItbis(com.maxsoft.application.modelo.Articulo articulo) {
         if (articulo == null) {
-            return ITBIS_DEFECTO;
+            return itbisPorDefecto;
         }
         if (articulo.getExentoItbis()) {
             return BigDecimal.ZERO;
         }
         BigDecimal propia = articulo.getItbisGravado();
-        return propia != null && propia.signum() > 0 ? propia : ITBIS_DEFECTO;
+        return propia != null && propia.signum() > 0 ? propia : itbisPorDefecto;
     }
 
     /**

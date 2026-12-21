@@ -31,7 +31,30 @@ public enum Parametro {
             "El catálogo del POS ordena y elige los «Más vendidos» según las ventas de estos últimos días."),
     POS_MAS_VENDIDOS_MAXIMO(GrupoParametro.VENTAS, Tipo.ENTERO, "40", "5", "200",
             "Cantidad de «Más vendidos»",
-            "Cuántos artículos muestra el POS en «Más vendidos», la vista con que abre el catálogo.");
+            "Cuántos artículos muestra el POS en «Más vendidos», la vista con que abre el catálogo."),
+    VENTA_ITBIS_POR_DEFECTO(GrupoParametro.VENTAS, Tipo.DECIMAL, "18", "1", "30",
+            "Tasa de ITBIS por defecto (%)",
+            "Se cobra en los artículos gravados que no tienen tasa propia y es la que se propone al crear"
+            + " un artículo. No cambia la tasa de los artículos que ya tienen una."),
+    POS_DIAS_DEUDA_VIEJA(GrupoParametro.VENTAS, Tipo.ENTERO, "30", "1", "365",
+            "Días para considerar vieja una deuda",
+            "Al fiar en el POS, si el cliente debe desde hace más de estos días, «Debe desde» sale en rojo."),
+    POS_EXISTENCIA_POCA(GrupoParametro.VENTAS, Tipo.DECIMAL, "5", "0", "1000",
+            "Existencia «poca» por defecto",
+            "La tarjeta del POS avisa en naranja cuando queda esta cantidad o menos. Solo se usa si ni el"
+            + " mostrador ni el artículo tienen mínimo."),
+
+    // ---------------------------------------------------------------- Delivery
+    DELIVERY_MINUTOS_AMARILLO(GrupoParametro.DELIVERY, Tipo.ENTERO, "20", "1", "600",
+            "Minutos para pasar a amarillo",
+            "En el Monitor de Deliveries, un pedido en la calle se pone amarillo desde estos minutos."),
+    DELIVERY_MINUTOS_ROJO(GrupoParametro.DELIVERY, Tipo.ENTERO, "40", "2", "600",
+            "Minutos para pasar a rojo",
+            "Desde estos minutos el pedido se pone rojo y el monitor avisa con sonido. Debe ser mayor que"
+            + " los de amarillo."),
+    DELIVERY_MINUTOS_ALERTA_LIQUIDACION(GrupoParametro.DELIVERY, Tipo.ENTERO, "60", "1", "1440",
+            "Minutos de alerta al liquidar",
+            "En la liquidación de motoristas, el tiempo en ruta de un pedido sale en rojo desde estos minutos.");
 
     /** Cómo se escribe y valida el valor. */
     public enum Tipo {
@@ -132,6 +155,20 @@ public enum Parametro {
                 }
                 return v;
             }
+        }
+    }
+
+    /**
+     * Reglas entre parámetros, sobre los valores que quedarían vigentes.
+     *
+     * @throws IllegalArgumentException con el mensaje para el usuario
+     */
+    public static void validarConjunto(java.util.Map<Parametro, String> vigentes) {
+        long amarillo = Long.parseLong(vigentes.get(DELIVERY_MINUTOS_AMARILLO));
+        long rojo = Long.parseLong(vigentes.get(DELIVERY_MINUTOS_ROJO));
+        if (rojo <= amarillo) {
+            throw new IllegalArgumentException(DELIVERY_MINUTOS_ROJO.nombre + " (" + rojo + ") debe ser mayor que "
+                    + DELIVERY_MINUTOS_AMARILLO.nombre.toLowerCase() + " (" + amarillo + ").");
         }
     }
 

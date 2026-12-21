@@ -303,7 +303,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             if (Boolean.TRUE.equals(e.getValue())) {
                 txtTasaItbis.setValue(BigDecimal.ZERO);
             } else if (txtTasaItbis.getValue() == null || txtTasaItbis.getValue().signum() == 0) {
-                txtTasaItbis.setValue(com.maxsoft.application.util.CalculoFacturaUtil.ITBIS_DEFECTO);
+                txtTasaItbis.setValue(com.maxsoft.application.util.CalculoFacturaUtil.itbisPorDefecto());
             }
         });
         HorizontalLayout hbItbis = new HorizontalLayout(chkExentoItbis, txtTasaItbis);
@@ -334,7 +334,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                 Articulo::getItbisGravado,
                 (a, v) -> a.setItbisGravado(a.getExentoItbis() ? BigDecimal.ZERO
                         : (v != null && v.signum() > 0 ? v
-                        : com.maxsoft.application.util.CalculoFacturaUtil.ITBIS_DEFECTO)));
+                        : com.maxsoft.application.util.CalculoFacturaUtil.itbisPorDefecto())));
 
         binder.bind(txtCodigo, Articulo::getCodigo, Articulo::setCodigo);
         binder.bind(txtDescripcion, Articulo::getDescripcion, Articulo::setDescripcion);
@@ -762,7 +762,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             articulo.setPerecedero(false);
         }
         if (articulo.getItbisGravado() == null) {
-            articulo.setItbisGravado(com.maxsoft.application.util.CalculoFacturaUtil.ITBIS_DEFECTO);
+            articulo.setItbisGravado(com.maxsoft.application.util.CalculoFacturaUtil.itbisPorDefecto());
         }
 
     }
@@ -1365,7 +1365,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         txtTasaItbis.setEnabled(!articulo.getExentoItbis());
         if (!articulo.getExentoItbis() && articulo.getItbisGravado() == null) {
             // Artículo viejo sin tasa: se muestra la tasa con que vende el POS
-            txtTasaItbis.setValue(com.maxsoft.application.util.CalculoFacturaUtil.ITBIS_DEFECTO);
+            txtTasaItbis.setValue(com.maxsoft.application.util.CalculoFacturaUtil.itbisPorDefecto());
         }
         actualizarEstadoCamposInventario();
         actualizarEstadoCamposCompra();

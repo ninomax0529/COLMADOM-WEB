@@ -836,7 +836,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 inventarioService,
                 this::usuario,
                 configuracion.entero(com.maxsoft.application.enums.Parametro.POS_MAS_VENDIDOS_DIAS),
-                configuracion.entero(com.maxsoft.application.enums.Parametro.POS_MAS_VENDIDOS_MAXIMO)
+                configuracion.entero(com.maxsoft.application.enums.Parametro.POS_MAS_VENDIDOS_MAXIMO),
+                configuracion.decimal(com.maxsoft.application.enums.Parametro.POS_EXISTENCIA_POCA)
         );
 
         // El foco del POS (después de cada venta, cada diálogo, cada cambio de
@@ -2410,6 +2411,11 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                     log.warn("No se pudo leer desde cuándo debe el cliente {}", cliente.getCodigo(), ex);
                     return null;
                 }
+            }
+
+            @Override
+            public int diasDeudaVieja() {
+                return configuracion.entero(com.maxsoft.application.enums.Parametro.POS_DIAS_DEUDA_VIEJA);
             }
 
             @Override

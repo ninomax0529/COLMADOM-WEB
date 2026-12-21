@@ -4,6 +4,7 @@ package com.maxsoft.application.enums;
 public enum GrupoParametro {
     EMPRESA("Empresa", 2),
     VENTAS("Ventas / POS", 3),
+    DELIVERY("Delivery", 3),
     INVENTARIO("Inventario", 4),
     IMPRESION("Impresión y fotos", 5),
     SEGURIDAD("Seguridad", 5);
