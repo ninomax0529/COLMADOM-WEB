@@ -133,7 +133,8 @@ public class OrdenDeCompra implements Serializable {
     @JoinColumn(name = "tipo_compra", referencedColumnName = "codigo")
     @ManyToOne
     private TipoCompra tipoCompra;
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "ordenDeCompra" ,    fetch = FetchType.EAGER) // Cambiar Lazy por EAGER)
+    // LAZY: la consulta usa un resumen y, para recibir o imprimir, la orden se carga con su detalle (conDetalle)
+    @OneToMany(cascade = CascadeType.ALL, mappedBy = "ordenDeCompra", fetch = FetchType.LAZY)
     private Collection<DetalleOrdendeDeCompra> detalleOrdendeDeCompraCollection;
     @OneToMany(mappedBy = "ordenCompra")
     private Collection<RecepcionMercancia> recepcionMercanciaCollection;

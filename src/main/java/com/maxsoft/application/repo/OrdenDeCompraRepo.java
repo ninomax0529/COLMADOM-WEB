@@ -39,6 +39,20 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
             @org.springframework.data.repository.query.Param("hasta") java.util.Date hasta);
 
     /**
+     * Resumen de las órdenes con fecha en [desde, hasta) (null = sin límite) para
+     * la consulta: una sola consulta, sin cargar el detalle de cada orden.
+     */
+    @Query("SELECT new com.maxsoft.application.dto.OrdenCompraResumenDTO(o.codigo, o.numero, p.codigo,"
+            + " COALESCE(p.nombre, o.nombreProveedor), o.fecha, o.fechaDeEntrega, o.estado, o.completada,"
+            + " o.anulada, o.comentario, o.subtotal, o.totalItbis, o.total)"
+            + " FROM OrdenDeCompra o LEFT JOIN o.proveedor p"
+            + " WHERE (:desde IS NULL OR o.fecha >= :desde) AND (:hasta IS NULL OR o.fecha < :hasta)"
+            + " ORDER BY o.fecha DESC, o.codigo DESC")
+    List<com.maxsoft.application.dto.OrdenCompraResumenDTO> resumenEntre(
+            @org.springframework.data.repository.query.Param("desde") java.util.Date desde,
+            @org.springframework.data.repository.query.Param("hasta") java.util.Date hasta);
+
+    /**
      * Órdenes con algo por recibir (PENDIENTE o PARCIAL: a una recibida en
      * parte todavía le queda mercancía), en una sola consulta y sin cargar el
      * detalle (que es EAGER: cargar las entidades traía cada línea con su

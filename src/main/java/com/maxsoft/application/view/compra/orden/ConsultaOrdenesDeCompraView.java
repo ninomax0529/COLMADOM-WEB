@@ -1,29 +1,28 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.maxsoft.application.view.compra.orden;
 
+import com.maxsoft.application.dto.OrdenCompraResumenDTO;
+import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.DetalleOrdendeDeCompra;
-import com.maxsoft.application.modelo.OrdenDeCompra;
 import com.maxsoft.application.modelo.Proveedor;
+import com.maxsoft.application.seguridad.AccesoVista;
+import com.maxsoft.application.seguridad.RequierePermiso;
 import com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService;
 import com.maxsoft.application.servicio.interfaces.compra.ProveedorService;
+import com.maxsoft.application.util.ClaseUtil;
 import com.maxsoft.application.view.componente.EstiloConsulta;
 import com.maxsoft.application.view.componente.ToolBarBotonera;
-import com.vaadin.flow.component.html.Div;
-
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
-import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.datepicker.DatePicker;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
-import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.grid.dataview.GridListDataView;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.IFrame;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -32,44 +31,53 @@ import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.tabs.TabSheet;
+import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
-
+import com.vaadin.flow.server.StreamResource;
+import jakarta.annotation.security.PermitAll;
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-@com.maxsoft.application.seguridad.RequierePermiso({com.maxsoft.application.enums.Permiso.COMPRA_ORDENES, com.maxsoft.application.enums.Permiso.COMPRA_CONSULTAR})
-@jakarta.annotation.security.PermitAll
+/**
+ * Consulta de órdenes de compra. La lista es un resumen (sin el detalle de
+ * cada orden); el detalle se carga al abrir una orden. Cada orden se puede
+ * imprimir en PDF para enviarla al suplidor.
+ */
+@RequierePermiso({Permiso.COMPRA_ORDENES, Permiso.COMPRA_CONSULTAR})
+@PermitAll
 @Route(value = "compra/consultaorden")
 @PageTitle("Consulta de Órdenes de Compra")
 public class ConsultaOrdenesDeCompraView extends VerticalLayout {
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ConsultaOrdenesDeCompraView.class);
 
+    private static final Logger log = LoggerFactory.getLogger(ConsultaOrdenesDeCompraView.class);
+    private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
 
     private final OrdenDeCompraService ordenCompraService;
-    private final ProveedorService proveedorService;
 
-    private final Grid<OrdenDeCompra> grid = new Grid<>(OrdenDeCompra.class, false);
-    private final Grid<DetalleOrdendeDeCompra> gridDetalle = new Grid<>(DetalleOrdendeDeCompra.class, false);
-    ToolBarBotonera botonera = new ToolBarBotonera(true, false, false);
+    private final Grid<OrdenCompraResumenDTO> grid = new Grid<>();
+    private final Grid<DetalleOrdendeDeCompra> gridDetalle = new Grid<>();
+    private final ToolBarBotonera botonera = new ToolBarBotonera(true, false, false);
 
-    // Componentes de Filtro
+    // Filtros
     private final TextField txtBuscar = new TextField();
     private final ComboBox<Proveedor> cbSuplidor = new ComboBox<>("Suplidor / Proveedor");
     private final ComboBox<String> cbEstado = new ComboBox<>("Estado");
     private final DatePicker dtDesde = new DatePicker("Fecha Desde");
     private final DatePicker dtHasta = new DatePicker("Fecha Hasta");
-
     private final Button btnFiltrar = new Button("Buscar", VaadinIcon.SEARCH.create());
     private final Button btnLimpiar = new Button("Limpiar", VaadinIcon.REFRESH.create());
 
@@ -77,20 +85,24 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     private final Div cabeceraDetalle = new Div();
     private final Div tarjetasDetalle = new Div();
 
-    List<OrdenDeCompra> listaOrdenes = new ArrayList<>();
-    List<DetalleOrdendeDeCompra> listDet = new ArrayList<>();
-
-    private GridListDataView<OrdenDeCompra> dataViewOrdenes;
+    private final List<OrdenCompraResumenDTO> listaOrdenes = new ArrayList<>();
+    private List<DetalleOrdendeDeCompra> listDet = new ArrayList<>();
+    private GridListDataView<OrdenCompraResumenDTO> dataViewOrdenes;
+    /** La orden mostrada en el detalle está anulada. */
+    private boolean detalleAnulado;
 
     private final SimpleDateFormat df = new SimpleDateFormat("dd/MM/yyyy");
 
     // Columnas con pie (totales)
-    private Grid.Column<OrdenDeCompra> colNumero;
-    private Grid.Column<OrdenDeCompra> colSubtotal;
-    private Grid.Column<OrdenDeCompra> colItbis;
-    private Grid.Column<OrdenDeCompra> colTotal;
+    private Grid.Column<OrdenCompraResumenDTO> colNumero;
+    private Grid.Column<OrdenCompraResumenDTO> colSubtotal;
+    private Grid.Column<OrdenCompraResumenDTO> colItbis;
+    private Grid.Column<OrdenCompraResumenDTO> colTotal;
 
     private Grid.Column<DetalleOrdendeDeCompra> colDescripcion;
+    private Grid.Column<DetalleOrdendeDeCompra> colDetCantidad;
+    private Grid.Column<DetalleOrdendeDeCompra> colDetRecibida;
+    private Grid.Column<DetalleOrdendeDeCompra> colDetPendiente;
     private Grid.Column<DetalleOrdendeDeCompra> colDetSubtotal;
     private Grid.Column<DetalleOrdendeDeCompra> colDetItbis;
     private Grid.Column<DetalleOrdendeDeCompra> colDetTotal;
@@ -98,7 +110,6 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     public ConsultaOrdenesDeCompraView(OrdenDeCompraService ordenCompraService,
             ProveedorService proveedorService) {
         this.ordenCompraService = ordenCompraService;
-        this.proveedorService = proveedorService;
 
         setSizeFull();
         setSpacing(false);
@@ -106,7 +117,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         tabs.setSizeFull();
         EstiloConsulta.aplicarVista(this, tabs);
 
-        configurarFiltros();
+        configurarFiltros(proveedorService);
         configurarGrid();
         configurarGridDetalle();
 
@@ -115,7 +126,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                 EstiloConsulta.panelDetalle(cabeceraDetalle, tarjetasDetalle, gridDetalle));
 
         botonera.getNuevo().addClickListener(e -> UI.getCurrent().navigate(OrdenDeCompraView.class));
-        botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES));
+        botonera.getNuevo().setVisible(AccesoVista.tienePermiso(Permiso.COMPRA_ORDENES));
 
         grid.addItemDoubleClickListener(c -> {
             if (c.getItem() != null) {
@@ -135,25 +146,27 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     // ============================================================
     // FILTROS
     // ============================================================
-    private void configurarFiltros() {
+    private void configurarFiltros(ProveedorService proveedorService) {
 
         txtBuscar.setWidth("260px");
-        txtBuscar.setPlaceholder("Filtrar por número u observación...");
+        txtBuscar.setPlaceholder("Filtrar por número, suplidor u observación...");
         txtBuscar.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
         txtBuscar.setClearButtonVisible(true);
         txtBuscar.setValueChangeMode(ValueChangeMode.LAZY);
-        txtBuscar.addValueChangeListener(e -> aplicarFiltroTexto());
+        txtBuscar.addValueChangeListener(e -> aplicarFiltroEnPantalla());
 
         cbSuplidor.setItems(proveedorService.getLista());
         cbSuplidor.setItemLabelGenerator(s -> s.getRnc() != null ? s.getNombre() + " (" + s.getRnc() + ")" : s.getNombre());
         cbSuplidor.setPlaceholder("Todos los suplidores");
         cbSuplidor.setClearButtonVisible(true);
+        cbSuplidor.addValueChangeListener(e -> aplicarFiltroEnPantalla());
 
         cbEstado.setItems("TODOS", "PENDIENTE", "PARCIAL", "COMPLETADA", "ANULADA");
         cbEstado.setValue("TODOS");
         cbEstado.setAllowCustomValue(false);
+        cbEstado.addValueChangeListener(e -> aplicarFiltroEnPantalla());
 
-        // Rango por defecto (Primer día del mes actual hasta hoy)
+        // Rango por defecto: del primer día del mes hasta hoy
         dtDesde.setValue(LocalDate.now().withDayOfMonth(1));
         dtDesde.setClearButtonVisible(true);
         dtHasta.setValue(LocalDate.now());
@@ -173,7 +186,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                 EstiloConsulta.ayuda("Doble clic en una orden para ver su detalle"));
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
-        // Permite que los filtros pasen a otra línea en pantallas angostas
+        // Los filtros pasan a otra línea en pantallas angostas
         barra.getStyle().set("flex-wrap", "wrap");
         return barra;
     }
@@ -191,6 +204,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     // ============================================================
     // CONSULTA
     // ============================================================
+    /** Lee de la base las órdenes del rango de fechas (resumen, sin el detalle). */
     private void aplicarFiltros() {
 
         if (dtDesde.getValue() != null && dtHasta.getValue() != null
@@ -200,138 +214,104 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         }
 
         try {
-            Proveedor suplidorSel = cbSuplidor.getValue();
-            String estadoSel = cbEstado.getValue();
-
-            // Filtrado en memoria sobre el listado del servicio
-            // Solo las del rango de fechas vienen de la base de datos
-            List<OrdenDeCompra> resultado = ordenCompraService.getEntre(dtDesde.getValue(), dtHasta.getValue())
-                    .stream().filter(orden -> {
-
-                // Filtro Suplidor
-                boolean coincideSuplidor = suplidorSel == null
-                        || (orden.getProveedor() != null
-                        && orden.getProveedor().getCodigo().equals(suplidorSel.getCodigo()));
-
-                // Filtro Estado
-                boolean anulada = esAnulada(orden);
-                boolean completada = esCompletada(orden);
-
-                boolean parcial = esParcial(orden);
-
-                boolean coincideEstado = true;
-                if ("PENDIENTE".equals(estadoSel)) {
-                    coincideEstado = !anulada && !completada && !parcial;
-                } else if ("PARCIAL".equals(estadoSel)) {
-                    coincideEstado = parcial;
-                } else if ("COMPLETADA".equals(estadoSel)) {
-                    coincideEstado = completada && !anulada;
-                } else if ("ANULADA".equals(estadoSel)) {
-                    coincideEstado = anulada;
-                }
-
-                // Filtro Rango Fechas
-                boolean coincideFecha = dentroDeRango(aLocalDate(orden.getFecha()));
-
-                return coincideSuplidor && coincideEstado && coincideFecha;
-            })
-                    .sorted(Comparator.comparing(
-                            (OrdenDeCompra o) -> aLocalDate(o.getFecha()),
-                            Comparator.nullsLast(Comparator.reverseOrder())))
-                    .toList();
-
             listaOrdenes.clear();
-            listaOrdenes.addAll(resultado);
+            listaOrdenes.addAll(ordenCompraService.resumenEntre(dtDesde.getValue(), dtHasta.getValue()));
             grid.getDataProvider().refreshAll();
 
-            aplicarFiltroTexto();
+            aplicarFiltroEnPantalla();
             grid.deselectAll();
             limpiarDetalle();
 
-        } catch (Exception ex) {
-            log.error("Error inesperado", ex);
+        } catch (RuntimeException ex) {
+            log.error("Error consultando órdenes de compra", ex);
             mostrarNotificacion("Error consultando órdenes: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
         }
     }
 
-    /**
-     * Filtro de texto en memoria sobre el resultado ya cargado.
-     */
-    private void aplicarFiltroTexto() {
+    /** Suplidor, estado y texto se filtran sobre lo ya leído, sin volver a la base. */
+    private void aplicarFiltroEnPantalla() {
 
         if (dataViewOrdenes == null) {
             return;
         }
-
+        Integer suplidor = cbSuplidor.getValue() != null ? cbSuplidor.getValue().getCodigo() : null;
+        String estado = cbEstado.getValue();
         String term = txtBuscar.getValue() == null ? "" : txtBuscar.getValue().trim().toLowerCase();
 
-        dataViewOrdenes.setFilter(o -> {
-            if (term.isEmpty()) {
-                return true;
-            }
-            boolean matchNum = o.getNumero() != null && o.getNumero().toLowerCase().contains(term);
-            boolean matchCom = o.getComentario() != null && o.getComentario().toLowerCase().contains(term);
-            boolean matchSup = o.getProveedor() != null && o.getProveedor().getNombre() != null
-                    && o.getProveedor().getNombre().toLowerCase().contains(term);
-            return matchNum || matchCom || matchSup;
-        });
+        dataViewOrdenes.setFilter(o -> (suplidor == null || Objects.equals(suplidor, o.proveedorCodigo()))
+                && coincideEstado(o, estado)
+                && (term.isEmpty() || contiene(o.numero(), term) || contiene(o.comentario(), term)
+                || contiene(o.proveedor(), term)));
 
         actualizarTotalesOrdenes();
     }
 
-    /**
-     * Totales del pie sobre lo que se está viendo (excluye anuladas de los
-     * montos, igual que el resumen original).
-     */
-    private void actualizarTotalesOrdenes() {
-
-        List<OrdenDeCompra> visibles = dataViewOrdenes.getItems().toList();
-
-        List<OrdenDeCompra> vigentes = visibles.stream()
-                .filter(o -> !esAnulada(o))
-                .toList();
-
-        colNumero.setFooter("ÓRDENES: " + visibles.size());
-        colSubtotal.setFooter(moneda(vigentes.stream()
-                .map(o -> o.getSubtotal() != null ? o.getSubtotal() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)));
-        colItbis.setFooter(moneda(vigentes.stream()
-                .map(o -> o.getTotalItbis() != null ? o.getTotalItbis() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)));
-        colTotal.setFooter(moneda(vigentes.stream()
-                .map(o -> o.getTotal() != null ? o.getTotal() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)));
+    static boolean coincideEstado(OrdenCompraResumenDTO o, String estado) {
+        if (estado == null) {
+            return true;
+        }
+        return switch (estado) {
+            case "PENDIENTE" -> o.esPendiente();
+            case "PARCIAL" -> o.esParcial();
+            case "COMPLETADA" -> o.esCompletada() && !o.esAnulada();
+            case "ANULADA" -> o.esAnulada();
+            default -> true;
+        };
     }
 
-    private void verDetalle(OrdenDeCompra orden) {
+    private static boolean contiene(String valor, String term) {
+        return valor != null && valor.toLowerCase().contains(term);
+    }
+
+    /** Totales del pie sobre lo que se está viendo (los montos excluyen las anuladas). */
+    private void actualizarTotalesOrdenes() {
+
+        List<OrdenCompraResumenDTO> visibles = dataViewOrdenes.getItems().toList();
+        List<OrdenCompraResumenDTO> vigentes = visibles.stream().filter(o -> !o.esAnulada()).toList();
+
+        colNumero.setFooter("ÓRDENES: " + visibles.size());
+        colSubtotal.setFooter(moneda(suma(vigentes, OrdenCompraResumenDTO::subtotal)));
+        colItbis.setFooter(moneda(suma(vigentes, OrdenCompraResumenDTO::totalItbis)));
+        colTotal.setFooter(moneda(suma(vigentes, OrdenCompraResumenDTO::total)));
+    }
+
+    private static <T> BigDecimal suma(List<T> lista, Function<T, BigDecimal> valor) {
+        return lista.stream().map(valor).map(v -> v != null ? v : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private void verDetalle(OrdenCompraResumenDTO orden) {
         cargarDetalle(orden);
         tabs.setSelectedIndex(1);
     }
 
-    private void cargarDetalle(OrdenDeCompra orden) {
+    private void cargarDetalle(OrdenCompraResumenDTO orden) {
 
-        Collection<DetalleOrdendeDeCompra> detalles = this.ordenCompraService.getDetalle(orden.getCodigo());
+        List<DetalleOrdendeDeCompra> detalles = ordenCompraService.getDetalle(orden.codigo());
 
-        detalleAnulado = esAnulada(orden);
+        detalleAnulado = orden.esAnulada();
         listDet = detalles != null ? new ArrayList<>(detalles) : new ArrayList<>();
         gridDetalle.setItems(listDet);
 
-        String numero = orden.getNumero() != null ? orden.getNumero() : String.valueOf(orden.getCodigo());
+        String numero = orden.numeroVisible();
         EstiloConsulta.renombrarTab(tabs, 1, VaadinIcon.FILE_TEXT_O, "Detalle · Orden " + numero);
+
+        Button imprimir = new Button("Imprimir", VaadinIcon.PRINT.create(), e -> imprimir(orden));
+        imprimir.addThemeVariants(ButtonVariant.LUMO_SMALL);
 
         EstiloConsulta.cabecera(cabeceraDetalle,
                 "Orden de compra " + numero,
-                (orden.getProveedor() != null ? orden.getProveedor().getNombre() : "-")
-                + (orden.getFecha() != null ? "  ·  " + df.format(orden.getFecha()) : "")
-                + (orden.getFechaDeEntrega() != null ? "  ·  Entrega: " + df.format(orden.getFechaDeEntrega()) : "")
-                + (orden.getComentario() != null && !orden.getComentario().isBlank() ? "  ·  " + orden.getComentario() : ""),
-                chipEstado(orden));
+                (orden.proveedor() != null ? orden.proveedor() : "-")
+                + (orden.fecha() != null ? "  ·  " + df.format(orden.fecha()) : "")
+                + (orden.fechaEntrega() != null ? "  ·  Entrega: " + df.format(orden.fechaEntrega()) : "")
+                + (orden.comentario() != null && !orden.comentario().isBlank() ? "  ·  " + orden.comentario() : ""),
+                chipEstado(orden), imprimir);
 
         tarjetasDetalle.removeAll();
         tarjetasDetalle.add(
-                EstiloConsulta.tarjeta("SubTotal", orden.getSubtotal(), "fv-tarjeta-total", VaadinIcon.CART),
-                EstiloConsulta.tarjeta("ITBIS", orden.getTotalItbis(), "fv-tarjeta-total", VaadinIcon.INVOICE),
-                EstiloConsulta.tarjeta("Total", orden.getTotal(), "fv-tarjeta-pagado", VaadinIcon.MONEY));
+                EstiloConsulta.tarjeta("SubTotal", orden.subtotal(), "fv-tarjeta-total", VaadinIcon.CART),
+                EstiloConsulta.tarjeta("ITBIS", orden.totalItbis(), "fv-tarjeta-total", VaadinIcon.INVOICE),
+                EstiloConsulta.tarjeta("Total", orden.total(), "fv-tarjeta-pagado", VaadinIcon.MONEY));
 
         actualizarTotalesDetalle();
     }
@@ -353,22 +333,14 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     private void actualizarTotalesDetalle() {
 
         colDescripcion.setFooter("ARTÍCULOS: " + listDet.size());
-        colDetCantidad.setFooter(cant(listDet.stream()
-                .map(d -> d.getCantidad() != null ? d.getCantidad() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)));
-        colDetRecibida.setFooter(cant(listDet.stream().map(this::recibida).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        colDetCantidad.setFooter(cant(suma(listDet, DetalleOrdendeDeCompra::getCantidad)));
+        colDetRecibida.setFooter(cant(suma(listDet, ConsultaOrdenesDeCompraView::recibida)));
         // En una orden anulada lo que faltaba ya no se recibirá
         colDetPendiente.setFooter(detalleAnulado ? "0 (anulada)"
-                : cant(listDet.stream().map(this::pendiente).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        colDetSubtotal.setFooter(moneda(listDet.stream()
-                .map(d -> d.getSubTotal() != null ? d.getSubTotal() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)));
-        colDetItbis.setFooter(moneda(listDet.stream()
-                .map(d -> d.getItbis() != null ? d.getItbis() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)));
-        colDetTotal.setFooter(moneda(listDet.stream()
-                .map(d -> d.getTotal() != null ? d.getTotal() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)));
+                : cant(suma(listDet, ConsultaOrdenesDeCompraView::pendiente)));
+        colDetSubtotal.setFooter(moneda(suma(listDet, DetalleOrdendeDeCompra::getSubTotal)));
+        colDetItbis.setFooter(moneda(suma(listDet, DetalleOrdendeDeCompra::getItbis)));
+        colDetTotal.setFooter(moneda(suma(listDet, DetalleOrdendeDeCompra::getTotal)));
     }
 
     // ============================================================
@@ -377,75 +349,51 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     private void configurarGrid() {
 
         EstiloConsulta.aplicarGrid(grid);
-        grid.setPartNameGenerator(o -> esAnulada(o) ? "fv-fila-anulada" : null);
+        grid.setPartNameGenerator(o -> o.esAnulada() ? "fv-fila-anulada" : null);
 
-        colNumero = grid.addColumn(OrdenDeCompra::getNumero)
-                .setHeader("Número")
-                .setKey("numero")
-                .setFooter("ÓRDENES:");
+        colNumero = grid.addColumn(OrdenCompraResumenDTO::numeroVisible)
+                .setHeader("Número").setKey("numero").setFooter("ÓRDENES:")
+                .setComparator(Comparator.comparing(OrdenCompraResumenDTO::codigo));
 
-        grid.addColumn(o -> o.getProveedor() != null ? o.getProveedor().getNombre() : "-")
-                .setHeader("Suplidor")
-                .setKey("suplidor")
-                .setFlexGrow(2);
+        grid.addColumn(o -> o.proveedor() != null ? o.proveedor() : "-")
+                .setHeader("Suplidor").setKey("suplidor").setFlexGrow(2);
 
-        grid.addColumn(o -> o.getFecha() != null ? df.format(o.getFecha()) : "-")
-                .setHeader("Fecha")
-                .setKey("fecha")
-                .setComparator(Comparator.comparing(
-                        (OrdenDeCompra o) -> o.getFecha(),
+        grid.addColumn(o -> o.fecha() != null ? df.format(o.fecha()) : "-")
+                .setHeader("Fecha").setKey("fecha")
+                .setComparator(Comparator.comparing(OrdenCompraResumenDTO::fecha,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
-        grid.addColumn(o -> o.getFechaDeEntrega() != null ? df.format(o.getFechaDeEntrega()) : "-")
-                .setHeader("F. Entrega")
-                .setKey("fechaEntrega")
-                .setComparator(Comparator.comparing(
-                        (OrdenDeCompra o) -> o.getFechaDeEntrega(),
+        grid.addColumn(o -> o.fechaEntrega() != null ? df.format(o.fechaEntrega()) : "-")
+                .setHeader("F. Entrega").setKey("fechaEntrega")
+                .setComparator(Comparator.comparing(OrdenCompraResumenDTO::fechaEntrega,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
         grid.addComponentColumn(this::chipEstado).setHeader("Estado").setKey("estado");
 
-        colSubtotal = EstiloConsulta.monto(grid.addColumn(o -> moneda(o.getSubtotal())))
-                .setHeader("SubTotal")
-                .setKey("subtotal")
-                .setComparator(Comparator.comparing(
-                        (OrdenDeCompra o) -> o.getSubtotal(),
-                        Comparator.nullsLast(Comparator.naturalOrder())));
+        colSubtotal = columnaMonto("SubTotal", "subtotal", OrdenCompraResumenDTO::subtotal);
+        colItbis = columnaMonto("ITBIS", "itbis", OrdenCompraResumenDTO::totalItbis);
+        colTotal = columnaMonto("Total", "total", OrdenCompraResumenDTO::total);
 
-        colItbis = EstiloConsulta.monto(grid.addColumn(o -> moneda(o.getTotalItbis())))
-                .setHeader("ITBIS")
-                .setKey("itbis")
-                .setComparator(Comparator.comparing(
-                        (OrdenDeCompra o) -> o.getTotalItbis(),
-                        Comparator.nullsLast(Comparator.naturalOrder())));
-
-        colTotal = EstiloConsulta.monto(grid.addColumn(o -> moneda(o.getTotal())))
-                .setHeader("Total")
-                .setKey("total")
-                .setComparator(Comparator.comparing(
-                        (OrdenDeCompra o) -> o.getTotal(),
-                        Comparator.nullsLast(Comparator.naturalOrder())));
-
-        // Columna Botones de Acción
+        boolean puedeAnular = AccesoVista.tienePermiso(Permiso.COMPRA_ORDENES);
         grid.addColumn(new ComponentRenderer<>(orden -> {
-            HorizontalLayout acciones = new HorizontalLayout();
+            Button btnVer = new Button(VaadinIcon.EYE.create(), e -> verDetalle(orden));
+            btnVer.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            btnVer.setTooltipText("Ver detalle de la orden");
 
-            // (Antes navegaba a una ruta inexistente)
-            Button btnEditar = new Button(VaadinIcon.EYE.create(), e -> verDetalle(orden));
-            btnEditar.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
-            btnEditar.setTooltipText("Ver detalle de la orden");
+            Button btnImprimir = new Button(VaadinIcon.PRINT.create(), e -> imprimir(orden));
+            btnImprimir.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            btnImprimir.setTooltipText("Imprimir / PDF para el suplidor");
 
-            // Anular: una orden ya recibida (completada) no se anula aquí
+            // Una orden ya recibida completa no se anula aquí (se anula la recepción)
             Button btnAnular = new Button(VaadinIcon.BAN.create(), e -> confirmarAnulacion(orden));
-            btnAnular.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES));
+            btnAnular.setVisible(puedeAnular);
             btnAnular.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY_INLINE);
-            btnAnular.setEnabled(!esAnulada(orden) && !esCompletada(orden));
-            btnAnular.setTooltipText(esCompletada(orden)
+            btnAnular.setEnabled(!orden.esAnulada() && !orden.esCompletada());
+            btnAnular.setTooltipText(orden.esCompletada()
                     ? "La orden ya fue recibida: anule la recepción de mercancía"
                     : "Anular orden");
 
-            acciones.add(btnEditar, btnAnular);
-            return acciones;
+            return new HorizontalLayout(btnVer, btnImprimir, btnAnular);
         })).setHeader("Acciones").setKey("acciones").setSortable(false);
 
         grid.getColumns().forEach(col -> col.setAutoWidth(true));
@@ -454,23 +402,23 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         grid.setSizeFull();
     }
 
-    private Grid.Column<DetalleOrdendeDeCompra> colDetCantidad;
-    private Grid.Column<DetalleOrdendeDeCompra> colDetRecibida;
-    private Grid.Column<DetalleOrdendeDeCompra> colDetPendiente;
-    /** La orden mostrada en el detalle está anulada. */
-    private boolean detalleAnulado;
-    private static final java.text.DecimalFormat CANTIDAD = new java.text.DecimalFormat("#,##0.##");
+    private Grid.Column<OrdenCompraResumenDTO> columnaMonto(String titulo, String clave,
+            Function<OrdenCompraResumenDTO, BigDecimal> valor) {
+        return EstiloConsulta.monto(grid.addColumn(o -> moneda(valor.apply(o))))
+                .setHeader(titulo).setKey(clave)
+                .setComparator(Comparator.comparing(valor, Comparator.nullsLast(Comparator.naturalOrder())));
+    }
 
     private static String cant(BigDecimal v) {
         return CANTIDAD.format(v != null ? v : BigDecimal.ZERO);
     }
 
-    private BigDecimal recibida(DetalleOrdendeDeCompra d) {
+    private static BigDecimal recibida(DetalleOrdendeDeCompra d) {
         return d.getCantidadRecibida() != null ? d.getCantidadRecibida() : BigDecimal.ZERO;
     }
 
     /** Lo que falta por recibir (una línea vieja sin pendiente grabado: cantidad − recibida). */
-    private BigDecimal pendiente(DetalleOrdendeDeCompra d) {
+    private static BigDecimal pendiente(DetalleOrdendeDeCompra d) {
         if (d.getPendiente() != null) {
             return d.getPendiente().max(BigDecimal.ZERO);
         }
@@ -485,29 +433,25 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         gridDetalle.setMinHeight("300px");
         gridDetalle.setHeight("50vh");
 
-        // ASUNCIÓN: DetalleOrdenDeCompra expone estos getters (mismo patrón que
-        // los demás detalles de inventario). Ajustar nombres si difieren.
         colDescripcion = gridDetalle.addColumn(DetalleOrdendeDeCompra::getDescripcionArticulo)
-                .setHeader("Descripcion")
-                .setKey("descripcion")
-                .setFooter("TOTAL:");
+                .setHeader("Descripción").setKey("descripcion").setFooter("TOTAL:");
 
-        gridDetalle.addColumn(DetalleOrdendeDeCompra::getUnidad)
-                .setHeader("Unidad")
-                .setKey("unidad");
+        gridDetalle.addColumn(d -> d.getArticuloEmpaque() != null && d.getArticuloEmpaque().getUnidadEmpaque() != null
+                ? d.getArticuloEmpaque().getUnidadEmpaque().getDescripcion()
+                + (d.getFactorConversion() != null && d.getFactorConversion().compareTo(BigDecimal.ONE) != 0
+                ? " ×" + cant(d.getFactorConversion()) : "")
+                : "-")
+                .setHeader("Presentación").setKey("unidad");
 
         colDetCantidad = gridDetalle.addColumn(d -> cant(d.getCantidad()))
-                .setHeader("Cantidad")
-                .setKey("cantidad")
-                .setComparator(Comparator.comparing(
-                        (DetalleOrdendeDeCompra d) -> d.getCantidad(),
+                .setHeader("Cantidad").setKey("cantidad")
+                .setComparator(Comparator.comparing(DetalleOrdendeDeCompra::getCantidad,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
         // Lo recibido y lo que falta por recibir de cada línea
         colDetRecibida = gridDetalle.addColumn(d -> cant(recibida(d)))
-                .setHeader("Recibida")
-                .setKey("recibida")
-                .setComparator(Comparator.comparing(this::recibida));
+                .setHeader("Recibida").setKey("recibida")
+                .setComparator(Comparator.comparing(ConsultaOrdenesDeCompraView::recibida));
 
         colDetPendiente = gridDetalle.addComponentColumn(d -> {
             BigDecimal p = pendiente(d);
@@ -522,36 +466,27 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
             s.getStyle().set("font-weight", "700")
                     .set("color", p.signum() > 0 ? "var(--lumo-error-text-color)" : "var(--lumo-success-text-color)");
             return s;
-        }).setHeader("Pendiente")
-                .setKey("pendiente")
-                .setComparator(Comparator.comparing(this::pendiente));
+        }).setHeader("Pendiente").setKey("pendiente")
+                .setComparator(Comparator.comparing(ConsultaOrdenesDeCompraView::pendiente));
 
         EstiloConsulta.monto(gridDetalle.addColumn(d -> moneda(d.getPrecioUnitario())))
-                .setHeader("Precio Compra")
-                .setKey("precio")
-                .setComparator(Comparator.comparing(
-                        (DetalleOrdendeDeCompra d) -> d.getPrecioUnitario(),
+                .setHeader("Precio Compra").setKey("precio")
+                .setComparator(Comparator.comparing(DetalleOrdendeDeCompra::getPrecioUnitario,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
         colDetSubtotal = EstiloConsulta.monto(gridDetalle.addColumn(d -> moneda(d.getSubTotal())))
-                .setHeader("SubTotal")
-                .setKey("subtotal")
-                .setComparator(Comparator.comparing(
-                        (DetalleOrdendeDeCompra d) -> d.getSubTotal(),
+                .setHeader("SubTotal").setKey("subtotal")
+                .setComparator(Comparator.comparing(DetalleOrdendeDeCompra::getSubTotal,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
         colDetItbis = EstiloConsulta.monto(gridDetalle.addColumn(d -> moneda(d.getItbis())))
-                .setHeader("ITBIS")
-                .setKey("itbis")
-                .setComparator(Comparator.comparing(
-                        (DetalleOrdendeDeCompra d) -> d.getItbis(),
+                .setHeader("ITBIS").setKey("itbis")
+                .setComparator(Comparator.comparing(DetalleOrdendeDeCompra::getItbis,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
         colDetTotal = EstiloConsulta.monto(gridDetalle.addColumn(d -> moneda(d.getTotal())))
-                .setHeader("Total")
-                .setKey("total")
-                .setComparator(Comparator.comparing(
-                        (DetalleOrdendeDeCompra d) -> d.getTotal(),
+                .setHeader("Total").setKey("total")
+                .setComparator(Comparator.comparing(DetalleOrdendeDeCompra::getTotal,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
         gridDetalle.getColumns().forEach(col -> {
@@ -561,21 +496,50 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     }
 
     // ============================================================
+    // IMPRESIÓN
+    // ============================================================
+    /** Muestra la orden en PDF (desde el visor se imprime o se descarga para el suplidor). */
+    private void imprimir(OrdenCompraResumenDTO orden) {
+        try {
+            byte[] pdf = ordenCompraService.pdf(orden.codigo());
+            String archivo = "orden-compra-" + orden.numeroVisible().replace("#", "") + ".pdf";
+            StreamResource recurso = new StreamResource(archivo, () -> new ByteArrayInputStream(pdf));
+            recurso.setContentType("application/pdf");
+
+            IFrame visor = new IFrame();
+            visor.getElement().setAttribute("src", recurso);
+            visor.setSizeFull();
+            visor.getStyle().set("border", "none");
+
+            Dialog dialogo = new Dialog();
+            dialogo.setHeaderTitle("Orden de compra " + orden.numeroVisible());
+            dialogo.setWidth("90vw");
+            dialogo.setHeight("90vh");
+            dialogo.add(visor);
+            dialogo.getFooter().add(new Button("Cerrar", e -> dialogo.close()));
+            dialogo.open();
+        } catch (RuntimeException ex) {
+            log.error("No se pudo generar el PDF de la orden {}", orden.codigo(), ex);
+            mostrarNotificacion("No se pudo generar la orden en PDF: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+        }
+    }
+
+    // ============================================================
     // ANULACIÓN
     // ============================================================
-    private void confirmarAnulacion(OrdenDeCompra orden) {
-        com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog();
-        dialog.setHeaderTitle("Anular orden de compra N° " + orden.getNumero());
+    private void confirmarAnulacion(OrdenCompraResumenDTO orden) {
+        Dialog dialog = new Dialog();
+        dialog.setHeaderTitle("Anular orden de compra N° " + orden.numeroVisible());
         dialog.setWidth("480px");
         dialog.setMaxWidth("95vw");
 
-        Span texto = new Span("PARCIAL".equalsIgnoreCase(orden.getEstado())
+        Span texto = new Span(orden.esParcial()
                 ? "Ya se recibió parte de esta orden. Lo recibido se queda en el inventario; solo se cancela lo pendiente."
                 : "La orden quedará anulada y no se podrá recibir. Esta acción no se puede deshacer.");
-        if ("PARCIAL".equalsIgnoreCase(orden.getEstado())) {
+        if (orden.esParcial()) {
             texto.getStyle().set("color", "var(--lumo-error-text-color)").set("font-weight", "600");
         }
-        com.vaadin.flow.component.textfield.TextArea motivo = new com.vaadin.flow.component.textfield.TextArea("Motivo");
+        TextArea motivo = new TextArea("Motivo");
         motivo.setWidthFull();
         motivo.setMaxLength(150);
         motivo.setRequired(true);
@@ -587,19 +551,19 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
 
         Button anular = new Button("Anular orden", e -> {
             try {
-                ordenCompraService.anularOrden(orden.getCodigo(), motivo.getValue());
+                ordenCompraService.anularOrden(orden.codigo(), motivo.getValue());
                 dialog.close();
-                Notification.show("Orden de compra " + orden.getNumero() + " anulada.", 3000,
+                Notification.show("Orden de compra " + orden.numeroVisible() + " anulada.", 3000,
                         Notification.Position.BOTTOM_END).addThemeVariants(NotificationVariant.LUMO_SUCCESS);
-                aplicarFiltros(); // vuelve a leer las órdenes del servicio
+                aplicarFiltros(); // vuelve a leer las órdenes
             } catch (IllegalArgumentException | IllegalStateException
                     | org.springframework.security.access.AccessDeniedException ex) {
                 motivo.setInvalid(ex instanceof IllegalArgumentException);
                 motivo.setErrorMessage(ex.getMessage());
-                com.maxsoft.application.util.ClaseUtil.mostrarErrorNegocio(ex.getMessage());
+                ClaseUtil.mostrarErrorNegocio(ex.getMessage());
             } catch (RuntimeException ex) {
-                log.error("Error al anular la orden {}", orden.getCodigo(), ex);
-                com.maxsoft.application.util.ClaseUtil.mostrarErrorNegocio("No se pudo anular la orden: " + ex.getMessage());
+                log.error("Error al anular la orden {}", orden.codigo(), ex);
+                ClaseUtil.mostrarErrorNegocio("No se pudo anular la orden: " + ex.getMessage());
             }
         });
         anular.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
@@ -611,60 +575,23 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     // ============================================================
     // UTILIDADES
     // ============================================================
-    private boolean esAnulada(OrdenDeCompra o) {
-        return Boolean.TRUE.equals(o.getAnulada());
-    }
-
-    private boolean esCompletada(OrdenDeCompra o) {
-        return "SI".equalsIgnoreCase(o.getCompletada())
-                || (o.getEstado() != null && "COMPLETADA".equalsIgnoreCase(o.getEstado()));
-    }
-
-    /** Ya se recibió una parte y todavía le queda mercancía por recibir. */
-    private boolean esParcial(OrdenDeCompra o) {
-        return !esAnulada(o) && !esCompletada(o) && "PARCIAL".equalsIgnoreCase(o.getEstado());
-    }
-
-    private Span chipEstado(OrdenDeCompra o) {
-        if (esAnulada(o)) {
+    private Span chipEstado(OrdenCompraResumenDTO o) {
+        if (o.esAnulada()) {
             return EstiloConsulta.chipAnulada();
         }
-        if (esCompletada(o)) {
+        if (o.esCompletada()) {
             return EstiloConsulta.chip("COMPLETADA", "fv-chip-pagada");
         }
-        return esParcial(o)
+        return o.esParcial()
                 ? EstiloConsulta.chip("PARCIAL", "fv-chip-credito")
                 : EstiloConsulta.chip("PENDIENTE", "fv-chip-pendiente");
     }
 
-    private boolean dentroDeRango(LocalDate fecha) {
-
-        if (fecha == null) {
-            return dtDesde.getValue() == null && dtHasta.getValue() == null;
-        }
-        if (dtDesde.getValue() != null && fecha.isBefore(dtDesde.getValue())) {
-            return false;
-        }
-        return dtHasta.getValue() == null || !fecha.isAfter(dtHasta.getValue());
-    }
-
-    private LocalDate aLocalDate(Date fecha) {
-
-        if (fecha == null) {
-            return null;
-        }
-        // new Date(getTime()) evita problemas si llega un java.sql.Date
-        return new Date(fecha.getTime()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-    }
-
-    private String moneda(BigDecimal valor) {
-
+    private static String moneda(BigDecimal valor) {
         return String.format("RD$ %,.2f", valor != null ? valor : BigDecimal.ZERO);
     }
 
     private void mostrarNotificacion(String mensaje, NotificationVariant variante) {
-
-        Notification notif = Notification.show(mensaje, 4000, Notification.Position.TOP_END);
-        notif.addThemeVariants(variante);
+        Notification.show(mensaje, 4000, Notification.Position.TOP_END).addThemeVariants(variante);
     }
 }

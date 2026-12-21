@@ -14,6 +14,12 @@ public interface OrdenDeCompraService {
     /** Órdenes con fecha entre {@code desde} y {@code hasta} (inclusive; null = sin límite). */
     List<OrdenDeCompra> getEntre(LocalDate desde, LocalDate hasta);
 
+    /** Resumen de las órdenes con fecha entre {@code desde} y {@code hasta} (sin el detalle), para la consulta. */
+    List<com.maxsoft.application.dto.OrdenCompraResumenDTO> resumenEntre(LocalDate desde, LocalDate hasta);
+
+    /** La orden de compra en PDF para enviarla al suplidor. */
+    byte[] pdf(Integer codigo);
+
     /** Órdenes con mercancía por recibir (resumen liviano, sin el detalle). */
     List<com.maxsoft.application.dto.OrdenPendienteDTO> ordenesPorRecibir();
 

@@ -1,6 +1,9 @@
 package com.maxsoft.application.servicio.impl.compra;
 
+import com.maxsoft.application.dto.OrdenCompraResumenDTO;
 import com.maxsoft.application.dto.OrdenPendienteDTO;
+import com.maxsoft.application.reporte.compra.OrdenCompraPdf;
+import com.maxsoft.application.repo.EmpresaRepo;
 import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
@@ -35,11 +38,29 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
     /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
     private final Permisos permisos;
     private final UsuarioActual usuarioActual;
+    private final EmpresaRepo empresaRepo;
 
-    public OrdenDeCompraServiceImpl(OrdenDeCompraRepo repo, Permisos permisos, UsuarioActual usuarioActual) {
+    public OrdenDeCompraServiceImpl(OrdenDeCompraRepo repo, Permisos permisos, UsuarioActual usuarioActual,
+            EmpresaRepo empresaRepo) {
         this.repo = repo;
         this.permisos = permisos;
         this.usuarioActual = usuarioActual;
+        this.empresaRepo = empresaRepo;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrdenCompraResumenDTO> resumenEntre(LocalDate desde, LocalDate hasta) {
+        return repo.resumenEntre(RangoFechas.inicio(desde), RangoFechas.finExclusivo(hasta));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] pdf(Integer codigo) {
+        OrdenDeCompra orden = repo.conDetalle(codigo)
+                .orElseThrow(() -> new IllegalArgumentException("La orden de compra #" + codigo + " no existe."));
+        return OrdenCompraPdf.generar(orden, List.copyOf(orden.getDetalleOrdendeDeCompraCollection()),
+                empresaRepo.findFirstByOrderByCodigoAsc().orElse(null));
     }
 
     @Override
