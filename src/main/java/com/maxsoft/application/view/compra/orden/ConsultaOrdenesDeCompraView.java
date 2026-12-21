@@ -149,7 +149,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         cbSuplidor.setPlaceholder("Todos los suplidores");
         cbSuplidor.setClearButtonVisible(true);
 
-        cbEstado.setItems("TODOS", "PENDIENTE", "COMPLETADA", "ANULADA");
+        cbEstado.setItems("TODOS", "PENDIENTE", "PARCIAL", "COMPLETADA", "ANULADA");
         cbEstado.setValue("TODOS");
         cbEstado.setAllowCustomValue(false);
 
@@ -217,9 +217,13 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                 boolean anulada = esAnulada(orden);
                 boolean completada = esCompletada(orden);
 
+                boolean parcial = esParcial(orden);
+
                 boolean coincideEstado = true;
                 if ("PENDIENTE".equals(estadoSel)) {
-                    coincideEstado = !anulada && !completada;
+                    coincideEstado = !anulada && !completada && !parcial;
+                } else if ("PARCIAL".equals(estadoSel)) {
+                    coincideEstado = parcial;
                 } else if ("COMPLETADA".equals(estadoSel)) {
                     coincideEstado = completada && !anulada;
                 } else if ("ANULADA".equals(estadoSel)) {
@@ -616,12 +620,20 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                 || (o.getEstado() != null && "COMPLETADA".equalsIgnoreCase(o.getEstado()));
     }
 
+    /** Ya se recibió una parte y todavía le queda mercancía por recibir. */
+    private boolean esParcial(OrdenDeCompra o) {
+        return !esAnulada(o) && !esCompletada(o) && "PARCIAL".equalsIgnoreCase(o.getEstado());
+    }
+
     private Span chipEstado(OrdenDeCompra o) {
         if (esAnulada(o)) {
             return EstiloConsulta.chipAnulada();
         }
-        return esCompletada(o)
-                ? EstiloConsulta.chip("COMPLETADA", "fv-chip-pagada")
+        if (esCompletada(o)) {
+            return EstiloConsulta.chip("COMPLETADA", "fv-chip-pagada");
+        }
+        return esParcial(o)
+                ? EstiloConsulta.chip("PARCIAL", "fv-chip-credito")
                 : EstiloConsulta.chip("PENDIENTE", "fv-chip-pendiente");
     }
 

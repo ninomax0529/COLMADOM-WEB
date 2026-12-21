@@ -9,6 +9,7 @@ import com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService;
 import com.maxsoft.application.servicio.interfaces.compra.ProveedorService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloEmpaqueService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloService;
+import com.maxsoft.application.util.CalculoFacturaUtil;
 import com.maxsoft.application.util.ClaseUtil;
 
 import com.vaadin.flow.component.Key;
@@ -31,7 +32,6 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
-import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 
@@ -58,10 +58,8 @@ public class OrdenDeCompraView extends VerticalLayout {
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
 
-    // Modelos
-    private final OrdenDeCompra ordenCompra = new OrdenDeCompra();
+    // Líneas de la orden que se está creando (la orden se arma nueva al guardar)
     private final List<DetalleOrdendeDeCompra> detalles = new ArrayList<>();
-    private final Binder<OrdenDeCompra> binder = new Binder<>(OrdenDeCompra.class);
 
     // % de ITBIS por línea (IdentityHashMap: equals de la entidad puede depender del id, que aquí es null)
     private final Map<DetalleOrdendeDeCompra, BigDecimal> itbisPorcPorDetalle = new IdentityHashMap<>();
@@ -155,10 +153,7 @@ public class OrdenDeCompraView extends VerticalLayout {
         if (proveedor != null) {
             txtTipoProveedor.setValue(proveedor.getTipoSuplidor() != null ? proveedor.getTipoSuplidor().getNombre() : "N/A");
             txtPlazoProveedor.setValue(proveedor.getPlazo() != null ? proveedor.getPlazo().getDescripcion() : "Contado");
-
-            if (proveedor.getPlazo() != null) {
-                dtFechaEntrega.setValue(LocalDate.now().plusDays(proveedor.getPlazo().getDias()));
-            }
+            // La fecha de entrega no depende del plazo de pago (crédito a 30 días ≠ entrega en 30 días)
         } else {
             txtTipoProveedor.clear();
             txtPlazoProveedor.clear();
@@ -229,6 +224,8 @@ public class OrdenDeCompraView extends VerticalLayout {
         }
 
         txtDescripcion.setValue(articulo.getDescripcion() != null ? articulo.getDescripcion() : "");
+        // La tasa del artículo (0 si es exento; 18 % si no tiene una propia)
+        numItbisPorc.setValue(CalculoFacturaUtil.tasaItbis(articulo).doubleValue());
 
         List<ArticuloEmpaque> todos = articuloEmpaqueService.getPorArticulo(articulo.getCodigo());
         if (todos == null || todos.isEmpty()) {
@@ -480,7 +477,7 @@ public class OrdenDeCompraView extends VerticalLayout {
             guardarOrden();
         });
 
-        btnCancelar.addClickListener(e -> getUI().ifPresent(ui -> ui.navigate("ordenes-compra")));
+        btnCancelar.addClickListener(e -> getUI().ifPresent(ui -> ui.navigate(ConsultaOrdenesDeCompraView.class)));
 
         HorizontalLayout layoutBotones = new HorizontalLayout(btnGuardar, btnCancelar);
 
@@ -507,8 +504,17 @@ public class OrdenDeCompraView extends VerticalLayout {
             return;
         }
 
+        if (dtFecha.getValue() == null || dtFechaEntrega.getValue() == null
+                || dtFechaEntrega.getValue().isBefore(dtFecha.getValue())) {
+            Notification.show("La fecha de entrega no puede ser anterior a la fecha de la orden.", 3000,
+                    Notification.Position.MIDDLE).addThemeVariants(NotificationVariant.LUMO_ERROR);
+            return;
+        }
+
         try {
-            
+            // Siempre una orden nueva: reutilizar la ya guardada (que tiene código) la
+            // sobrescribía al guardar la siguiente sin salir de la pantalla
+            OrdenDeCompra ordenCompra = new OrdenDeCompra();
             ordenCompra.setNumero(txtNumero.getValue());
             ordenCompra.setProveedor(cbSuplidor.getValue());
             ordenCompra.setNombreProveedor(cbSuplidor.getValue().getNombre());
@@ -530,13 +536,15 @@ public class OrdenDeCompraView extends VerticalLayout {
             ordenCompra.setTotalItbis(itbisG);
             ordenCompra.setSubtotal(subG);
 
-            detalles.forEach(o -> {
+            // Copia: la lista de la pantalla se limpia después de guardar
+            List<DetalleOrdendeDeCompra> lineas = new ArrayList<>(detalles);
+            lineas.forEach(o -> {
                 o.setCodigo(null);
                 o.setOrdenDeCompra(ordenCompra);
                 o.setUnidad(o.getArticuloEmpaque().getUnidadEmpaque());
             });
 
-            ordenCompra.setDetalleOrdendeDeCompraCollection(detalles);
+            ordenCompra.setDetalleOrdendeDeCompraCollection(lineas);
 
             ordenCompraService.guardar(ordenCompra);
 
