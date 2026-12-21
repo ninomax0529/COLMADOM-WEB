@@ -1,64 +1,185 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.maxsoft.application.servicio.impl.compra;
 
+import com.maxsoft.application.dto.OrdenPendienteDTO;
+import com.maxsoft.application.enums.Permiso;
+import com.maxsoft.application.modelo.Articulo;
+import com.maxsoft.application.modelo.ArticuloEmpaque;
 import com.maxsoft.application.modelo.DetalleOrdendeDeCompra;
 import com.maxsoft.application.modelo.OrdenDeCompra;
+import com.maxsoft.application.modelo.Proveedor;
 import com.maxsoft.application.repo.OrdenDeCompraRepo;
+import com.maxsoft.application.seguridad.Permisos;
+import com.maxsoft.application.seguridad.UsuarioActual;
 import com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService;
+import com.maxsoft.application.util.CalculoOrdenCompraUtil;
+import com.maxsoft.application.util.RangoFechas;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.util.Set;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
 
-    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.maxsoft.application.seguridad.Permisos permisos;
+    static final int MIN_MOTIVO = 5;
+    private static final BigDecimal CIEN = BigDecimal.valueOf(100);
 
-    @Autowired
-    OrdenDeCompraRepo repo;
-    
-    @Override
-    public List<OrdenDeCompra> getLista() {
-       return repo.findAll();
+    private final OrdenDeCompraRepo repo;
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    private final Permisos permisos;
+    private final UsuarioActual usuarioActual;
+
+    public OrdenDeCompraServiceImpl(OrdenDeCompraRepo repo, Permisos permisos, UsuarioActual usuarioActual) {
+        this.repo = repo;
+        this.permisos = permisos;
+        this.usuarioActual = usuarioActual;
     }
 
     @Override
-    public List<OrdenDeCompra> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta) {
-        return repo.entre(com.maxsoft.application.util.RangoFechas.inicio(desde),
-                com.maxsoft.application.util.RangoFechas.finExclusivo(hasta));
+    public List<OrdenDeCompra> getLista() {
+        return repo.findAll();
+    }
+
+    @Override
+    public List<OrdenDeCompra> getEntre(LocalDate desde, LocalDate hasta) {
+        return repo.entre(RangoFechas.inicio(desde), RangoFechas.finExclusivo(hasta));
     }
 
     @Override
     public Optional<OrdenDeCompra> buscarPorCodigo(Integer codigo) {
-       return repo.findById(codigo);
+        return repo.findById(codigo);
     }
 
+    /**
+     * Crea la orden: valida el encabezado y las líneas, recalcula los montos
+     * (no se confía en los de la pantalla) y le asigna el número OC-000001,
+     * OC-000002... a partir de su código.
+     */
     @Override
+    @Transactional
     public OrdenDeCompra guardar(OrdenDeCompra orden) {
-        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES);
-       return repo.save(orden);
+        permisos.exigir(Permiso.COMPRA_ORDENES);
+        if (orden.getCodigo() != null) {
+            throw new IllegalStateException("La orden " + orden.getNumero() + " ya está guardada.");
+        }
+        prepararNueva(orden);
+        OrdenDeCompra guardada = repo.save(orden);
+        // En la misma transacción: el número sale del código que acaba de asignar la base
+        guardada.setNumero(numero(guardada.getCodigo()));
+        return guardada;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+    /** OC-000012 para el código 12. */
+    static String numero(Integer codigo) {
+        return String.format("OC-%06d", codigo);
+    }
 
-    static final int MIN_MOTIVO = 5;
+    /** Valida la orden nueva y deja listos su estado, sus líneas y sus totales. */
+    static void prepararNueva(OrdenDeCompra orden) {
+        Proveedor p = orden.getProveedor();
+        if (p == null) {
+            throw new IllegalArgumentException("Seleccione el proveedor.");
+        }
+        if (Boolean.FALSE.equals(p.getHabilitado())) {
+            throw new IllegalArgumentException("El proveedor " + p.getNombre() + " está deshabilitado.");
+        }
+        List<DetalleOrdendeDeCompra> lineas = orden.getDetalleOrdendeDeCompraCollection() != null
+                ? List.copyOf(orden.getDetalleOrdendeDeCompraCollection()) : List.of();
+        if (lineas.isEmpty()) {
+            throw new IllegalArgumentException("Agregue al menos un artículo a la orden.");
+        }
+        if (orden.getFecha() == null) {
+            orden.setFecha(new Date());
+        }
+        if (orden.getFechaDeEntrega() != null && aLocalDate(orden.getFechaDeEntrega()).isBefore(aLocalDate(orden.getFecha()))) {
+            throw new IllegalArgumentException("La fecha de entrega no puede ser anterior a la fecha de la orden.");
+        }
+
+        Set<String> presentaciones = new HashSet<>();
+        for (DetalleOrdendeDeCompra d : lineas) {
+            validarLinea(d);
+            if (!presentaciones.add(d.getArticulo().getCodigo() + "/" + d.getArticuloEmpaque().getCodigo())) {
+                throw new IllegalArgumentException("'" + d.getArticulo().getDescripcion()
+                        + "' está dos veces con la misma presentación.");
+            }
+            ArticuloEmpaque e = d.getArticuloEmpaque();
+            d.setCodigo(null);
+            d.setOrdenDeCompra(orden);
+            if (d.getDescripcionArticulo() == null || d.getDescripcionArticulo().isBlank()) {
+                d.setDescripcionArticulo(d.getArticulo().getDescripcion());
+            }
+            d.setFactorConversion(e.getFactorConversion() != null && e.getFactorConversion().signum() > 0
+                    ? e.getFactorConversion() : BigDecimal.ONE);
+            d.setUnidad(e.getUnidadEmpaque());
+            d.setImpuesto(d.getImpuesto() != null ? d.getImpuesto() : BigDecimal.ZERO);
+            d.setCantidadRecibida(BigDecimal.ZERO);
+            d.setPendiente(d.getCantidad());
+            CalculoOrdenCompraUtil.calcularLinea(d);
+        }
+
+        BigDecimal[] t = CalculoOrdenCompraUtil.totales(lineas);
+        orden.setSubtotal(t[0]);
+        orden.setTotalItbis(t[1]);
+        orden.setTotal(t[2]);
+        orden.setNombreProveedor(p.getNombre());
+        orden.setRnc(p.getRnc());
+        orden.setPlazo(p.getPlazo());
+        orden.setEstado("PENDIENTE");
+        orden.setCompletada("NO");
+        orden.setAnulada(false);
+        orden.setFacturada(false);
+    }
+
+    private static void validarLinea(DetalleOrdendeDeCompra d) {
+        Articulo a = d.getArticulo();
+        if (a == null) {
+            throw new IllegalArgumentException("Hay una línea sin artículo.");
+        }
+        String nombre = "'" + a.getDescripcion() + "'";
+        if (Boolean.FALSE.equals(a.getHabilitado())) {
+            throw new IllegalArgumentException(nombre + " está deshabilitado: no se puede pedir.");
+        }
+        ArticuloEmpaque e = d.getArticuloEmpaque();
+        if (e == null) {
+            throw new IllegalArgumentException("Seleccione la presentación de " + nombre + ".");
+        }
+        if (e.getArticulo() != null && !Objects.equals(e.getArticulo().getCodigo(), a.getCodigo())) {
+            throw new IllegalArgumentException("La presentación elegida no es de " + nombre + ".");
+        }
+        if (Boolean.FALSE.equals(e.getEstado())) {
+            throw new IllegalArgumentException("La presentación elegida de " + nombre + " está inactiva.");
+        }
+        if (d.getCantidad() == null || d.getCantidad().signum() <= 0) {
+            throw new IllegalArgumentException("La cantidad de " + nombre + " debe ser mayor que cero.");
+        }
+        if (d.getPrecioUnitario() == null || d.getPrecioUnitario().signum() < 0) {
+            throw new IllegalArgumentException("El precio de " + nombre + " no puede ser negativo.");
+        }
+        BigDecimal porc = d.getImpuesto();
+        if (porc != null && (porc.signum() < 0 || porc.compareTo(CIEN) > 0)) {
+            throw new IllegalArgumentException("El % de ITBIS de " + nombre + " debe estar entre 0 y 100.");
+        }
+    }
+
+    private static LocalDate aLocalDate(Date fecha) {
+        return new Date(fecha.getTime()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
 
     /**
      * Anula la orden. Una orden recibida completa no se anula (se anula la
      * recepción); a una PARCIAL se le cancela lo pendiente y lo recibido se queda.
      */
     @Override
-    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class)
     public OrdenDeCompra anularOrden(Integer codigoOrden, String motivo) {
-        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES);
+        permisos.exigir(Permiso.COMPRA_ORDENES);
 
         if (motivo == null || motivo.trim().length() < MIN_MOTIVO) {
             throw new IllegalArgumentException("Indique el motivo de la anulación (mínimo " + MIN_MOTIVO + " letras).");
@@ -76,7 +197,7 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
 
         orden.setAnulada(true);
         orden.setEstado("ANULADA");
-        orden.setFechaAnulada(new java.util.Date());
+        orden.setFechaAnulada(new Date());
         String nota = "ANULADA por " + usuarioActual.nombre(null) + ": " + motivo.trim();
         String comentario = orden.getComentario() != null && !orden.getComentario().isBlank()
                 ? orden.getComentario() + " | " + nota : nota;
@@ -85,7 +206,7 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
     }
 
     @Override
-    public List<com.maxsoft.application.dto.OrdenPendienteDTO> ordenesPorRecibir() {
+    public List<OrdenPendienteDTO> ordenesPorRecibir() {
         return repo.ordenesPorRecibir();
     }
 
@@ -96,7 +217,6 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
 
     @Override
     public List<DetalleOrdendeDeCompra> getDetalle(int oc) {
-       return repo.getDetalle(oc);
+        return repo.getDetalle(oc);
     }
-    
 }

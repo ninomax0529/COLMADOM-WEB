@@ -1,17 +1,19 @@
 package com.maxsoft.application.view.compra.orden;
 
+import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
 import com.maxsoft.application.modelo.DetalleOrdendeDeCompra;
 import com.maxsoft.application.modelo.OrdenDeCompra;
 import com.maxsoft.application.modelo.Proveedor;
+import com.maxsoft.application.seguridad.RequierePermiso;
 import com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService;
 import com.maxsoft.application.servicio.interfaces.compra.ProveedorService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloEmpaqueService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloService;
 import com.maxsoft.application.util.CalculoFacturaUtil;
+import com.maxsoft.application.util.CalculoOrdenCompraUtil;
 import com.maxsoft.application.util.ClaseUtil;
-
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -29,14 +31,15 @@ import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.NumberField;
+import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.provider.ListDataProvider;
+import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
-
+import jakarta.annotation.security.PermitAll;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -44,25 +47,28 @@ import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @PageTitle("Nueva Orden de Compra")
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_ORDENES)
-@jakarta.annotation.security.PermitAll
+@RequierePermiso(Permiso.COMPRA_ORDENES)
+@PermitAll
 @Route(value = "compra/ordenCompra")
 public class OrdenDeCompraView extends VerticalLayout {
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OrdenDeCompraView.class);
 
+    private static final Logger log = LoggerFactory.getLogger(OrdenDeCompraView.class);
+    private static final BigDecimal CIEN = BigDecimal.valueOf(100);
 
     private final OrdenDeCompraService ordenCompraService;
     private final ProveedorService proveedorService;
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
 
-    // Líneas de la orden que se está creando (la orden se arma nueva al guardar)
+    // Líneas de la orden que se está creando (la orden se arma nueva al guardar).
+    // El % de ITBIS de cada línea va en su campo «impuesto».
     private final List<DetalleOrdendeDeCompra> detalles = new ArrayList<>();
-
-    // % de ITBIS por línea (IdentityHashMap: equals de la entidad puede depender del id, que aquí es null)
-    private final Map<DetalleOrdendeDeCompra, BigDecimal> itbisPorcPorDetalle = new IdentityHashMap<>();
 
     // Encabezado
     private final TextField txtNumero = new TextField("Número Orden");
@@ -77,9 +83,9 @@ public class OrdenDeCompraView extends VerticalLayout {
     private final ComboBox<Articulo> cbArticulo = new ComboBox<>("Artículo");
     private final ComboBox<ArticuloEmpaque> cbEmpaque = new ComboBox<>("Presentación / Empaque");
     private final TextField txtDescripcion = new TextField("Descripción");
-    private final NumberField numCantidad = new NumberField("Cantidad");
-    private final NumberField numPrecio = new NumberField("P. Unitario Empaque");
-    private final NumberField numItbisPorc = new NumberField("% ITBIS");
+    private final BigDecimalField numCantidad = new BigDecimalField("Cantidad");
+    private final BigDecimalField numPrecio = new BigDecimalField("P. Unitario Empaque");
+    private final BigDecimalField numItbisPorc = new BigDecimalField("% ITBIS");
     private final Button btnAgregarDetalle = new Button("Agregar Detalle", VaadinIcon.PLUS.create());
 
     // Grid
@@ -112,8 +118,6 @@ public class OrdenDeCompraView extends VerticalLayout {
         crearSeccionAgregarDetalle();
         configurarGridDetalles();
         crearSeccionTotalesYAcciones();
-
-        cargarDatosIniciales();
     }
 
     // =====================================================================
@@ -121,6 +125,10 @@ public class OrdenDeCompraView extends VerticalLayout {
     // =====================================================================
     private void crearFormularioEncabezado() {
         FormLayout formLayout = new FormLayout();
+
+        // El número lo asigna el sistema al guardar (OC-000001, OC-000002...)
+        txtNumero.setReadOnly(true);
+        txtNumero.setPlaceholder("Se asigna al guardar");
 
         cbSuplidor.setItems(proveedorService.getLista());
         cbSuplidor.setItemLabelGenerator(s -> s.getRnc() != null ? s.getNombre() + " (" + s.getRnc() + ")" : s.getNombre());
@@ -134,6 +142,7 @@ public class OrdenDeCompraView extends VerticalLayout {
         dtFechaEntrega.setValue(LocalDate.now().plusDays(7));
 
         txtComentario.setMinHeight("75px");
+        txtComentario.setMaxLength(255);
 
         formLayout.add(txtNumero, cbSuplidor, txtTipoProveedor, txtPlazoProveedor, dtFecha, dtFechaEntrega);
         formLayout.add(txtComentario);
@@ -185,25 +194,19 @@ public class OrdenDeCompraView extends VerticalLayout {
         txtDescripcion.setPlaceholder("Descripción del artículo");
         txtDescripcion.setWidth("22%");
 
-        numCantidad.setMin(0.01);
-        numCantidad.setValue(1.0);
+        numCantidad.setValue(BigDecimal.ONE);
         numCantidad.setWidth("10%");
-        numCantidad.addKeyPressListener(Key.ENTER, e ->{
-            agregarDetalleAGrid();
-        });
+        numCantidad.addKeyPressListener(Key.ENTER, e -> agregarDetalleAGrid());
 
-        numPrecio.setMin(0);
         numPrecio.setPlaceholder("0.00");
         numPrecio.setWidth("12%");
 
-        numItbisPorc.setPlaceholder("18.0");
-        numItbisPorc.setValue(18.0);
+        numItbisPorc.setPlaceholder("18");
+        numItbisPorc.setValue(BigDecimal.valueOf(18));
         numItbisPorc.setWidth("8%");
 
         btnAgregarDetalle.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        btnAgregarDetalle.addClickListener(e ->{
-         agregarDetalleAGrid();
-        });
+        btnAgregarDetalle.addClickListener(e -> agregarDetalleAGrid());
 
         layoutDetalle.add(cbArticulo, cbEmpaque, txtDescripcion, numCantidad, numPrecio, numItbisPorc, btnAgregarDetalle);
         add(layoutDetalle);
@@ -225,7 +228,7 @@ public class OrdenDeCompraView extends VerticalLayout {
 
         txtDescripcion.setValue(articulo.getDescripcion() != null ? articulo.getDescripcion() : "");
         // La tasa del artículo (0 si es exento; 18 % si no tiene una propia)
-        numItbisPorc.setValue(CalculoFacturaUtil.tasaItbis(articulo).doubleValue());
+        numItbisPorc.setValue(CalculoFacturaUtil.tasaItbis(articulo));
 
         List<ArticuloEmpaque> todos = articuloEmpaqueService.getPorArticulo(articulo.getCodigo());
         if (todos == null || todos.isEmpty()) {
@@ -252,81 +255,60 @@ public class OrdenDeCompraView extends VerticalLayout {
         numCantidad.focus();
     }
 
-    /**
-     * Sugiere el precio de compra del empaque; si no tiene, el del artículo.
-     */
+    /** Sugiere el precio de compra del empaque; si no tiene, el del artículo. */
     private void sugerirPrecioDeEmpaque(ArticuloEmpaque emp) {
         if (emp != null && emp.getPrecioCompra() != null) {
-            numPrecio.setValue(emp.getPrecioCompra().doubleValue());
+            numPrecio.setValue(emp.getPrecioCompra());
         } else if (cbArticulo.getValue() != null && cbArticulo.getValue().getPrecioCompra() != null) {
-            numPrecio.setValue(cbArticulo.getValue().getPrecioCompra().doubleValue());
+            numPrecio.setValue(cbArticulo.getValue().getPrecioCompra());
         }
     }
 
     private void agregarDetalleAGrid() {
-        
-        try {
-            if (cbArticulo.isEmpty() || cbEmpaque.isEmpty()
-                    || numCantidad.getValue() == null || numCantidad.getValue() <= 0
-                    || numPrecio.getValue() == null) {
-                Notification.show("Seleccione artículo, empaque, cantidad y precio válidos.", 3000, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
-                return;
-            }
-
-            Articulo articulo = cbArticulo.getValue();
-            ArticuloEmpaque empaque = cbEmpaque.getValue();
-            String descripcion = txtDescripcion.getValue() != null && !txtDescripcion.getValue().isBlank()
-                    ? txtDescripcion.getValue().trim() : articulo.getDescripcion();
-
-            // Duplicado = mismo artículo + mismo empaque (el mismo artículo en otra presentación sí se permite)
-            boolean yaExiste = detalles.stream().anyMatch(d
-                    -> d.getArticulo() != null && d.getArticulo().getCodigo().equals(articulo.getCodigo())
-                    && d.getArticuloEmpaque() != null && d.getArticuloEmpaque().getCodigo().equals(empaque.getCodigo()));
-
-            if (yaExiste) {
-                Notification.show("Esta presentación del artículo ya está agregada en la orden.", 3500, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_WARNING);
-                return;
-            }
-
-            BigDecimal cantidad = BigDecimal.valueOf(numCantidad.getValue());
-            BigDecimal precioEmpaque = BigDecimal.valueOf(numPrecio.getValue());
-            BigDecimal porcItbis = BigDecimal.valueOf(numItbisPorc.getValue() != null ? numItbisPorc.getValue() : 0.0);
-            BigDecimal factor = empaque.getFactorConversion() != null ? empaque.getFactorConversion() : BigDecimal.ONE;
-
-            BigDecimal subTotal = cantidad.multiply(precioEmpaque).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal itbis = subTotal.multiply(porcItbis).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-
-            DetalleOrdendeDeCompra detalle = new DetalleOrdendeDeCompra();
-            detalle.setCodigo(articulo.getCodigo());
-            detalle.setArticulo(articulo);
-            detalle.setDescripcionArticulo(descripcion);
-
-            // Multi-empaque (estos campos deben existir en DetalleOrdendeDeCompra)
-            detalle.setArticuloEmpaque(empaque);
-            detalle.setFactorConversion(factor);
-            detalle.setCantidadFisicaBase(cantidad.multiply(factor));
-
-
-            detalle.setCantidad(cantidad);              // en unidades del empaque
-            detalle.setCantidadRecibida(BigDecimal.ZERO);
-            detalle.setPendiente(cantidad);             // pendiente también en unidades del empaque
-            detalle.setPrecioUnitario(precioEmpaque);   // precio por empaque
-            detalle.setSubTotal(subTotal);
-            detalle.setItbis(itbis);
-            detalle.setTotal(subTotal.add(itbis));
-
-            detalles.add(detalle);
-            itbisPorcPorDetalle.put(detalle, porcItbis);
-            actualizarGridYTotales();
-            limpiarFormularioDetalle();
-
-        } catch (Exception ex) {
-            log.error("Error inesperado", ex);
-            Notification.show("Error al agregar el detalle: " + ex.getMessage(), 4000, Notification.Position.MIDDLE)
+        BigDecimal cantidad = numCantidad.getValue();
+        BigDecimal precio = numPrecio.getValue();
+        BigDecimal porcItbis = numItbisPorc.getValue() != null ? numItbisPorc.getValue() : BigDecimal.ZERO;
+        if (cbArticulo.isEmpty() || cbEmpaque.isEmpty() || cantidad == null || cantidad.signum() <= 0
+                || precio == null || precio.signum() < 0) {
+            Notification.show("Seleccione artículo, empaque, cantidad y precio válidos.", 3000, Notification.Position.MIDDLE)
                     .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            return;
         }
+        if (porcItbis.signum() < 0 || porcItbis.compareTo(CIEN) > 0) {
+            Notification.show("El % de ITBIS debe estar entre 0 y 100.", 3000, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            return;
+        }
+
+        Articulo articulo = cbArticulo.getValue();
+        ArticuloEmpaque empaque = cbEmpaque.getValue();
+        String descripcion = txtDescripcion.getValue() != null && !txtDescripcion.getValue().isBlank()
+                ? txtDescripcion.getValue().trim() : articulo.getDescripcion();
+
+        // Duplicado = mismo artículo + mismo empaque (el mismo artículo en otra presentación sí se permite)
+        boolean yaExiste = detalles.stream().anyMatch(d
+                -> d.getArticulo() != null && Objects.equals(d.getArticulo().getCodigo(), articulo.getCodigo())
+                && d.getArticuloEmpaque() != null && Objects.equals(d.getArticuloEmpaque().getCodigo(), empaque.getCodigo()));
+        if (yaExiste) {
+            Notification.show("Esta presentación del artículo ya está agregada en la orden.", 3500, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_WARNING);
+            return;
+        }
+
+        DetalleOrdendeDeCompra detalle = new DetalleOrdendeDeCompra();
+        // El código queda null: la grilla identifica las líneas por instancia
+        detalle.setArticulo(articulo);
+        detalle.setDescripcionArticulo(descripcion);
+        detalle.setArticuloEmpaque(empaque);
+        detalle.setFactorConversion(empaque.getFactorConversion() != null ? empaque.getFactorConversion() : BigDecimal.ONE);
+        detalle.setCantidad(cantidad);              // en unidades del empaque
+        detalle.setPrecioUnitario(precio);          // precio por empaque
+        detalle.setImpuesto(porcItbis);             // % de ITBIS
+        CalculoOrdenCompraUtil.calcularLinea(detalle);
+
+        detalles.add(detalle);
+        actualizarGridYTotales();
+        limpiarFormularioDetalle();
     }
 
     // =====================================================================
@@ -341,75 +323,66 @@ public class OrdenDeCompraView extends VerticalLayout {
         gridDetalles.addColumn(d -> d.getArticuloEmpaque() != null && d.getArticuloEmpaque().getUnidadEmpaque() != null
                 ? d.getArticuloEmpaque().getUnidadEmpaque().getDescripcion() : "-").setHeader("Presentación").setAutoWidth(true);
 
-        // Edición de Cantidad
-        gridDetalles.addComponentColumn(detalle -> {
-            NumberField fieldCantidad = new NumberField();
-            fieldCantidad.setValue(detalle.getCantidad() != null ? detalle.getCantidad().doubleValue() : 1.0);
-            fieldCantidad.setMin(0.01);
-            fieldCantidad.setWidth("100px");
-
-            fieldCantidad.addValueChangeListener(e -> {
-                if (e.isFromClient() && e.getValue() != null && e.getValue() > 0) {
-                    recalcularFila(detalle, BigDecimal.valueOf(e.getValue()), detalle.getPrecioUnitario());
-                }
-            });
-            return fieldCantidad;
-        }).setHeader("Cantidad").setAutoWidth(true);
+        gridDetalles.addComponentColumn(d -> numero(d.getCantidad(), "100px", v -> {
+            if (v.signum() > 0) {
+                d.setCantidad(v);
+            } else {
+                Notification.show("La cantidad debe ser mayor que cero.", 2500, Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_WARNING);
+            }
+        }, d)).setHeader("Cantidad").setAutoWidth(true);
 
         // Equivalencia en unidad base
         gridDetalles.addColumn(d -> d.getCantidadFisicaBase() != null
                 ? d.getCantidadFisicaBase().stripTrailingZeros().toPlainString() + " (Base)" : "-")
                 .setHeader("Equiv. Base").setAutoWidth(true);
 
-        // Edición de Precio Unitario (por empaque)
-        gridDetalles.addComponentColumn(detalle -> {
-            NumberField fieldPrecio = new NumberField();
-            fieldPrecio.setValue(detalle.getPrecioUnitario() != null ? detalle.getPrecioUnitario().doubleValue() : 0.0);
-            fieldPrecio.setMin(0.0);
-            fieldPrecio.setWidth("120px");
+        gridDetalles.addComponentColumn(d -> numero(d.getPrecioUnitario(), "120px", d::setPrecioUnitario, d))
+                .setHeader("P. Unitario").setAutoWidth(true);
 
-            fieldPrecio.addValueChangeListener(e -> {
-                if (e.isFromClient() && e.getValue() != null && e.getValue() >= 0) {
-                    recalcularFila(detalle, detalle.getCantidad(), BigDecimal.valueOf(e.getValue()));
-                }
-            });
-            return fieldPrecio;
-        }).setHeader("P. Unitario").setAutoWidth(true);
+        gridDetalles.addColumn(d -> moneda(d.getItbis())).setHeader("ITBIS").setAutoWidth(true);
+        gridDetalles.addColumn(d -> moneda(d.getSubTotal())).setHeader("SubTotal").setAutoWidth(true);
+        gridDetalles.addColumn(d -> moneda(d.getTotal())).setHeader("Total").setAutoWidth(true);
 
-        gridDetalles.addColumn(d -> String.format("RD$ %,.2f", d.getItbis())).setHeader("ITBIS").setAutoWidth(true);
-        gridDetalles.addColumn(d -> String.format("RD$ %,.2f", d.getSubTotal())).setHeader("SubTotal").setAutoWidth(true);
-        gridDetalles.addColumn(d -> String.format("RD$ %,.2f", d.getTotal())).setHeader("Total").setAutoWidth(true);
-
-        // Eliminación de Fila
         gridDetalles.addComponentColumn(detalle -> {
             Button btnEliminar = new Button(VaadinIcon.TRASH.create(), e -> confirmarEliminarDetalle(detalle));
             btnEliminar.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY_INLINE);
             return btnEliminar;
         }).setHeader("Acciones").setAutoWidth(true);
 
-        gridDetalles.setItems(detalles);
+        // Las líneas nuevas tienen el código null y el equals de la entidad las daba todas por
+        // iguales (se refrescaba o se quitaba otra línea): se identifican por instancia.
+        Map<DetalleOrdendeDeCompra, Integer> ids = new IdentityHashMap<>();
+        gridDetalles.setItems(new ListDataProvider<>(detalles) {
+            @Override
+            public Object getId(DetalleOrdendeDeCompra item) {
+                return ids.computeIfAbsent(item, k -> ids.size() + 1);
+            }
+        });
         gridDetalles.setHeight("280px");
 
         add(gridDetalles);
     }
 
-    private void recalcularFila(DetalleOrdendeDeCompra detalle, BigDecimal nuevaCantidad, BigDecimal nuevoPrecio) {
-        BigDecimal porcItbis = itbisPorcPorDetalle.getOrDefault(detalle, BigDecimal.ZERO);
-        BigDecimal factor = detalle.getFactorConversion() != null ? detalle.getFactorConversion() : BigDecimal.ONE;
-
-        BigDecimal subTotal = nuevaCantidad.multiply(nuevoPrecio).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal itbis = subTotal.multiply(porcItbis).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-
-        detalle.setCantidad(nuevaCantidad);
-        detalle.setCantidadFisicaBase(nuevaCantidad.multiply(factor)); // mantener la conversión al cambiar la cantidad
-        detalle.setPendiente(nuevaCantidad);
-        detalle.setPrecioUnitario(nuevoPrecio);
-        detalle.setSubTotal(subTotal);
-        detalle.setItbis(itbis);
-        detalle.setTotal(subTotal.add(itbis));
-
-        actualizarTotalesGenerales();
-        gridDetalles.getDataProvider().refreshItem(detalle);
+    /** Campo numérico de la grilla: aplica el valor (no negativo) al salir y recalcula la línea. */
+    private BigDecimalField numero(BigDecimal valor, String ancho, Consumer<BigDecimal> alCambiar,
+            DetalleOrdendeDeCompra d) {
+        BigDecimalField f = new BigDecimalField();
+        f.setWidth(ancho);
+        f.setValue(valor);
+        f.setValueChangeMode(ValueChangeMode.ON_BLUR);
+        f.addValueChangeListener(e -> {
+            if (!e.isFromClient()) {
+                return;
+            }
+            BigDecimal v = e.getValue() != null ? e.getValue().max(BigDecimal.ZERO) : BigDecimal.ZERO;
+            alCambiar.accept(v);
+            CalculoOrdenCompraUtil.calcularLinea(d);
+            // También devuelve el valor anterior si fue rechazado
+            gridDetalles.getDataProvider().refreshItem(d);
+            actualizarTotalesGenerales();
+        });
+        return f;
     }
 
     private void confirmarEliminarDetalle(DetalleOrdendeDeCompra detalle) {
@@ -424,8 +397,7 @@ public class OrdenDeCompraView extends VerticalLayout {
         dialog.setConfirmButtonTheme("error primary");
 
         dialog.addConfirmListener(e -> {
-            detalles.remove(detalle);
-            itbisPorcPorDetalle.remove(detalle);
+            detalles.removeIf(x -> x == detalle);
             actualizarGridYTotales();
             Notification.show("Artículo eliminado de la orden.", 2500, Notification.Position.BOTTOM_END);
         });
@@ -439,13 +411,14 @@ public class OrdenDeCompraView extends VerticalLayout {
     }
 
     private void actualizarTotalesGenerales() {
-        BigDecimal subTotalGen = detalles.stream().map(DetalleOrdendeDeCompra::getSubTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal itbisGen = detalles.stream().map(DetalleOrdendeDeCompra::getItbis).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalGen = subTotalGen.add(itbisGen);
+        BigDecimal[] t = CalculoOrdenCompraUtil.totales(detalles);
+        lblSubTotal.setText(moneda(t[0]));
+        lblItbis.setText(moneda(t[1]));
+        lblTotal.setText(moneda(t[2]));
+    }
 
-        lblSubTotal.setText(String.format("RD$ %,.2f", subTotalGen));
-        lblItbis.setText(String.format("RD$ %,.2f", itbisGen));
-        lblTotal.setText(String.format("RD$ %,.2f", totalGen));
+    private static String moneda(BigDecimal v) {
+        return String.format("RD$ %,.2f", v != null ? v : BigDecimal.ZERO);
     }
 
     private void limpiarFormularioDetalle() {
@@ -453,7 +426,7 @@ public class OrdenDeCompraView extends VerticalLayout {
         cbEmpaque.clear();
         cbEmpaque.setItems(List.of());
         txtDescripcion.clear();
-        numCantidad.setValue(1.0);
+        numCantidad.setValue(BigDecimal.ONE);
         numPrecio.clear();
         cbArticulo.focus();
     }
@@ -473,9 +446,7 @@ public class OrdenDeCompraView extends VerticalLayout {
         layoutTotales.addFormItem(lblTotal, "Total General:");
 
         btnGuardar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
-        btnGuardar.addClickListener(e -> {
-            guardarOrden();
-        });
+        btnGuardar.addClickListener(e -> guardarOrden());
 
         btnCancelar.addClickListener(e -> getUI().ifPresent(ui -> ui.navigate(ConsultaOrdenesDeCompraView.class)));
 
@@ -483,11 +454,6 @@ public class OrdenDeCompraView extends VerticalLayout {
 
         layoutInferior.add(layoutBotones, layoutTotales);
         add(layoutInferior);
-    }
-
-    private void cargarDatosIniciales() {
-        txtNumero.setValue("OC-" + System.currentTimeMillis() / 1000);
-        txtNumero.setReadOnly(true);
     }
 
     private void guardarOrden() {
@@ -511,59 +477,40 @@ public class OrdenDeCompraView extends VerticalLayout {
             return;
         }
 
+        btnGuardar.setEnabled(false);
         try {
             // Siempre una orden nueva: reutilizar la ya guardada (que tiene código) la
-            // sobrescribía al guardar la siguiente sin salir de la pantalla
+            // sobrescribía al guardar la siguiente sin salir de la pantalla.
+            // El servicio valida, recalcula los montos y le asigna el número.
             OrdenDeCompra ordenCompra = new OrdenDeCompra();
-            ordenCompra.setNumero(txtNumero.getValue());
             ordenCompra.setProveedor(cbSuplidor.getValue());
-            ordenCompra.setNombreProveedor(cbSuplidor.getValue().getNombre());
-            ordenCompra.setRnc(cbSuplidor.getValue().getRnc());
-            ordenCompra.setPlazo(cbSuplidor.getValue().getPlazo());
             ordenCompra.setFecha(Date.from(dtFecha.getValue().atStartOfDay(ZoneId.systemDefault()).toInstant()));
             ordenCompra.setFechaDeEntrega(Date.from(dtFechaEntrega.getValue().atStartOfDay(ZoneId.systemDefault()).toInstant()));
             ordenCompra.setComentario(txtComentario.getValue());
-            ordenCompra.setEstado("PENDIENTE");
-            ordenCompra.setCompletada("NO");
-            ordenCompra.setFacturada(false);
-            ordenCompra.setAnulada(false);
-
-            BigDecimal totalG = detalles.stream().map(DetalleOrdendeDeCompra::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal itbisG = detalles.stream().map(DetalleOrdendeDeCompra::getItbis).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal subG = detalles.stream().map(DetalleOrdendeDeCompra::getSubTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-
-            ordenCompra.setTotal(totalG);
-            ordenCompra.setTotalItbis(itbisG);
-            ordenCompra.setSubtotal(subG);
-
             // Copia: la lista de la pantalla se limpia después de guardar
-            List<DetalleOrdendeDeCompra> lineas = new ArrayList<>(detalles);
-            lineas.forEach(o -> {
-                o.setCodigo(null);
-                o.setOrdenDeCompra(ordenCompra);
-                o.setUnidad(o.getArticuloEmpaque().getUnidadEmpaque());
-            });
+            ordenCompra.setDetalleOrdendeDeCompraCollection(new ArrayList<>(detalles));
 
-            ordenCompra.setDetalleOrdendeDeCompraCollection(lineas);
+            OrdenDeCompra guardada = ordenCompraService.guardar(ordenCompra);
 
-            ordenCompraService.guardar(ordenCompra);
-
-            ClaseUtil.mostrarNotificacion("Orden de Compra guardada exitosamente.", NotificationVariant.LUMO_PRIMARY);
+            ClaseUtil.mostrarNotificacion("Orden de compra " + guardada.getNumero() + " guardada.",
+                    NotificationVariant.LUMO_SUCCESS);
             limpiarFormularioCompleto();
 
-        } catch (Exception ex) {
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            Notification.show(ex.getMessage(), 4000, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+        } catch (RuntimeException ex) {
             log.error("Error inesperado", ex);
             Notification.show("Error al guardar la orden: " + ex.getMessage(), 4000, Notification.Position.MIDDLE)
                     .addThemeVariants(NotificationVariant.LUMO_ERROR);
+        } finally {
+            btnGuardar.setEnabled(true);
         }
     }
 
     private void limpiarFormularioCompleto() {
         detalles.clear();
-        itbisPorcPorDetalle.clear();
         actualizarGridYTotales();
-
-        txtNumero.setValue("OC-" + System.currentTimeMillis() / 1000);
 
         cbSuplidor.clear();
         txtTipoProveedor.clear();
