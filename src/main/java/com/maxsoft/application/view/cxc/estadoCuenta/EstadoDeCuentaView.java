@@ -4,10 +4,18 @@ import com.maxsoft.application.dto.ResumenCreditoDTO;
 import com.maxsoft.application.modelo.Cliente;
 import com.maxsoft.application.modelo.CuentaPorCobrar;
 import com.maxsoft.application.modelo.HistorialLimiteCredito;
+import com.maxsoft.application.servicio.impl.cxc.ComprobanteReciboService;
 import com.maxsoft.application.servicio.interfaces.cxc.CuentaPorCobrarService;
+import com.maxsoft.application.servicio.interfaces.reporte.ReporteService;
 import com.maxsoft.application.servicio.interfaces.venta.ClienteService;
 import com.maxsoft.application.view.componente.EstiloConsulta;
+import com.maxsoft.application.view.componente.pos.ImpresoraFacturaPos;
+import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
+import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
@@ -49,10 +57,18 @@ public class EstadoDeCuentaView extends VerticalLayout {
 
     private final SimpleDateFormat df = new SimpleDateFormat("dd/MM/yyyy hh:mm a");
 
-    public EstadoDeCuentaView(CuentaPorCobrarService cuentaPorCobrarService, ClienteService clienteService) {
+    /** Reimprime el ticket de la factura igual que el POS. */
+    private final ImpresoraFacturaPos impresora;
+    private final ComprobanteReciboService comprobanteRecibo;
+
+    public EstadoDeCuentaView(CuentaPorCobrarService cuentaPorCobrarService, ClienteService clienteService,
+            ReporteService reporteService, ComprobanteReciboService comprobanteRecibo) {
 
         this.cuentaPorCobrarService = cuentaPorCobrarService;
         this.clienteService = clienteService;
+        this.comprobanteRecibo = comprobanteRecibo;
+        this.impresora = new ImpresoraFacturaPos(reporteService);
+        addDetachListener(e -> impresora.liberar());
 
         setSizeFull();
         setSpacing(false);
@@ -123,7 +139,40 @@ public class EstadoDeCuentaView extends VerticalLayout {
                 .setHeader("Balance")
                 .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END).setAutoWidth(true);
         gridMovimientos.addColumn(CuentaPorCobrar::getUsuario).setHeader("Usuario").setAutoWidth(true);
+        // Imprime el documento del movimiento: el recibo de un pago o el ticket de la factura
+        gridMovimientos.addComponentColumn(this::botonImprimir)
+                .setHeader("Imprimir").setWidth("90px").setFlexGrow(0)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.CENTER);
         gridMovimientos.setSizeFull();
+    }
+
+    private Component botonImprimir(CuentaPorCobrar m) {
+        Integer recibo = m.getReciboIngreso() != null ? m.getReciboIngreso().getCodigo() : null;
+        Integer factura = m.getFactura() != null ? m.getFactura().getCodigo() : null;
+        if (recibo == null && factura == null) {
+            return new Span(); // ajustes: no tienen documento
+        }
+        Button b = new Button(VaadinIcon.PRINT.create());
+        b.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+        if (recibo != null) {
+            b.setTooltipText("Imprimir recibo de ingreso #" + recibo);
+            b.addClickListener(e -> imprimirRecibo(recibo));
+        } else {
+            b.setTooltipText("Imprimir ticket de la factura #" + factura);
+            b.addClickListener(e -> impresora.imprimir(factura));
+        }
+        return b;
+    }
+
+    /** Ticket del recibo (los anulados salen marcados ANULADO). */
+    private void imprimirRecibo(Integer recibo) {
+        try {
+            com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                    comprobanteRecibo.reciboIngresoHtml(recibo));
+        } catch (Exception ex) {
+            Notification.show("No se pudo imprimir el recibo: " + ex.getMessage(), 5000,
+                    Notification.Position.TOP_CENTER).addThemeVariants(NotificationVariant.LUMO_ERROR);
+        }
     }
 
     private void configurarGridHistorial() {
