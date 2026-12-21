@@ -54,15 +54,17 @@ public class PanelProductos extends VerticalLayout {
     /**
      * Días de ventas que se miran para ordenar el catálogo: lo que más se
      * vendió en este período sale primero (en el catálogo y en el buscador).
+     * Configuración: {@code POS_MAS_VENDIDOS_DIAS}.
      */
-    private static final int DIAS_MAS_VENDIDOS = 30;
+    private final int diasMasVendidos;
 
     /**
      * Tope de tarjetas de "Más vendidos" (la vista con que abre el catálogo):
      * los artículos de mayor rotación, es decir, vendidos en los últimos
-     * DIAS_MAS_VENDIDOS días, del que más veces se vendió al que menos.
+     * diasMasVendidos días, del que más veces se vendió al que menos.
+     * Configuración: {@code POS_MAS_VENDIDOS_MAXIMO}.
      */
-    private static final int MAXIMO_MAS_VENDIDOS = 40;
+    private final int maximoMasVendidos;
 
     /** Artículos (clave de tarjeta) de mayor rotación; vacío si aún no hay ventas. */
     private final Set<Object> masVendidos;
@@ -133,9 +135,13 @@ public class PanelProductos extends VerticalLayout {
             FacturaDeVentaService facturaDeVentaService,
             List<Categoria> categorias,
             InventarioService inventarioService,
-            java.util.function.Supplier<String> usuario
+            java.util.function.Supplier<String> usuario,
+            int diasMasVendidos,
+            int maximoMasVendidos
     ) {
         setSpacing(true);
+        this.diasMasVendidos = diasMasVendidos;
+        this.maximoMasVendidos = maximoMasVendidos;
 
         this.inventarioService = inventarioService;
         this.usuario = java.util.Objects.requireNonNull(usuario, "usuario");
@@ -151,14 +157,14 @@ public class PanelProductos extends VerticalLayout {
         // Una sola consulta al servicio para el buscador y para el catálogo.
         // Solo los artículos registrados en el almacén de venta (mostrador):
         // los que están solo en el almacén principal no se venden en el POS.
-        Map<Integer, Long> vecesVendido = articuloServicel.vecesVendidoUltimosDias(DIAS_MAS_VENDIDOS);
+        Map<Integer, Long> vecesVendido = articuloServicel.vecesVendidoUltimosDias(diasMasVendidos);
         this.catalogo = ordenarPorMasVendidos(
                 articuloServicel.getArticuloEmpaqueParaVenta().stream()
                         .filter(ae -> ae.getArticulo() != null
                         && existencias.containsKey(ae.getArticulo().getCodigo()))
                         .toList(),
                 vecesVendido);
-        this.masVendidos = articulosDeMayorRotacion(catalogo, vecesVendido, MAXIMO_MAS_VENDIDOS);
+        this.masVendidos = articulosDeMayorRotacion(catalogo, vecesVendido, maximoMasVendidos);
         // Al abrir se ven solo los de mayor rotación; sin ventas todavía, todo
         this.catalogoFiltrado = agruparPorArticulo(masVendidos.isEmpty() ? catalogo
                 : catalogo.stream().filter(ae -> masVendidos.contains(claveGrupo(ae))).toList());
@@ -532,7 +538,7 @@ public class PanelProductos extends VerticalLayout {
             Button top = crearBotonCategoria("Más vendidos", VaadinIcon.STAR, "#ea580c",
                     masVendidos.size(), ae -> masVendidos.contains(claveGrupo(ae)), botones);
             top.setTooltipText("Los " + masVendidos.size() + " artículos que más se vendieron en los últimos "
-                    + DIAS_MAS_VENDIDOS + " días. Los demás: «Todos», una categoría o el buscador.");
+                    + diasMasVendidos + " días. Los demás: «Todos», una categoría o el buscador.");
             top.addClassName("pos-cat-activa");
             barraCategorias.add(top);
         }

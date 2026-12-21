@@ -92,7 +92,8 @@ public enum Permiso {
 
     // ---------------------------------------------------------------- Seguridad (solo Administrador)
     SEGURIDAD_USUARIOS(ModuloSistema.SEGURIDAD, "Usuarios, permisos y bitácora de acceso", Tipo.VER),
-    SEGURIDAD_BITACORA(ModuloSistema.SEGURIDAD, "Ver la bitácora de acceso", Tipo.VER, AUDITOR);
+    SEGURIDAD_BITACORA(ModuloSistema.SEGURIDAD, "Ver la bitácora de acceso", Tipo.VER, AUDITOR),
+    SEGURIDAD_CONFIGURACION(ModuloSistema.SEGURIDAD, "Configuración general del sistema", Tipo.VER);
 
     /** Abre una pantalla o deja hacer una acción. */
     public enum Tipo {

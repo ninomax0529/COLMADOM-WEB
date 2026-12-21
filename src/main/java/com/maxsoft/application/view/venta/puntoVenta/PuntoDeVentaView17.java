@@ -159,6 +159,8 @@ public class PuntoDeVentaView17 extends HorizontalLayout
     private BigDecimal montoPendiente;
     /** Qué trae la etiqueta de la balanza (pos.balanza.valor). */
     private final com.maxsoft.application.util.BalanzaUtil.Valor valorBalanza;
+    /** Configuración general (Más vendidos del catálogo). */
+    private final com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion;
 
     // Panel izquierdo (catálogo y botones de caja)
     private PanelProductos panelProductos;
@@ -207,11 +209,13 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             InventarioService inventarioService,
             CategoriaService categoriaService,
             com.maxsoft.application.seguridad.SesionUsuario sesion,
+            com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion,
             // Etiqueta de la balanza: PRECIO (por defecto) o PESO
             @org.springframework.beans.factory.annotation.Value("${pos.balanza.valor:PRECIO}") String valorBalanza
     ) {
 
         this.sesion = sesion;
+        this.configuracion = configuracion;
         this.valorBalanza = com.maxsoft.application.util.BalanzaUtil.Valor.de(valorBalanza);
 
         this.impresora = new ImpresoraFacturaPos(reporteService);
@@ -830,7 +834,9 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                 factService,
                 categoriaService.listarHabilitadas(),
                 inventarioService,
-                this::usuario
+                this::usuario,
+                configuracion.entero(com.maxsoft.application.enums.Parametro.POS_MAS_VENDIDOS_DIAS),
+                configuracion.entero(com.maxsoft.application.enums.Parametro.POS_MAS_VENDIDOS_MAXIMO)
         );
 
         // El foco del POS (después de cada venta, cada diálogo, cada cambio de

@@ -1,0 +1,59 @@
+package com.maxsoft.application.servicio.impl.configuracion;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.maxsoft.application.enums.Parametro;
+import com.maxsoft.application.modelo.ParametroSistema;
+import java.util.EnumMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class ConfiguracionServiceImplTest {
+
+    @Test
+    void cadaParametroEsValidoConSuValorPorDefectoYSuClaveCabe() {
+        for (Parametro p : Parametro.values()) {
+            assertEquals(p.getPorDefecto(), assertDoesNotThrow(() -> p.normalizar(p.getPorDefecto())), p.name());
+            assertTrue(p.name().length() <= 60, p.name());
+        }
+    }
+
+    @Test
+    void validaEnterosYLimites() {
+        Parametro p = Parametro.POS_MAS_VENDIDOS_DIAS;
+        assertEquals("15", p.normalizar(" 15 "));
+        assertThrows(IllegalArgumentException.class, () -> p.normalizar("0"));
+        assertThrows(IllegalArgumentException.class, () -> p.normalizar("366"));
+        assertThrows(IllegalArgumentException.class, () -> p.normalizar("abc"));
+        assertThrows(IllegalArgumentException.class, () -> p.normalizar(""));
+    }
+
+    @Test
+    void soloCambiaLoQueEsDistintoYValidaTodo() {
+        Map<Parametro, String> actuales = new EnumMap<>(Parametro.class);
+        actuales.put(Parametro.POS_MAS_VENDIDOS_DIAS, "30");
+        actuales.put(Parametro.POS_MAS_VENDIDOS_MAXIMO, "40");
+
+        Map<Parametro, String> nuevos = new EnumMap<>(Parametro.class);
+        nuevos.put(Parametro.POS_MAS_VENDIDOS_DIAS, " 30 ");
+        nuevos.put(Parametro.POS_MAS_VENDIDOS_MAXIMO, "60");
+        assertEquals(Map.of(Parametro.POS_MAS_VENDIDOS_MAXIMO, "60"),
+                ConfiguracionServiceImpl.cambios(actuales, nuevos));
+
+        nuevos.put(Parametro.POS_MAS_VENDIDOS_DIAS, "999");
+        assertThrows(IllegalArgumentException.class, () -> ConfiguracionServiceImpl.cambios(actuales, nuevos));
+    }
+
+    @Test
+    void valorGuardadoNoValidoVuelveAlPorDefecto() {
+        ParametroSistema fila = new ParametroSistema(Parametro.POS_MAS_VENDIDOS_MAXIMO.name());
+        fila.setValor("1");
+        assertEquals("40", ConfiguracionServiceImpl.vigente(Parametro.POS_MAS_VENDIDOS_MAXIMO, fila));
+        fila.setValor("75");
+        assertEquals("75", ConfiguracionServiceImpl.vigente(Parametro.POS_MAS_VENDIDOS_MAXIMO, fila));
+        assertEquals("30", ConfiguracionServiceImpl.vigente(Parametro.POS_MAS_VENDIDOS_DIAS, null));
+    }
+}
