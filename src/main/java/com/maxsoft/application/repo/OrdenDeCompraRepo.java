@@ -38,10 +38,29 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
     List<OrdenDeCompra> entre(@org.springframework.data.repository.query.Param("desde") java.util.Date desde,
             @org.springframework.data.repository.query.Param("hasta") java.util.Date hasta);
 
-    // PARCIAL también: a una orden recibida en parte todavía le queda mercancía por recibir
-    String strDet = "  SELECT * FROM  orden_de_compra   where  anulada=false   and estado IN ('PENDIENTE','PARCIAL') ";
-    @Query(value = strDet, nativeQuery = true)
-    public List<OrdenDeCompra> getListaOcPendiente();
+    /**
+     * Órdenes con algo por recibir (PENDIENTE o PARCIAL: a una recibida en
+     * parte todavía le queda mercancía), en una sola consulta y sin cargar el
+     * detalle (que es EAGER: cargar las entidades traía cada línea con su
+     * artículo y empaque). Pendiente de una línea = pendiente, o la cantidad
+     * si nunca se recibió.
+     */
+    @Query("SELECT new com.maxsoft.application.dto.OrdenPendienteDTO(o.codigo, o.numero, p.nombre, o.estado,"
+            + " SUM(CASE WHEN COALESCE(d.pendiente, d.cantidad) > 0 THEN 1 ELSE 0 END),"
+            + " SUM(CASE WHEN COALESCE(d.pendiente, d.cantidad) > 0 THEN COALESCE(d.pendiente, d.cantidad)"
+            + " ELSE 0 END))"
+            + " FROM OrdenDeCompra o JOIN o.detalleOrdendeDeCompraCollection d LEFT JOIN o.proveedor p"
+            + " WHERE (o.anulada = false OR o.anulada IS NULL) AND o.estado IN ('PENDIENTE', 'PARCIAL')"
+            + " GROUP BY o.codigo, o.numero, p.nombre, o.estado"
+            + " HAVING SUM(CASE WHEN COALESCE(d.pendiente, d.cantidad) > 0 THEN 1 ELSE 0 END) > 0"
+            + " ORDER BY o.codigo DESC")
+    List<com.maxsoft.application.dto.OrdenPendienteDTO> ordenesPorRecibir();
+
+    /** La orden con su detalle, artículos y empaques en una sola consulta (para recibirla). */
+    @Query("SELECT DISTINCT o FROM OrdenDeCompra o LEFT JOIN FETCH o.proveedor"
+            + " LEFT JOIN FETCH o.detalleOrdendeDeCompraCollection d LEFT JOIN FETCH d.articulo"
+            + " LEFT JOIN FETCH d.articuloEmpaque WHERE o.codigo = :codigo")
+    Optional<OrdenDeCompra> conDetalle(@org.springframework.data.repository.query.Param("codigo") Integer codigo);
 
     /** La orden bloqueada hasta el fin de la transacción: dos recepciones a la vez no reciben de más. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

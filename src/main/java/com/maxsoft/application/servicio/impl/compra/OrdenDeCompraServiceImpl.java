@@ -85,8 +85,13 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
     }
 
     @Override
-    public List<OrdenDeCompra> getListaOcPendiente() {
-      return repo.getListaOcPendiente();
+    public List<com.maxsoft.application.dto.OrdenPendienteDTO> ordenesPorRecibir() {
+        return repo.ordenesPorRecibir();
+    }
+
+    @Override
+    public Optional<OrdenDeCompra> conDetalle(Integer codigo) {
+        return codigo == null ? Optional.empty() : repo.conDetalle(codigo);
     }
 
     @Override

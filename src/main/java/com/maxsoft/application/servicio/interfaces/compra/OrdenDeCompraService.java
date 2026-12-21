@@ -14,7 +14,11 @@ public interface OrdenDeCompraService {
     /** Órdenes con fecha entre {@code desde} y {@code hasta} (inclusive; null = sin límite). */
     List<OrdenDeCompra> getEntre(LocalDate desde, LocalDate hasta);
 
-    List<OrdenDeCompra> getListaOcPendiente();
+    /** Órdenes con mercancía por recibir (resumen liviano, sin el detalle). */
+    List<com.maxsoft.application.dto.OrdenPendienteDTO> ordenesPorRecibir();
+
+    /** La orden con su detalle, artículos y empaques ya cargados (para recibirla). */
+    Optional<OrdenDeCompra> conDetalle(Integer codigo);
 
     Optional<OrdenDeCompra> buscarPorCodigo(Integer codigo);
 

@@ -1,5 +1,6 @@
 package com.maxsoft.application.view.compra.recepcion;
 
+import com.maxsoft.application.dto.OrdenPendienteDTO;
 import com.maxsoft.application.modelo.Almacen;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
@@ -103,7 +104,9 @@ public class RecepcionMercanciaView extends VerticalLayout {
 
     // Encabezado
     private final ComboBox<TipoDocumento> cbTipoDocumento = new ComboBox<>("Origen");
-    private final ComboBox<OrdenDeCompra> cbOrdenCompra = new ComboBox<>("Orden de compra");
+    private final ComboBox<OrdenPendienteDTO> cbOrdenCompra = new ComboBox<>("Orden de compra");
+    /** La orden elegida, con su detalle (se carga al elegirla); null = recepción sin orden. */
+    private OrdenDeCompra ordenCargada;
     private final Button btnOrdenesPendientes = new Button("Ver pendientes", VaadinIcon.SEARCH.create());
     private final HorizontalLayout layoutOrden = new HorizontalLayout();
     private final TextField txtDocOrigen = new TextField("N° conduce / NCF");
@@ -210,8 +213,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
         cbTipoDocumento.addValueChangeListener(e
                 -> cambiarTipoOrigen(e.getValue() != null ? e.getValue().getCodigo() : 0));
 
-        cbOrdenCompra.setItemLabelGenerator(o -> o.getNumero() + " - "
-                + (o.getProveedor() != null ? o.getProveedor().getNombre() : ""));
+        cbOrdenCompra.setItemLabelGenerator(o -> o.numero() + " - " + Objects.toString(o.proveedor(), ""));
         cbOrdenCompra.setPlaceholder("Seleccione la orden...");
         cbOrdenCompra.setClearButtonVisible(true);
         cbOrdenCompra.setWidth("280px");
@@ -245,11 +247,11 @@ public class RecepcionMercanciaView extends VerticalLayout {
         cbAlmacenDestino.setWidth("180px");
         cbAlmacenDestino.setRequired(true);
         // Si el almacén cambia (antes o después de cargar la OC), se aplica a todas las líneas
+        // (el grid no lo muestra: no hace falta redibujarlo)
         cbAlmacenDestino.addValueChangeListener(e -> {
             for (DetalleRecepcionMercancia d : detalles) {
                 d.setAlmacen(e.getValue());
             }
-            grid.getDataProvider().refreshAll();
         });
 
         // Condición de pago (contado, crédito 30 días, etc.)
@@ -318,54 +320,21 @@ public class RecepcionMercanciaView extends VerticalLayout {
     // =====================================================================
     // ÓRDENES DE COMPRA PENDIENTES
     // =====================================================================
-    /** Órdenes (vía OrdenDeCompraService) que todavía tienen mercancía por recibir. */
-    private List<OrdenDeCompra> obtenerOrdenesPendientes() {
-        return ordenCompraService.getListaOcPendiente().stream()
-                .filter(o -> !"COMPLETADA".equalsIgnoreCase(o.getEstado())
-                && (o.getAnulada() == null || !o.getAnulada())
-                && tienePendiente(o))
-                .toList();
+    /**
+     * Órdenes que todavía tienen mercancía por recibir: un resumen en una
+     * sola consulta (la orden completa se carga al elegirla).
+     */
+    private List<OrdenPendienteDTO> obtenerOrdenesPendientes() {
+        return ordenCompraService.ordenesPorRecibir();
     }
 
     private void cargarOrdenesPendientes() {
         cbOrdenCompra.setItems(obtenerOrdenesPendientes());
     }
 
-    private BigDecimal pendienteDeLinea(DetalleOrdendeDeCompra d) {
-        BigDecimal p = d.getPendiente() != null ? d.getPendiente() : d.getCantidad();
-        return p != null ? p : BigDecimal.ZERO;
-    }
-
-    private boolean tienePendiente(OrdenDeCompra o) {
-        if (o.getDetalleOrdendeDeCompraCollection() == null) {
-            return true; // no se puede determinar: se deja visible
-        }
-        return o.getDetalleOrdendeDeCompraCollection().stream()
-                .anyMatch(d -> pendienteDeLinea(d).compareTo(BigDecimal.ZERO) > 0);
-    }
-
-    private long contarLineasPendientes(OrdenDeCompra o) {
-        if (o.getDetalleOrdendeDeCompraCollection() == null) {
-            return 0;
-        }
-        return o.getDetalleOrdendeDeCompraCollection().stream()
-                .filter(d -> pendienteDeLinea(d).compareTo(BigDecimal.ZERO) > 0)
-                .count();
-    }
-
-    private BigDecimal sumarCantidadPendiente(OrdenDeCompra o) {
-        if (o.getDetalleOrdendeDeCompraCollection() == null) {
-            return BigDecimal.ZERO;
-        }
-        return o.getDetalleOrdendeDeCompraCollection().stream()
-                .map(this::pendienteDeLinea)
-                .filter(p -> p.compareTo(BigDecimal.ZERO) > 0)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
-
     /** Diálogo con las órdenes pendientes por recibir; al elegir una se carga en la recepción. */
     private void abrirDialogoOrdenesPendientes() {
-        List<OrdenDeCompra> pendientes = obtenerOrdenesPendientes();
+        List<OrdenPendienteDTO> pendientes = obtenerOrdenesPendientes();
         // El combo usa la misma lista para que la orden elegida en el diálogo exista en sus items
         cbOrdenCompra.setItems(pendientes);
 
@@ -386,14 +355,14 @@ public class RecepcionMercanciaView extends VerticalLayout {
         txtFiltro.setValueChangeMode(ValueChangeMode.LAZY);
         txtFiltro.setWidthFull();
 
-        Grid<OrdenDeCompra> gridOc = new Grid<>(OrdenDeCompra.class, false);
+        Grid<OrdenPendienteDTO> gridOc = new Grid<>(OrdenPendienteDTO.class, false);
         EstiloConsulta.aplicarGrid(gridOc);
-        gridOc.addColumn(OrdenDeCompra::getNumero).setHeader("N° Orden").setAutoWidth(true);
-        gridOc.addColumn(o -> o.getProveedor() != null ? o.getProveedor().getNombre() : "-")
+        gridOc.addColumn(OrdenPendienteDTO::numero).setHeader("N° Orden").setAutoWidth(true);
+        gridOc.addColumn(o -> o.proveedor() != null ? o.proveedor() : "-")
                 .setHeader("Proveedor").setFlexGrow(2);
-        gridOc.addColumn(OrdenDeCompra::getEstado).setHeader("Estado").setAutoWidth(true);
-        gridOc.addColumn(this::contarLineasPendientes).setHeader("Líneas pend.").setAutoWidth(true);
-        gridOc.addColumn(o -> CANTIDAD.format(sumarCantidadPendiente(o)))
+        gridOc.addColumn(OrdenPendienteDTO::estado).setHeader("Estado").setAutoWidth(true);
+        gridOc.addColumn(OrdenPendienteDTO::lineasPendientes).setHeader("Líneas pend.").setAutoWidth(true);
+        gridOc.addColumn(o -> CANTIDAD.format(o.cantidadPendiente() != null ? o.cantidadPendiente() : BigDecimal.ZERO))
                 .setHeader("Cant. pendiente").setAutoWidth(true);
         gridOc.addComponentColumn(o -> {
             Button btn = new Button("Recibir", VaadinIcon.DOWNLOAD.create(),
@@ -410,9 +379,8 @@ public class RecepcionMercanciaView extends VerticalLayout {
             String f = e.getValue() == null ? "" : e.getValue().trim().toLowerCase();
             gridOc.getListDataView().setFilter(o
                     -> f.isEmpty()
-                    || (o.getNumero() != null && o.getNumero().toLowerCase().contains(f))
-                    || (o.getProveedor() != null && o.getProveedor().getNombre() != null
-                    && o.getProveedor().getNombre().toLowerCase().contains(f)));
+                    || (o.numero() != null && o.numero().toLowerCase().contains(f))
+                    || (o.proveedor() != null && o.proveedor().toLowerCase().contains(f)));
         });
 
         VerticalLayout contenido = new VerticalLayout(txtFiltro, gridOc);
@@ -423,7 +391,7 @@ public class RecepcionMercanciaView extends VerticalLayout {
         dialog.open();
     }
 
-    private void seleccionarOrdenPendiente(OrdenDeCompra oc, Dialog dialog) {
+    private void seleccionarOrdenPendiente(OrdenPendienteDTO oc, Dialog dialog) {
         dialog.close();
         cbOrdenCompra.setValue(oc); // dispara cargarDesdeOrdenCompra(oc)
     }
@@ -431,7 +399,16 @@ public class RecepcionMercanciaView extends VerticalLayout {
     // =====================================================================
     // RECIBIR DESDE ORDEN DE COMPRA
     // =====================================================================
-    private void cargarDesdeOrdenCompra(OrdenDeCompra oc) {
+    private void cargarDesdeOrdenCompra(OrdenPendienteDTO elegida) {
+
+        // La orden completa (detalle, artículos y empaques) en una sola consulta
+        OrdenDeCompra oc = elegida != null ? ordenCompraService.conDetalle(elegida.codigo()).orElse(null) : null;
+        ordenCargada = oc;
+        if (elegida != null && oc == null) {
+            ClaseUtil.mostrarNotificacion("La orden " + elegida.numero() + " ya no existe.",
+                    NotificationVariant.LUMO_ERROR);
+            cargarOrdenesPendientes(); // la quita de la lista (y deja el combo vacío)
+        }
 
         if (oc == null) {
             // Se quitó la orden: liberar proveedor y limpiar solo si las líneas venían de una OC
@@ -660,17 +637,20 @@ public class RecepcionMercanciaView extends VerticalLayout {
         EstiloConsulta.monto(grid.addColumn(d -> EstiloConsulta.moneda(d.getTotal()))).setHeader("Total")
                 .setAutoWidth(true);
 
-        grid.addComponentColumn(d -> {
-            Button quitar = new Button(VaadinIcon.TRASH.create(), e -> {
-                detalles.removeIf(x -> x == d);
-                pendientePorDetalle.remove(d);
-                recibidaOcPorDetalle.remove(d);
-                itbisPorcPorDetalle.remove(d);
-                actualizarGridYTotales();
-            });
-            quitar.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_ERROR);
-            return quitar;
-        }).setHeader("").setAutoWidth(true).setFlexGrow(0);
+        // Botón dibujado en el navegador (sin componente en el servidor por cada fila)
+        grid.addColumn(com.vaadin.flow.data.renderer.LitRenderer.<DetalleRecepcionMercancia>of(
+                "<vaadin-button theme='tertiary-inline error icon' title='Quitar' @click=${quitar}>"
+                + "<vaadin-icon icon='vaadin:trash'></vaadin-icon></vaadin-button>")
+                .withFunction("quitar", this::quitarLinea))
+                .setHeader("").setWidth("60px").setFlexGrow(0);
+    }
+
+    private void quitarLinea(DetalleRecepcionMercancia d) {
+        detalles.removeIf(x -> x == d);
+        pendientePorDetalle.remove(d);
+        recibidaOcPorDetalle.remove(d);
+        itbisPorcPorDetalle.remove(d);
+        actualizarGridYTotales();
     }
 
     /** Campo numérico de la grilla: aplica el valor al salir del campo y recalcula la línea. */
@@ -865,14 +845,15 @@ public class RecepcionMercanciaView extends VerticalLayout {
         detalles.forEach(d -> loteDigitado.put(d, new Object[]{d.getNumeroLote(), d.getFechaVencimientoLote()}));
         boolean procesada = false;
         try {
-            OrdenDeCompra oc = cbOrdenCompra.getValue();
+            OrdenDeCompra oc = ordenCargada;
 
             RecepcionMercancia rec = new RecepcionMercancia();
             rec.setFecha(Date.from(dtFecha.getValue().atStartOfDay(ZoneId.systemDefault()).toInstant()));
             rec.setTipoDocumento(cbTipoDocumento.getValue());
             rec.setNombreDocumento(cbTipoDocumento.getValue() != null ? cbTipoDocumento.getValue().getNombre() : "");
-            rec.setEstadoDocumento(estadoDocumentoService.getEstado(2));
-            rec.setNombreEstado(estadoDocumentoService.getEstado(2).getNombre());
+            com.maxsoft.application.modelo.EstadoDocumento estado = estadoDocumentoService.getEstado(2);
+            rec.setEstadoDocumento(estado);
+            rec.setNombreEstado(estado.getNombre());
             rec.setAlmacen(cbAlmacenDestino.getValue());
             rec.setProveedor(cbSuplidor.getValue());
             rec.setCondicionPago(cbCondicionPago.getValue());

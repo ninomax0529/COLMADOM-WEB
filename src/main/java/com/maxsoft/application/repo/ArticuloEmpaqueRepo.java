@@ -21,6 +21,9 @@ public interface ArticuloEmpaqueRepo extends JpaRepository<ArticuloEmpaque, Inte
 
     List<ArticuloEmpaque> findByArticuloCodigo(Integer codArticulo);
 
+    /** Los empaques de varios artículos en una consulta. */
+    List<ArticuloEmpaque> findByArticuloCodigoIn(java.util.Collection<Integer> codArticulos);
+
     Optional<ArticuloEmpaque> findByCodigoBarra(String codigoBarra);
 
     boolean existsByCodigoBarra(String codigoBarra);

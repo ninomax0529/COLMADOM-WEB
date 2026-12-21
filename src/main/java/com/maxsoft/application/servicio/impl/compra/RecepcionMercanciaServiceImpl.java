@@ -248,11 +248,16 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         if (articulos == null) {
             return alertas;
         }
-        for (Integer codigo : new java.util.LinkedHashSet<>(articulos)) {
-            if (codigo == null) {
-                continue;
-            }
-            for (ArticuloEmpaque emp : articuloEmpaqueRepo.findByArticuloCodigo(codigo)) {
+        java.util.Set<Integer> codigos = new java.util.LinkedHashSet<>(articulos);
+        codigos.remove(null);
+        if (codigos.isEmpty()) {
+            return alertas;
+        }
+        // Todos los empaques en una consulta; el aviso sale en el orden de la recepción
+        Map<Integer, List<ArticuloEmpaque>> porArticulo = articuloEmpaqueRepo.findByArticuloCodigoIn(codigos)
+                .stream().collect(java.util.stream.Collectors.groupingBy(e -> e.getArticulo().getCodigo()));
+        for (Integer codigo : codigos) {
+            for (ArticuloEmpaque emp : porArticulo.getOrDefault(codigo, List.of())) {
                 boolean aLaVenta = !Boolean.FALSE.equals(emp.getSeVendeEn()) && !Boolean.FALSE.equals(emp.getEstado());
                 BigDecimal costo = emp.getPrecioCompra();
                 BigDecimal precio = emp.getPrecioVenta();
@@ -307,7 +312,10 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         // 3. Guardar la Recepción de Mercancía
         RecepcionMercancia recepcionDB = recepcionRepo.save(recepcion);
 
-        List<DetalleRecepcionMercancia> detalle = this.recepcionRepo.getDetalle(recepcionDB.getCodigo());
+        // Las mismas líneas recién guardadas (ya con su código): no hace falta volver a leerlas
+        List<DetalleRecepcionMercancia> detalle = recepcionDB.getDetalleRecepcionMercanciaCollection() != null
+                ? new java.util.ArrayList<>(recepcionDB.getDetalleRecepcionMercanciaCollection())
+                : this.recepcionRepo.getDetalle(recepcionDB.getCodigo());
 
         if (esInformal(recepcionDB.getProveedor())) {
 
