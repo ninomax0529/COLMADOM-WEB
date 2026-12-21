@@ -112,6 +112,12 @@ class RecepcionMercanciaViewTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(deOrden.recibidaOc()));
         assertTrue(RecepcionMercanciaView.problemaDeLinea(deOrden).contains("pendiente"));
 
+        // Línea de la orden en 0: no llegó, no es un error (no entra y sigue pendiente)
+        LineaRecepcion noLlego = LineaRecepcion.deOrden(detalle("0", "10", "1"), BigDecimal.ZERO, null,
+                new BigDecimal("5"), null);
+        assertFalse(noLlego.seRecibe());
+        assertNull(RecepcionMercanciaView.problemaDeLinea(noLlego));
+
         DetalleRecepcionMercancia vencido = detalle("1", "10", "1");
         vencido.setFechaVencimientoLote(LocalDate.now().minusDays(1));
         assertTrue(RecepcionMercanciaView.problemaDeLinea(

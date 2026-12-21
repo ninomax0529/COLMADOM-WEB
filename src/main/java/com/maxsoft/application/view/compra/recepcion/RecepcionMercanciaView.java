@@ -686,7 +686,8 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         EstiloConsulta.aplicarGrid(grid);
         grid.setWidthFull();
         grid.setItems(lineas); // LineaRecepcion no redefine equals: cada fila es su instancia
-        grid.setPartNameGenerator(l -> l == filaConError ? "fv-fila-error" : null);
+        grid.setPartNameGenerator(l -> l == filaConError ? "fv-fila-error"
+                : l.seRecibe() ? null : "fv-fila-sin-recibir");
 
         grid.addColumn(l -> l.detalle().getArticulo() != null ? l.detalle().getArticulo().getCodigo() : "-")
                 .setHeader("Código").setAutoWidth(true).setFlexGrow(0);
@@ -703,9 +704,10 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         colPendienteOc = grid.addColumn(l -> l.pendienteOc() != null ? CANTIDAD.format(l.pendienteOc()) : "-")
                 .setHeader("Pendiente OC").setAutoWidth(true);
 
-        // Cantidad recibida: no puede superar lo pendiente de la orden
+        // Cantidad recibida: no puede superar lo pendiente de la orden. En una línea de la
+        // orden, 0 = no llegó (queda pendiente); en la manual se quita la línea.
         grid.addComponentColumn(l -> numero(l.detalle().getCantidadRecibida(), "90px", v -> {
-            if (v.signum() <= 0) {
+            if (v.signum() <= 0 && !l.esDeOrden()) {
                 ClaseUtil.mostrarNotificacion("La cantidad debe ser mayor que cero", NotificationVariant.LUMO_WARNING);
                 return;
             }
@@ -748,12 +750,35 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         EstiloConsulta.monto(grid.addColumn(l -> EstiloConsulta.moneda(l.detalle().getTotal()))).setHeader("Total")
                 .setAutoWidth(true);
 
-        // Botón dibujado en el navegador (sin componente en el servidor por cada fila)
+        // Botón dibujado en el navegador (sin componente en el servidor por cada fila).
+        // Las líneas de una orden no se quitan: se recibe lo que la orden contiene.
         grid.addColumn(LitRenderer.<LineaRecepcion>of(
-                "<vaadin-button theme='tertiary-inline error icon' title='Quitar' @click=${quitar}>"
-                + "<vaadin-icon icon='vaadin:trash'></vaadin-icon></vaadin-button>")
-                .withFunction("quitar", this::quitarLinea))
+                "<vaadin-button theme='tertiary-inline error icon' title='Quitar' ?hidden=${item.deOrden}"
+                + " @click=${quitar}><vaadin-icon icon='vaadin:trash'></vaadin-icon></vaadin-button>")
+                .withProperty("deOrden", LineaRecepcion::esDeOrden)
+                .withFunction("quitar", this::confirmarQuitarLinea))
                 .setHeader("").setWidth("60px").setFlexGrow(0);
+    }
+
+    /** Pregunta antes de quitar la línea (las de una orden no se quitan). */
+    private void confirmarQuitarLinea(LineaRecepcion l) {
+        if (l.esDeOrden()) {
+            return; // el botón no se muestra; por si llega la llamada igual
+        }
+        Dialog dlg = new Dialog();
+        dlg.setHeaderTitle("Quitar artículo");
+        dlg.setWidth("min(460px, 95vw)");
+        dlg.add(new Paragraph("¿Quitar «" + l.descripcion() + "» (" + CANTIDAD.format(l.cantidad())
+                + ") de la recepción?"));
+        Button cancelar = new Button("Cancelar", e -> dlg.close());
+        Button quitar = new Button("Quitar", VaadinIcon.TRASH.create(), e -> {
+            dlg.close();
+            quitarLinea(l);
+        });
+        quitar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
+        dlg.getFooter().add(cancelar, quitar);
+        dlg.open();
+        quitar.focus();
     }
 
     private void quitarLinea(LineaRecepcion l) {
@@ -875,8 +900,12 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private void procesarRecepcion() {
         if (encabezadoValido() && lineasValidas()) {
             // Un costo que cambia mucho suele ser un error al digitar: se confirma antes
-            List<LineaRecepcion> grandes = lineas.stream().filter(l -> esVariacionGrande(l.variacion())).toList();
-            if (grandes.isEmpty()) {
+            List<LineaRecepcion> grandes = lineasARecibir().stream()
+                    .filter(l -> esVariacionGrande(l.variacion())).toList();
+            if (lineasARecibir().isEmpty()) {
+                ClaseUtil.mostrarNotificacion("Todas las cantidades están en 0: indique lo que llegó",
+                        NotificationVariant.LUMO_WARNING);
+            } else if (grandes.isEmpty()) {
                 continuarRecepcion();
             } else {
                 confirmarVariaciones(grandes);
@@ -948,9 +977,17 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         return true;
     }
 
+    /** Las líneas que entran en la recepción (sin las de la orden que no llegaron). */
+    private List<LineaRecepcion> lineasARecibir() {
+        return lineas.stream().filter(LineaRecepcion::seRecibe).toList();
+    }
+
     /** Por qué no se puede recibir esta línea; null si está bien. */
     static String problemaDeLinea(LineaRecepcion l) {
         DetalleRecepcionMercancia d = l.detalle();
+        if (l.esDeOrden() && !l.seRecibe()) {
+            return null; // no llegó: no se recibe y sigue pendiente en la orden
+        }
         if (l.cantidad().signum() <= 0) {
             return "La cantidad de '" + l.descripcion() + "' debe ser mayor que cero";
         }
@@ -1011,7 +1048,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             return List.of();
         }
         Map<Integer, Integer> unidades = new HashMap<>();
-        for (LineaRecepcion l : lineas) {
+        for (LineaRecepcion l : lineasARecibir()) {
             Articulo a = l.detalle().getArticulo();
             Integer envase = a != null ? envasePorArticulo.get(a.getCodigo()) : null;
             if (envase != null) {
@@ -1031,7 +1068,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
 
     /** Códigos de los artículos de la recepción, sin repetir. */
     private List<Integer> articulosRecibidos() {
-        return lineas.stream()
+        return lineasARecibir().stream()
                 .map(l -> l.detalle().getArticulo())
                 .filter(Objects::nonNull)
                 .map(Articulo::getCodigo)
@@ -1042,7 +1079,9 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private void ejecutarRecepcion(Map<Integer, Integer> vaciosEntregados) {
 
         btnGuardar.setEnabled(false);
-        List<DetalleRecepcionMercancia> detalles = new ArrayList<>(lineas.stream().map(LineaRecepcion::detalle).toList());
+        // Solo lo que llegó: lo que quedó en 0 sigue pendiente en la orden
+        List<DetalleRecepcionMercancia> detalles = new ArrayList<>(
+                lineasARecibir().stream().map(LineaRecepcion::detalle).toList());
         // Lo que digitó el usuario en cada línea: si el proceso falla se restaura (el servicio
         // escribe en estas mismas instancias el lote creado, que la transacción revierte).
         Map<DetalleRecepcionMercancia, Object[]> loteDigitado = new IdentityHashMap<>();

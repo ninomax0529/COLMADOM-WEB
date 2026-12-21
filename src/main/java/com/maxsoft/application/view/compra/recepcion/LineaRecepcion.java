@@ -91,6 +91,14 @@ final class LineaRecepcion {
         return detalle.getCantidadRecibida() != null ? detalle.getCantidadRecibida() : BigDecimal.ZERO;
     }
 
+    /**
+     * Si la línea entra en la recepción. Una línea de la orden con cantidad 0
+     * es un artículo que no llegó: no se guarda y sigue pendiente en la orden.
+     */
+    boolean seRecibe() {
+        return cantidad().signum() > 0;
+    }
+
     /** Si es la misma presentación (artículo y empaque). */
     boolean esDe(Articulo articulo, ArticuloEmpaque empaque) {
         return detalle.getArticulo() != null && detalle.getArticuloEmpaque() != null

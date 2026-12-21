@@ -69,6 +69,10 @@
     color: var(--lumo-disabled-text-color);
     text-decoration: line-through;
 }
+/* Línea de la orden que no llegó (cantidad 0): no entra en la recepción */
+.fv-vista .fv-grid::part(fv-fila-sin-recibir) {
+    color: var(--lumo-disabled-text-color);
+}
 /* Línea que no pasó la validación (recepción de mercancía) */
 .fv-vista .fv-grid::part(fv-fila-error) {
     background-color: var(--fv-rojo-suave-fondo);
