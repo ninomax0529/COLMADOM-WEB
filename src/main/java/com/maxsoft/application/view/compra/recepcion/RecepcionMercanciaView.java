@@ -1,17 +1,25 @@
 package com.maxsoft.application.view.compra.recepcion;
 
+import static com.maxsoft.application.util.CodigosCompra.CONDICION_CONTADO;
+import static com.maxsoft.application.util.CodigosCompra.ESTADO_RECEPCION_RECIBIDA;
+import static com.maxsoft.application.util.CodigosCompra.ORIGEN_ORDEN_COMPRA;
+
 import com.maxsoft.application.dto.OrdenPendienteDTO;
+import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Almacen;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
 import com.maxsoft.application.modelo.CondicionPago;
 import com.maxsoft.application.modelo.DetalleOrdendeDeCompra;
 import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
+import com.maxsoft.application.modelo.Envase;
+import com.maxsoft.application.modelo.EstadoDocumento;
 import com.maxsoft.application.modelo.OrdenDeCompra;
 import com.maxsoft.application.modelo.Proveedor;
 import com.maxsoft.application.modelo.RecepcionMercancia;
 import com.maxsoft.application.modelo.TipoDocumento;
-import com.maxsoft.application.modelo.Usuario;
+import com.maxsoft.application.seguridad.RequierePermiso;
+import com.maxsoft.application.seguridad.SesionUsuario;
 import com.maxsoft.application.servicio.interfaces.EstadoDocumentoService;
 import com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService;
 import com.maxsoft.application.servicio.interfaces.compra.ProveedorService;
@@ -20,8 +28,12 @@ import com.maxsoft.application.servicio.interfaces.cxp.CondicionPagoService;
 import com.maxsoft.application.servicio.interfaces.inventario.AlmacenService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloEmpaqueService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloService;
+import com.maxsoft.application.servicio.interfaces.inventario.EnvaseService;
 import com.maxsoft.application.servicio.interfaces.inventario.TipoDocumentoService;
+import com.maxsoft.application.util.CalculoFacturaUtil;
 import com.maxsoft.application.util.ClaseUtil;
+import com.maxsoft.application.util.CodigosCompra;
+import com.maxsoft.application.util.EnvaseUtil;
 import com.maxsoft.application.view.componente.EmpaqueSeleccionDialogo;
 import com.maxsoft.application.view.componente.EstiloConsulta;
 import com.maxsoft.application.view.componente.inventario.LoteUi;
@@ -33,6 +45,7 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.component.grid.ColumnTextAlign;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
@@ -46,6 +59,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.BeforeLeaveEvent;
 import com.vaadin.flow.router.BeforeLeaveObserver;
@@ -59,65 +73,52 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Recepción de mercancía: desde una orden de compra (solo lo pendiente) o
- * manual (artículos con F2). Genera la entrada de inventario, el lote de cada
- * artículo que controla lote y la factura de compra.
+ * manual (artículos con F2 o el escáner). Genera la entrada de inventario, el
+ * lote de cada artículo que controla lote y la factura de compra.
  */
-@com.maxsoft.application.seguridad.RequierePermiso(com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION)
-@jakarta.annotation.security.PermitAll
+@RequierePermiso(Permiso.COMPRA_RECEPCION)
+@PermitAll
 @PageTitle("Recepción de Mercancía | MaxSoft ERP")
 @Route(value = "compra/recepcion")
 public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeaveObserver {
 
-    /** Quien está conectado: queda en lo que se registra. */
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.maxsoft.application.seguridad.SesionUsuario sesion;
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RecepcionMercanciaView.class);
-
-
-    private static final Integer ORIGEN_ORDEN_COMPRA = 8;
-    private static final int CONDICION_CONTADO = 1;
-    private static final int SUPLIDOR_INFORMAL = 2;
+    private static final Logger log = LoggerFactory.getLogger(RecepcionMercanciaView.class);
     private static final DecimalFormat CANTIDAD = new DecimalFormat("#,##0.##");
+    /** Desde esta variación del costo (en %, sube o baja) se pide confirmar antes de procesar. */
+    static final BigDecimal VARIACION_A_CONFIRMAR = new BigDecimal("50");
 
     private final RecepcionMercanciaService recepcionService;
     private final OrdenDeCompraService ordenCompraService;
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
     private final EstadoDocumentoService estadoDocumentoService;
-    private final com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
+    private final EnvaseService envaseService;
+    /** Quien está conectado: queda en lo que se registra. */
+    private final SesionUsuario sesion;
 
     // Estado interno
-    private final List<DetalleRecepcionMercancia> detalles = new ArrayList<>();
-    // IdentityHashMap: las entidades JPA suelen sobrescribir equals/hashCode por id (null aquí)
-    // Cantidad pendiente de la orden por cada línea (solo líneas que vienen de una OC)
-    private final Map<DetalleRecepcionMercancia, BigDecimal> pendientePorDetalle = new IdentityHashMap<>();
-    /** Lo que ya se había recibido de cada línea de la orden en recepciones anteriores. */
-    private final Map<DetalleRecepcionMercancia, BigDecimal> recibidaOcPorDetalle = new IdentityHashMap<>();
-    // % de ITBIS de cada línea (evita recalcularlo desde montos redondeados)
-    private final Map<DetalleRecepcionMercancia, BigDecimal> itbisPorcPorDetalle = new IdentityHashMap<>();
-    /** Costo que tenía la presentación al agregar la línea (para ver la variación del costo nuevo). */
-    private final Map<DetalleRecepcionMercancia, BigDecimal> costoActualPorDetalle = new IdentityHashMap<>();
-
-    /** Desde esta variación del costo (en %, sube o baja) se pide confirmar antes de procesar. */
-    static final BigDecimal VARIACION_A_CONFIRMAR = new BigDecimal("50");
+    private final List<LineaRecepcion> lineas = new ArrayList<>();
     /** La línea que no pasó la validación al procesar (se resalta en rojo); null = ninguna. */
-    private DetalleRecepcionMercancia filaConError;
+    private LineaRecepcion filaConError;
     /** Dónde ya se recibió el conduce/NCF digitado de este proveedor; null = no se ha recibido. */
     private String documentoRepetido;
+    /** La orden elegida, con su detalle (se carga al elegirla); null = recepción sin orden. */
+    private OrdenDeCompra ordenCargada;
 
     // Encabezado
     private final ComboBox<TipoDocumento> cbTipoDocumento = new ComboBox<>("Origen");
     private final ComboBox<OrdenPendienteDTO> cbOrdenCompra = new ComboBox<>("Orden de compra");
-    /** La orden elegida, con su detalle (se carga al elegirla); null = recepción sin orden. */
-    private OrdenDeCompra ordenCargada;
     private final Button btnOrdenesPendientes = new Button("Ver pendientes", VaadinIcon.SEARCH.create());
     private final HorizontalLayout layoutOrden = new HorizontalLayout();
     private final TextField txtDocOrigen = new TextField("N° conduce / NCF");
@@ -133,9 +134,9 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private final Span lblAyuda = new Span();
 
     // Grid
-    private final Grid<DetalleRecepcionMercancia> grid = new Grid<>(DetalleRecepcionMercancia.class, false);
-    private Grid.Column<DetalleRecepcionMercancia> colPendienteOc;
-    private Grid.Column<DetalleRecepcionMercancia> colRecibidaOc;
+    private final Grid<LineaRecepcion> grid = new Grid<>();
+    private Grid.Column<LineaRecepcion> colPendienteOc;
+    private Grid.Column<LineaRecepcion> colRecibidaOc;
 
     // Totales y acciones
     private final Span lblSubTotal = new Span();
@@ -152,14 +153,16 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             TipoDocumentoService tipoDocumentoService,
             EstadoDocumentoService estadoDocumentoService,
             CondicionPagoService condicionPagoService,
-            com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService) {
+            EnvaseService envaseService,
+            SesionUsuario sesion) {
 
-        this.envaseService = envaseService;
         this.recepcionService = recepcionService;
         this.ordenCompraService = ordenCompraService;
         this.articuloService = articuloService;
         this.articuloEmpaqueService = articuloEmpaqueService;
         this.estadoDocumentoService = estadoDocumentoService;
+        this.envaseService = envaseService;
+        this.sesion = sesion;
 
         setSizeFull();
         setSpacing(false);
@@ -229,8 +232,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         cbTipoDocumento.setItems(tipoDocumentoService.getLista());
         cbTipoDocumento.setItemLabelGenerator(TipoDocumento::getNombre);
         cbTipoDocumento.setWidth("200px");
-        cbTipoDocumento.addValueChangeListener(e
-                -> cambiarTipoOrigen(e.getValue() != null ? e.getValue().getCodigo() : 0));
+        cbTipoDocumento.addValueChangeListener(e -> cambiarTipoOrigen(e.getValue()));
 
         cbOrdenCompra.setItemLabelGenerator(o -> o.numero() + " - " + Objects.toString(o.proveedor(), ""));
         cbOrdenCompra.setPlaceholder("Seleccione la orden...");
@@ -268,11 +270,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         cbAlmacenDestino.setRequired(true);
         // Si el almacén cambia (antes o después de cargar la OC), se aplica a todas las líneas
         // (el grid no lo muestra: no hace falta redibujarlo)
-        cbAlmacenDestino.addValueChangeListener(e -> {
-            for (DetalleRecepcionMercancia d : detalles) {
-                d.setAlmacen(e.getValue());
-            }
-        });
+        cbAlmacenDestino.addValueChangeListener(e -> lineas.forEach(l -> l.detalle().setAlmacen(e.getValue())));
 
         // Condición de pago (contado, crédito 30 días, etc.)
         cbCondicionPago.setItems(condicionPagoService.getLista());
@@ -308,9 +306,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
 
     /** Al proveedor informal se le paga de contado: la condición queda fija en contado. */
     private void aplicarCondicionDelProveedor(Proveedor p) {
-        boolean informal = p != null && p.getTipoSuplidor() != null
-                && Integer.valueOf(SUPLIDOR_INFORMAL).equals(p.getTipoSuplidor().getCodigo());
-        if (informal) {
+        if (CodigosCompra.esInformal(p)) {
             cbCondicionPago.getListDataView().getItems()
                     .filter(c -> Integer.valueOf(CONDICION_CONTADO).equals(c.getCodigo()))
                     .findFirst()
@@ -323,16 +319,24 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         }
     }
 
-    private void cambiarTipoOrigen(Integer tipo) {
-        if (ORIGEN_ORDEN_COMPRA.equals(tipo)) {
-            layoutOrden.setVisible(true);
-            cargarOrdenesPendientes();
+    private static boolean esOrigenOrdenCompra(TipoDocumento t) {
+        return t != null && Integer.valueOf(ORIGEN_ORDEN_COMPRA).equals(t.getCodigo());
+    }
+
+    private void cambiarTipoOrigen(TipoDocumento tipo) {
+        if (esOrigenOrdenCompra(tipo)) {
+            mostrarOrdenes();
         } else {
             cbOrdenCompra.clear(); // dispara cargarDesdeOrdenCompra(null) que limpia las líneas de la OC
             layoutOrden.setVisible(false);
             cbSuplidor.setReadOnly(false);
         }
         actualizarModo();
+    }
+
+    private void mostrarOrdenes() {
+        layoutOrden.setVisible(true);
+        cargarOrdenesPendientes();
     }
 
     /** Con una OC seleccionada solo se recibe lo que la orden contiene: no se agregan artículos. */
@@ -353,21 +357,14 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     // =====================================================================
     // ÓRDENES DE COMPRA PENDIENTES
     // =====================================================================
-    /**
-     * Órdenes que todavía tienen mercancía por recibir: un resumen en una
-     * sola consulta (la orden completa se carga al elegirla).
-     */
-    private List<OrdenPendienteDTO> obtenerOrdenesPendientes() {
-        return ordenCompraService.ordenesPorRecibir();
-    }
-
+    /** Órdenes con mercancía por recibir: un resumen (la orden completa se carga al elegirla). */
     private void cargarOrdenesPendientes() {
-        cbOrdenCompra.setItems(obtenerOrdenesPendientes());
+        cbOrdenCompra.setItems(ordenCompraService.ordenesPorRecibir());
     }
 
     /** Diálogo con las órdenes pendientes por recibir; al elegir una se carga en la recepción. */
     private void abrirDialogoOrdenesPendientes() {
-        List<OrdenPendienteDTO> pendientes = obtenerOrdenesPendientes();
+        List<OrdenPendienteDTO> pendientes = ordenCompraService.ordenesPorRecibir();
         // El combo usa la misma lista para que la orden elegida en el diálogo exista en sus items
         cbOrdenCompra.setItems(pendientes);
 
@@ -445,7 +442,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
 
         if (oc == null) {
             // Se quitó la orden: liberar proveedor y limpiar solo si las líneas venían de una OC
-            if (!pendientePorDetalle.isEmpty()) {
+            if (lineas.stream().anyMatch(LineaRecepcion::esDeOrden)) {
                 limpiarLineas();
                 actualizarGridYTotales();
             }
@@ -464,68 +461,24 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
 
         // Líneas en base al detalle pendiente de la orden
         limpiarLineas();
-
         int sinEmpaque = 0;
-
         if (oc.getDetalleOrdendeDeCompraCollection() != null) {
             for (DetalleOrdendeDeCompra doc : oc.getDetalleOrdendeDeCompraCollection()) {
-
                 BigDecimal pendiente = doc.getPendiente() != null ? doc.getPendiente() : doc.getCantidad();
-                if (pendiente == null || pendiente.compareTo(BigDecimal.ZERO) <= 0) {
+                if (pendiente == null || pendiente.signum() <= 0) {
                     continue; // línea ya recibida completa
                 }
-
-                BigDecimal precio = doc.getPrecioUnitario() != null ? doc.getPrecioUnitario() : BigDecimal.ZERO;
-
-                DetalleRecepcionMercancia det = new DetalleRecepcionMercancia();
-                // codigo queda null (id de la fila en BD); el grid identifica las filas por instancia
-                det.setArticulo(doc.getArticulo());
-                det.setAlmacen(cbAlmacenDestino.getValue()); // se actualiza si luego eligen otro almacén
-                det.setDescripcionArticulo(doc.getDescripcionArticulo());
-                det.setCantidadRecibida(pendiente);       // sugerido: todo lo pendiente
-                det.setPrecioUnitario(precio);
-
-                ArticuloEmpaque emp = doc.getArticuloEmpaque();
-                BigDecimal factor = BigDecimal.ONE;
-                if (emp != null) {
-                    det.setArticuloEmpaque(emp);
-                    if (emp.getFactorConversion() != null) {
-                        factor = emp.getFactorConversion();
-                    }
-                    if (emp.getUnidadEmpaque() != null) {
-                        det.setUnidad(emp.getUnidadEmpaque());
-                        det.setNombreUnidad(emp.getUnidadEmpaque().getDescripcion());
-                    }
-                } else {
+                if (doc.getArticuloEmpaque() == null) {
                     sinEmpaque++;
                 }
-                det.setFactorConversion(factor);
-
-                // ITBIS: se conserva el % que tenía la línea en la orden
-                // (si la línea no trae ITBIS calculado, la tasa del artículo)
-                BigDecimal porc = doc.getItbis() == null
-                        ? com.maxsoft.application.util.CalculoFacturaUtil.tasaItbis(doc.getArticulo())
-                        : BigDecimal.ZERO;
-                if (doc.getItbis() != null && doc.getSubTotal() != null
-                        && doc.getSubTotal().compareTo(BigDecimal.ZERO) > 0) {
-                    porc = doc.getItbis().multiply(BigDecimal.valueOf(100))
-                            .divide(doc.getSubTotal(), 4, RoundingMode.HALF_UP);
-                }
-
-                detalles.add(det);
-                pendientePorDetalle.put(det, pendiente);
-                recibidaOcPorDetalle.put(det,
-                        doc.getCantidadRecibida() != null ? doc.getCantidadRecibida() : BigDecimal.ZERO);
-                itbisPorcPorDetalle.put(det, porc);
-                costoActualPorDetalle.put(det, costoActual(doc.getArticulo(), emp, factor));
-                calcularLinea(det);
+                lineas.add(lineaDeOrden(doc, pendiente));
             }
         }
 
         actualizarModo();
         actualizarGridYTotales();
 
-        if (detalles.isEmpty()) {
+        if (lineas.isEmpty()) {
             ClaseUtil.mostrarNotificacion("La orden seleccionada no tiene artículos pendientes por recibir.",
                     NotificationVariant.LUMO_WARNING);
         } else if (sinEmpaque > 0) {
@@ -534,23 +487,50 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         }
     }
 
+    /** La línea de la recepción para lo pendiente de una línea de la orden (sugerido: todo lo pendiente). */
+    private LineaRecepcion lineaDeOrden(DetalleOrdendeDeCompra doc, BigDecimal pendiente) {
+        DetalleRecepcionMercancia det = new DetalleRecepcionMercancia();
+        det.setArticulo(doc.getArticulo());
+        det.setAlmacen(cbAlmacenDestino.getValue()); // se actualiza si luego eligen otro almacén
+        det.setDescripcionArticulo(doc.getDescripcionArticulo());
+        det.setCantidadRecibida(pendiente);
+        det.setPrecioUnitario(doc.getPrecioUnitario() != null ? doc.getPrecioUnitario() : BigDecimal.ZERO);
+
+        ArticuloEmpaque emp = doc.getArticuloEmpaque();
+        BigDecimal factor = BigDecimal.ONE;
+        if (emp != null) {
+            det.setArticuloEmpaque(emp);
+            if (emp.getFactorConversion() != null) {
+                factor = emp.getFactorConversion();
+            }
+            if (emp.getUnidadEmpaque() != null) {
+                det.setUnidad(emp.getUnidadEmpaque());
+                det.setNombreUnidad(emp.getUnidadEmpaque().getDescripcion());
+            }
+        }
+        det.setFactorConversion(factor);
+
+        // ITBIS: se conserva el % que tenía la línea en la orden
+        // (si la línea no trae ITBIS calculado, la tasa del artículo)
+        BigDecimal porc = doc.getItbis() == null ? CalculoFacturaUtil.tasaItbis(doc.getArticulo()) : BigDecimal.ZERO;
+        if (doc.getItbis() != null && doc.getSubTotal() != null && doc.getSubTotal().signum() > 0) {
+            porc = doc.getItbis().multiply(BigDecimal.valueOf(100)).divide(doc.getSubTotal(), 4, RoundingMode.HALF_UP);
+        }
+
+        return LineaRecepcion.deOrden(det, porc, LineaRecepcion.costoActual(doc.getArticulo(), emp, factor),
+                pendiente, doc.getCantidadRecibida());
+    }
+
     // =====================================================================
     // AGREGAR ARTÍCULO (recepción manual)
     // =====================================================================
     private void agregarArticulo() {
-        if (!barraArticulos.isVisible()) {
-            return; // con orden de compra no se agregan artículos (F2 sigue activo)
-        }
-        if (cbAlmacenDestino.getValue() == null) {
-            ClaseUtil.mostrarNotificacion("Seleccione el almacén destino antes de agregar artículos",
-                    NotificationVariant.LUMO_WARNING);
-            cbAlmacenDestino.focus();
+        if (!puedeAgregarArticulos()) {
             return;
         }
         new ArticuloDialogoFilteringView(articuloService, articulo -> {
             if (articulo != null) {
-                // Solo presentaciones de compra; si hay una sola, se agrega
-                // directo, sin el diálogo
+                // Solo presentaciones de compra; si hay una sola, se agrega directo, sin el diálogo
                 EmpaqueSeleccionDialogo.seleccionarParaCompra(articulo, articuloEmpaqueService, empaque -> {
                     if (empaque != null) {
                         agregarLinea(articulo, empaque, BigDecimal.ONE);
@@ -558,6 +538,20 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
                 });
             }
         }).soloHabilitados().open();
+    }
+
+    /** Solo en la recepción manual (con orden se recibe lo de la orden) y con el almacén elegido. */
+    private boolean puedeAgregarArticulos() {
+        if (!barraArticulos.isVisible()) {
+            return false; // F2 sigue activo con orden de compra
+        }
+        if (cbAlmacenDestino.getValue() == null) {
+            ClaseUtil.mostrarNotificacion("Seleccione el almacén destino antes de agregar artículos",
+                    NotificationVariant.LUMO_WARNING);
+            cbAlmacenDestino.focus();
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -576,13 +570,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
                     NotificationVariant.LUMO_WARNING);
             return;
         }
-        if (!barraArticulos.isVisible()) {
-            return; // con orden de compra solo se recibe lo de la orden
-        }
-        if (cbAlmacenDestino.getValue() == null) {
-            ClaseUtil.mostrarNotificacion("Seleccione el almacén destino antes de agregar artículos",
-                    NotificationVariant.LUMO_WARNING);
-            cbAlmacenDestino.focus();
+        if (!puedeAgregarArticulos()) {
             return;
         }
         ArticuloEmpaque empaque = articuloEmpaqueService.getPorCodigoBarra(esc.codigo()).orElse(null);
@@ -636,52 +624,24 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         }
     }
 
-    /** Costo actual de la presentación: el suyo, o el del artículo por el factor. */
-    private static BigDecimal costoActual(Articulo articulo, ArticuloEmpaque empaque, BigDecimal factor) {
-        if (empaque != null && empaque.getPrecioCompra() != null && empaque.getPrecioCompra().signum() > 0) {
-            return empaque.getPrecioCompra();
-        }
-        if (articulo != null && articulo.getPrecioCompra() != null && articulo.getPrecioCompra().signum() > 0) {
-            return articulo.getPrecioCompra().multiply(factor).setScale(2, RoundingMode.HALF_UP);
-        }
-        return null; // nunca se ha comprado: no hay con qué comparar
-    }
-
-    /**
-     * Cuánto cambia el costo nuevo respecto al actual, en % (positivo = sube).
-     * null si no hay costo actual con qué comparar.
-     */
-    static BigDecimal variacionCosto(BigDecimal nuevo, BigDecimal actual) {
-        if (nuevo == null || actual == null || actual.signum() <= 0) {
-            return null;
-        }
-        return nuevo.subtract(actual).multiply(BigDecimal.valueOf(100)).divide(actual, 1, RoundingMode.HALF_UP);
-    }
-
+    /** Agrega la presentación, o le suma la cantidad si ya está en la lista. */
     private void agregarLinea(Articulo articulo, ArticuloEmpaque empaque, BigDecimal cantidad) {
-        DetalleRecepcionMercancia existente = detalles.stream().filter(d -> d.getArticulo() != null
-                && Objects.equals(d.getArticulo().getCodigo(), articulo.getCodigo())
-                && d.getArticuloEmpaque() != null
-                && Objects.equals(d.getArticuloEmpaque().getCodigo(), empaque.getCodigo()))
-                .findFirst().orElse(null);
+        LineaRecepcion existente = lineas.stream().filter(l -> l.esDe(articulo, empaque)).findFirst().orElse(null);
         if (existente != null) {
-            BigDecimal antes = existente.getCantidadRecibida() != null ? existente.getCantidadRecibida() : BigDecimal.ZERO;
-            existente.setCantidadRecibida(antes.add(cantidad));
-            calcularLinea(existente);
+            existente.detalle().setCantidadRecibida(existente.cantidad().add(cantidad));
+            existente.calcular();
             grid.getDataProvider().refreshItem(existente);
             actualizarTotales();
             grid.scrollToItem(existente);
-            ClaseUtil.mostrarNotificacion(existente.getDescripcionArticulo() + ": "
-                    + CANTIDAD.format(existente.getCantidadRecibida()), NotificationVariant.LUMO_SUCCESS, 1500);
+            ClaseUtil.mostrarNotificacion(existente.descripcion() + ": " + CANTIDAD.format(existente.cantidad()),
+                    NotificationVariant.LUMO_SUCCESS, 1500);
             return;
         }
 
         BigDecimal factor = empaque.getFactorConversion() != null ? empaque.getFactorConversion() : BigDecimal.ONE;
-        BigDecimal costoActual = costoActual(articulo, empaque, factor);
-        BigDecimal precio = costoActual != null ? costoActual : BigDecimal.ZERO;
+        BigDecimal costoActual = LineaRecepcion.costoActual(articulo, empaque, factor);
 
         DetalleRecepcionMercancia det = new DetalleRecepcionMercancia();
-        // codigo queda null (id de la fila en BD); el grid identifica las filas por instancia
         det.setArticulo(articulo);
         det.setArticuloEmpaque(empaque);
         det.setAlmacen(cbAlmacenDestino.getValue());
@@ -692,36 +652,30 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         }
         det.setDescripcionArticulo(articulo.getDescripcion());
         det.setCantidadRecibida(cantidad);
-        det.setPrecioUnitario(precio);
+        det.setPrecioUnitario(costoActual != null ? costoActual : BigDecimal.ZERO);
 
-        detalles.add(det);
         // Tasa del artículo (0 si es exento; 18 % si no tiene una propia)
-        itbisPorcPorDetalle.put(det, com.maxsoft.application.util.CalculoFacturaUtil.tasaItbis(articulo));
-        costoActualPorDetalle.put(det, costoActual);
-        calcularLinea(det);
+        LineaRecepcion linea = LineaRecepcion.manual(det, CalculoFacturaUtil.tasaItbis(articulo), costoActual);
+        lineas.add(linea);
         actualizarGridYTotales();
-        grid.scrollToItem(det);
+        grid.scrollToItem(linea);
     }
 
     private void limpiarLineas() {
-        detalles.clear();
-        pendientePorDetalle.clear();
-        recibidaOcPorDetalle.clear();
-        itbisPorcPorDetalle.clear();
-        costoActualPorDetalle.clear();
+        lineas.clear();
         filaConError = null;
     }
 
     /** Resalta (y muestra) la línea que no pasó la validación; null quita el resaltado. */
-    private void marcarFila(DetalleRecepcionMercancia d) {
-        DetalleRecepcionMercancia anterior = filaConError;
-        filaConError = d;
-        if (anterior != null && anterior != d) {
+    private void marcarFila(LineaRecepcion l) {
+        LineaRecepcion anterior = filaConError;
+        filaConError = l;
+        if (anterior != null && anterior != l) {
             grid.getDataProvider().refreshItem(anterior);
         }
-        if (d != null) {
-            grid.getDataProvider().refreshItem(d);
-            grid.scrollToItem(d);
+        if (l != null) {
+            grid.getDataProvider().refreshItem(l);
+            grid.scrollToItem(l);
         }
     }
 
@@ -731,106 +685,83 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private void configurarGrid() {
         EstiloConsulta.aplicarGrid(grid);
         grid.setWidthFull();
-        // Las líneas nuevas tienen codigo null y el equals de la entidad las daría todas por
-        // iguales (dos empaques del mismo artículo se pisaban): se identifican por instancia.
-        java.util.Map<DetalleRecepcionMercancia, Integer> ids = new IdentityHashMap<>();
-        grid.setItems(new com.vaadin.flow.data.provider.ListDataProvider<>(detalles) {
-            @Override
-            public Object getId(DetalleRecepcionMercancia item) {
-                return ids.computeIfAbsent(item, k -> ids.size() + 1);
-            }
-        });
-        grid.setPartNameGenerator(d -> d == filaConError ? "fv-fila-error" : null);
+        grid.setItems(lineas); // LineaRecepcion no redefine equals: cada fila es su instancia
+        grid.setPartNameGenerator(l -> l == filaConError ? "fv-fila-error" : null);
 
-        grid.addColumn(d -> d.getArticulo() != null ? d.getArticulo().getCodigo() : "-")
+        grid.addColumn(l -> l.detalle().getArticulo() != null ? l.detalle().getArticulo().getCodigo() : "-")
                 .setHeader("Código").setAutoWidth(true).setFlexGrow(0);
-        grid.addColumn(DetalleRecepcionMercancia::getDescripcionArticulo).setHeader("Artículo")
-                .setAutoWidth(true).setFlexGrow(2);
-        grid.addColumn(d -> d.getArticuloEmpaque() != null && d.getArticuloEmpaque().getUnidadEmpaque() != null
-                ? d.getArticuloEmpaque().getUnidadEmpaque().getDescripcion() + " ×" + CANTIDAD.format(factor(d))
-                : "-").setHeader("Empaque").setAutoWidth(true);
+        grid.addColumn(LineaRecepcion::descripcion).setHeader("Artículo").setAutoWidth(true).setFlexGrow(2);
+        grid.addColumn(l -> {
+            ArticuloEmpaque e = l.detalle().getArticuloEmpaque();
+            return e != null && e.getUnidadEmpaque() != null
+                    ? e.getUnidadEmpaque().getDescripcion() + " ×" + CANTIDAD.format(l.factor()) : "-";
+        }).setHeader("Empaque").setAutoWidth(true);
 
-        // Lo ya recibido de la orden en recepciones anteriores (solo con OC)
-        colRecibidaOc = grid.addColumn(d -> {
-            BigDecimal r = recibidaOcPorDetalle.get(d);
-            return r != null ? CANTIDAD.format(r) : "-";
-        }).setHeader("Recibida OC").setAutoWidth(true);
-
-        // Cantidad pendiente según la orden (solo visible si viene de una OC)
-        colPendienteOc = grid.addColumn(d -> {
-            BigDecimal p = pendientePorDetalle.get(d);
-            return p != null ? CANTIDAD.format(p) : "-";
-        }).setHeader("Pendiente OC").setAutoWidth(true);
+        // Lo ya recibido de la orden en recepciones anteriores y lo que falta (solo con OC)
+        colRecibidaOc = grid.addColumn(l -> l.recibidaOc() != null ? CANTIDAD.format(l.recibidaOc()) : "-")
+                .setHeader("Recibida OC").setAutoWidth(true);
+        colPendienteOc = grid.addColumn(l -> l.pendienteOc() != null ? CANTIDAD.format(l.pendienteOc()) : "-")
+                .setHeader("Pendiente OC").setAutoWidth(true);
 
         // Cantidad recibida: no puede superar lo pendiente de la orden
-        grid.addComponentColumn(d -> numero(d.getCantidadRecibida(), "90px", v -> {
-            BigDecimal max = pendientePorDetalle.get(d);
+        grid.addComponentColumn(l -> numero(l.detalle().getCantidadRecibida(), "90px", v -> {
             if (v.signum() <= 0) {
                 ClaseUtil.mostrarNotificacion("La cantidad debe ser mayor que cero", NotificationVariant.LUMO_WARNING);
                 return;
             }
-            if (max != null && v.compareTo(max) > 0) {
+            if (l.esDeOrden() && v.compareTo(l.pendienteOc()) > 0) {
                 ClaseUtil.mostrarNotificacion("No puede recibir más de lo pendiente en la orden ("
-                        + CANTIDAD.format(max) + ")", NotificationVariant.LUMO_ERROR);
+                        + CANTIDAD.format(l.pendienteOc()) + ")", NotificationVariant.LUMO_ERROR);
                 return;
             }
-            d.setCantidadRecibida(v);
-        }, d)).setHeader("Cantidad").setAutoWidth(true);
+            l.detalle().setCantidadRecibida(v);
+        }, l)).setHeader("Cantidad").setAutoWidth(true);
 
-        grid.addColumn(d -> d.getCantidadFisicaBase() != null ? CANTIDAD.format(d.getCantidadFisicaBase()) : "0")
+        grid.addColumn(l -> l.detalle().getCantidadFisicaBase() != null
+                ? CANTIDAD.format(l.detalle().getCantidadFisicaBase()) : "0")
                 .setHeader("Unid. base").setAutoWidth(true);
 
         // Control de lotes: número (vacío = automático) y vencimiento, solo artículos con lote
-        grid.addComponentColumn(d -> LoteUi.numeroLote(d.getArticulo(), d.getNumeroLote(), d::setNumeroLote))
-                .setHeader("Lote").setAutoWidth(true);
-        grid.addComponentColumn(d -> LoteUi.vencimiento(d.getArticulo(), d.getFechaVencimientoLote(),
-                d::setFechaVencimientoLote)).setHeader("Vence").setAutoWidth(true);
+        grid.addComponentColumn(l -> LoteUi.numeroLote(l.detalle().getArticulo(), l.detalle().getNumeroLote(),
+                l.detalle()::setNumeroLote)).setHeader("Lote").setAutoWidth(true);
+        grid.addComponentColumn(l -> LoteUi.vencimiento(l.detalle().getArticulo(),
+                l.detalle().getFechaVencimientoLote(), l.detalle()::setFechaVencimientoLote))
+                .setHeader("Vence").setAutoWidth(true);
 
-        grid.addComponentColumn(d -> numero(d.getPrecioUnitario(), "110px", d::setPrecioUnitario, d))
-                .setHeader("Costo unit.").setAutoWidth(true);
+        grid.addComponentColumn(l -> numero(l.detalle().getPrecioUnitario(), "110px",
+                l.detalle()::setPrecioUnitario, l)).setHeader("Costo unit.").setAutoWidth(true);
         // Costo que tenía la presentación y cuánto cambia (rojo = sube, verde = baja)
-        EstiloConsulta.monto(grid.addColumn(d -> {
-            BigDecimal c = costoActualPorDetalle.get(d);
-            return c != null ? EstiloConsulta.moneda(c) : "—";
-        })).setHeader("Costo actual").setAutoWidth(true);
-        grid.addColumn(com.vaadin.flow.data.renderer.LitRenderer.<DetalleRecepcionMercancia>of(
+        EstiloConsulta.monto(grid.addColumn(l -> l.costoActual() != null ? EstiloConsulta.moneda(l.costoActual()) : "—"))
+                .setHeader("Costo actual").setAutoWidth(true);
+        grid.addColumn(LitRenderer.<LineaRecepcion>of(
                 "<span style='color:${item.color};font-weight:${item.peso}' title='${item.ayuda}'>${item.texto}</span>")
-                .withProperty("texto", d -> textoVariacion(variacion(d)))
-                .withProperty("color", d -> colorVariacion(variacion(d)))
-                .withProperty("peso", d -> esVariacionGrande(variacion(d)) ? "700" : "400")
-                .withProperty("ayuda", d -> esVariacionGrande(variacion(d))
+                .withProperty("texto", l -> textoVariacion(l.variacion()))
+                .withProperty("color", l -> colorVariacion(l.variacion()))
+                .withProperty("peso", l -> esVariacionGrande(l.variacion()) ? "700" : "400")
+                .withProperty("ayuda", l -> esVariacionGrande(l.variacion())
                         ? "Variación grande: revise el costo digitado" : ""))
-                .setHeader("Var.").setAutoWidth(true)
-                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
-        grid.addComponentColumn(d -> numero(itbisPorcPorDetalle.getOrDefault(d, BigDecimal.ZERO), "70px",
-                v -> itbisPorcPorDetalle.put(d, v), d)).setHeader("% ITBIS").setAutoWidth(true);
-        EstiloConsulta.monto(grid.addColumn(d -> EstiloConsulta.moneda(d.getItbis()))).setHeader("ITBIS")
+                .setHeader("Var.").setAutoWidth(true).setTextAlign(ColumnTextAlign.END);
+        grid.addComponentColumn(l -> numero(l.itbisPorc(), "70px", l::setItbisPorc, l))
+                .setHeader("% ITBIS").setAutoWidth(true);
+        EstiloConsulta.monto(grid.addColumn(l -> EstiloConsulta.moneda(l.detalle().getItbis()))).setHeader("ITBIS")
                 .setAutoWidth(true);
-        EstiloConsulta.monto(grid.addColumn(d -> EstiloConsulta.moneda(d.getTotal()))).setHeader("Total")
+        EstiloConsulta.monto(grid.addColumn(l -> EstiloConsulta.moneda(l.detalle().getTotal()))).setHeader("Total")
                 .setAutoWidth(true);
 
         // Botón dibujado en el navegador (sin componente en el servidor por cada fila)
-        grid.addColumn(com.vaadin.flow.data.renderer.LitRenderer.<DetalleRecepcionMercancia>of(
+        grid.addColumn(LitRenderer.<LineaRecepcion>of(
                 "<vaadin-button theme='tertiary-inline error icon' title='Quitar' @click=${quitar}>"
                 + "<vaadin-icon icon='vaadin:trash'></vaadin-icon></vaadin-button>")
                 .withFunction("quitar", this::quitarLinea))
                 .setHeader("").setWidth("60px").setFlexGrow(0);
     }
 
-    private void quitarLinea(DetalleRecepcionMercancia d) {
-        detalles.removeIf(x -> x == d);
-        pendientePorDetalle.remove(d);
-        recibidaOcPorDetalle.remove(d);
-        itbisPorcPorDetalle.remove(d);
-        costoActualPorDetalle.remove(d);
-        if (filaConError == d) {
+    private void quitarLinea(LineaRecepcion l) {
+        lineas.remove(l);
+        if (filaConError == l) {
             filaConError = null;
         }
         actualizarGridYTotales();
-    }
-
-    private BigDecimal variacion(DetalleRecepcionMercancia d) {
-        return variacionCosto(d.getPrecioUnitario(), costoActualPorDetalle.get(d));
     }
 
     static String textoVariacion(BigDecimal v) {
@@ -855,8 +786,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     }
 
     /** Campo numérico de la grilla: aplica el valor al salir del campo y recalcula la línea. */
-    private BigDecimalField numero(BigDecimal valor, String ancho, Consumer<BigDecimal> alCambiar,
-            DetalleRecepcionMercancia d) {
+    private BigDecimalField numero(BigDecimal valor, String ancho, Consumer<BigDecimal> alCambiar, LineaRecepcion l) {
         BigDecimalField f = new BigDecimalField();
         f.setWidth(ancho);
         f.setValue(valor);
@@ -870,35 +800,15 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
                 v = BigDecimal.ZERO;
             }
             alCambiar.accept(v);
-            if (filaConError == d) {
+            if (filaConError == l) {
                 filaConError = null; // la corrigió: deja de resaltarse
             }
-            calcularLinea(d);
+            l.calcular();
             // Solo se refresca la fila editada (también devuelve el valor anterior si fue rechazado)
-            grid.getDataProvider().refreshItem(d);
+            grid.getDataProvider().refreshItem(l);
             actualizarTotales();
         });
         return f;
-    }
-
-    private static BigDecimal factor(DetalleRecepcionMercancia d) {
-        return d.getFactorConversion() != null && d.getFactorConversion().signum() > 0
-                ? d.getFactorConversion() : BigDecimal.ONE;
-    }
-
-    /** Unidades base, subtotal, ITBIS y total de la línea. */
-    private void calcularLinea(DetalleRecepcionMercancia d) {
-        BigDecimal cant = d.getCantidadRecibida() != null ? d.getCantidadRecibida() : BigDecimal.ZERO;
-        BigDecimal precio = d.getPrecioUnitario() != null ? d.getPrecioUnitario() : BigDecimal.ZERO;
-        BigDecimal porcItbis = itbisPorcPorDetalle.getOrDefault(d, BigDecimal.ZERO);
-
-        BigDecimal sub = cant.multiply(precio).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal itbis = sub.multiply(porcItbis).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-
-        d.setCantidadFisicaBase(cant.multiply(factor(d)));
-        d.setSubTotal(sub);
-        d.setItbis(itbis);
-        d.setTotal(sub.add(itbis));
     }
 
     private void actualizarGridYTotales() {
@@ -909,9 +819,9 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private void actualizarTotales() {
         BigDecimal sub = BigDecimal.ZERO;
         BigDecimal itbis = BigDecimal.ZERO;
-        for (DetalleRecepcionMercancia d : detalles) {
-            sub = sub.add(d.getSubTotal() != null ? d.getSubTotal() : BigDecimal.ZERO);
-            itbis = itbis.add(d.getItbis() != null ? d.getItbis() : BigDecimal.ZERO);
+        for (LineaRecepcion l : lineas) {
+            sub = sub.add(Objects.requireNonNullElse(l.detalle().getSubTotal(), BigDecimal.ZERO));
+            itbis = itbis.add(Objects.requireNonNullElse(l.detalle().getItbis(), BigDecimal.ZERO));
         }
         lblSubTotal.setText(EstiloConsulta.moneda(sub));
         lblItbis.setText(EstiloConsulta.moneda(itbis));
@@ -921,9 +831,12 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private void cargarDatosIniciales() {
         // "Orden de compra" como origen por defecto (dispara cambiarTipoOrigen)
         cbTipoDocumento.getListDataView().getItems()
-                .filter(t -> ORIGEN_ORDEN_COMPRA.equals(t.getCodigo()))
+                .filter(RecepcionMercanciaView::esOrigenOrdenCompra)
                 .findFirst()
-                .ifPresentOrElse(cbTipoDocumento::setValue, () -> cambiarTipoOrigen(ORIGEN_ORDEN_COMPRA));
+                .ifPresentOrElse(cbTipoDocumento::setValue, () -> {
+                    mostrarOrdenes();
+                    actualizarModo();
+                });
         // Con un solo almacén no hay nada que elegir
         List<Almacen> almacenes = cbAlmacenDestino.getListDataView().getItems().toList();
         if (almacenes.size() == 1) {
@@ -934,11 +847,11 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     /** Al salir con líneas sin procesar se pregunta antes: se perderían. */
     @Override
     public void beforeLeave(BeforeLeaveEvent event) {
-        if (detalles.isEmpty()) {
+        if (lineas.isEmpty()) {
             return;
         }
         BeforeLeaveEvent.ContinueNavigationAction continuar = event.postpone();
-        int n = detalles.size();
+        int n = lineas.size();
         Dialog dlg = new Dialog();
         dlg.setHeaderTitle("Recepción sin procesar");
         dlg.setWidth("min(480px, 95vw)");
@@ -960,11 +873,22 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     // PROCESAR
     // =====================================================================
     private void procesarRecepcion() {
+        if (encabezadoValido() && lineasValidas()) {
+            // Un costo que cambia mucho suele ser un error al digitar: se confirma antes
+            List<LineaRecepcion> grandes = lineas.stream().filter(l -> esVariacionGrande(l.variacion())).toList();
+            if (grandes.isEmpty()) {
+                continuarRecepcion();
+            } else {
+                confirmarVariaciones(grandes);
+            }
+        }
+    }
 
+    private boolean encabezadoValido() {
         if (cbSuplidor.isEmpty()) {
             ClaseUtil.mostrarNotificacion("Seleccione el proveedor", NotificationVariant.LUMO_WARNING);
             cbSuplidor.focus();
-            return;
+            return false;
         }
         // El número del conduce / NCF del proveedor (con o sin orden de compra) pasa a la factura
         if (txtDocOrigen.getValue() == null || txtDocOrigen.getValue().isBlank()) {
@@ -973,93 +897,89 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             txtDocOrigen.setInvalid(true);
             txtDocOrigen.setErrorMessage("Obligatorio");
             txtDocOrigen.focus();
-            return;
+            return false;
         }
         revisarDocumento(); // otra caja pudo recibirlo mientras tanto
         if (documentoRepetido != null) {
             ClaseUtil.mostrarNotificacion("Este conduce/NCF del proveedor ya se recibió en la " + documentoRepetido,
                     NotificationVariant.LUMO_ERROR);
             txtDocOrigen.focus();
-            return;
+            return false;
         }
         if (dtFecha.getValue() == null || dtFecha.getValue().isAfter(LocalDate.now())) {
             ClaseUtil.mostrarNotificacion("Indique la fecha de la recepción (no puede ser futura)",
                     NotificationVariant.LUMO_WARNING);
             dtFecha.focus();
-            return;
+            return false;
         }
         if (cbAlmacenDestino.isEmpty()) {
             ClaseUtil.mostrarNotificacion("Seleccione el almacén destino", NotificationVariant.LUMO_WARNING);
             cbAlmacenDestino.focus();
-            return;
+            return false;
         }
         if (cbCondicionPago.isEmpty()) {
             ClaseUtil.mostrarNotificacion("Seleccione la condición de pago", NotificationVariant.LUMO_WARNING);
             cbCondicionPago.focus();
-            return;
+            return false;
         }
         if (txtComentario.getValue() == null || txtComentario.getValue().isBlank()) {
             ClaseUtil.mostrarNotificacion("Digite un comentario", NotificationVariant.LUMO_WARNING);
             txtComentario.focus();
-            return;
+            return false;
         }
-        if (detalles.isEmpty()) {
+        if (lineas.isEmpty()) {
             ClaseUtil.mostrarNotificacion("Agregue al menos un artículo recibido", NotificationVariant.LUMO_WARNING);
-            return;
+            return false;
         }
-
-        marcarFila(null);
-        for (DetalleRecepcionMercancia d : detalles) {
-            if (d.getCantidadRecibida() == null || d.getCantidadRecibida().signum() <= 0) {
-                marcarFila(d);
-                ClaseUtil.mostrarNotificacion("La cantidad de '" + d.getDescripcionArticulo()
-                        + "' debe ser mayor que cero", NotificationVariant.LUMO_WARNING);
-                return;
-            }
-            // Validación final contra lo pendiente de la orden
-            BigDecimal max = pendientePorDetalle.get(d);
-            if (max != null && d.getCantidadRecibida().compareTo(max) > 0) {
-                marcarFila(d);
-                ClaseUtil.mostrarNotificacion("La cantidad de '" + d.getDescripcionArticulo()
-                        + "' supera lo pendiente en la orden", NotificationVariant.LUMO_ERROR);
-                return;
-            }
-            // Lotes: un perecedero sin días de vida útil necesita la fecha de vencimiento del lote
-            if (d.getArticulo() != null && d.getArticulo().isControlaLote()
-                    && Boolean.TRUE.equals(d.getArticulo().getPerecedero())
-                    && d.getFechaVencimientoLote() == null
-                    && (d.getArticulo().getDiasVencimiento() == null || d.getArticulo().getDiasVencimiento() <= 0)) {
-                marcarFila(d);
-                ClaseUtil.mostrarNotificacion("Indique la fecha de vencimiento del lote de '"
-                        + d.getDescripcionArticulo() + "'", NotificationVariant.LUMO_WARNING);
-                return;
-            }
-            if (d.getFechaVencimientoLote() != null && d.getFechaVencimientoLote().isBefore(LocalDate.now())) {
-                marcarFila(d);
-                ClaseUtil.mostrarNotificacion("El lote de '" + d.getDescripcionArticulo()
-                        + "' ya está vencido; no se puede recibir", NotificationVariant.LUMO_ERROR);
-                return;
-            }
-        }
-
-        // Un costo que cambia mucho suele ser un error al digitar: se confirma antes
-        List<DetalleRecepcionMercancia> grandes = detalles.stream()
-                .filter(d -> esVariacionGrande(variacion(d))).toList();
-        if (grandes.isEmpty()) {
-            continuarRecepcion();
-        } else {
-            confirmarVariaciones(grandes);
-        }
+        return true;
     }
 
-    private void confirmarVariaciones(List<DetalleRecepcionMercancia> grandes) {
+    /** Revisa cada línea; la primera con problema se resalta y se avisa. */
+    private boolean lineasValidas() {
+        marcarFila(null);
+        for (LineaRecepcion l : lineas) {
+            String problema = problemaDeLinea(l);
+            if (problema != null) {
+                marcarFila(l);
+                ClaseUtil.mostrarNotificacion(problema, NotificationVariant.LUMO_WARNING);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Por qué no se puede recibir esta línea; null si está bien. */
+    static String problemaDeLinea(LineaRecepcion l) {
+        DetalleRecepcionMercancia d = l.detalle();
+        if (l.cantidad().signum() <= 0) {
+            return "La cantidad de '" + l.descripcion() + "' debe ser mayor que cero";
+        }
+        // Validación final contra lo pendiente de la orden
+        if (l.esDeOrden() && l.cantidad().compareTo(l.pendienteOc()) > 0) {
+            return "La cantidad de '" + l.descripcion() + "' supera lo pendiente en la orden";
+        }
+        // Lotes: un perecedero sin días de vida útil necesita la fecha de vencimiento del lote
+        Articulo a = d.getArticulo();
+        if (a != null && a.isControlaLote() && Boolean.TRUE.equals(a.getPerecedero())
+                && d.getFechaVencimientoLote() == null
+                && (a.getDiasVencimiento() == null || a.getDiasVencimiento() <= 0)) {
+            return "Indique la fecha de vencimiento del lote de '" + l.descripcion() + "'";
+        }
+        if (d.getFechaVencimientoLote() != null && d.getFechaVencimientoLote().isBefore(LocalDate.now())) {
+            return "El lote de '" + l.descripcion() + "' ya está vencido; no se puede recibir";
+        }
+        return null;
+    }
+
+    private void confirmarVariaciones(List<LineaRecepcion> grandes) {
         Dialog dlg = new Dialog();
         dlg.setHeaderTitle("Revise estos costos");
         dlg.setWidth("600px");
         UnorderedList lista = new UnorderedList();
-        for (DetalleRecepcionMercancia d : grandes) {
-            lista.add(new ListItem(d.getDescripcionArticulo() + ": " + EstiloConsulta.moneda(costoActualPorDetalle.get(d))
-                    + " → " + EstiloConsulta.moneda(d.getPrecioUnitario()) + " (" + textoVariacion(variacion(d)) + ")"));
+        for (LineaRecepcion l : grandes) {
+            lista.add(new ListItem(l.descripcion() + ": " + EstiloConsulta.moneda(l.costoActual())
+                    + " → " + EstiloConsulta.moneda(l.detalle().getPrecioUnitario())
+                    + " (" + textoVariacion(l.variacion()) + ")"));
         }
         dlg.add(new Paragraph("El costo de estos artículos cambia " + VARIACION_A_CONFIRMAR.toPlainString()
                 + " % o más respecto al actual. ¿Está bien digitado?"), lista);
@@ -1086,27 +1006,22 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
 
     /** Envases que traen llenos las líneas de la recepción (12 cervezas = 1 casco). */
     private List<DialogoVaciosProveedor.Fila> filasDeVacios() {
-        List<Integer> articulos = detalles.stream()
-                .filter(d -> d.getArticulo() != null)
-                .map(d -> d.getArticulo().getCodigo())
-                .distinct()
-                .toList();
-        Map<Integer, Integer> envasePorArticulo = envaseService.envasesDeArticulos(articulos);
+        Map<Integer, Integer> envasePorArticulo = envaseService.envasesDeArticulos(articulosRecibidos());
         if (envasePorArticulo.isEmpty()) {
             return List.of();
         }
-        Map<Integer, Integer> unidades = new java.util.HashMap<>();
-        for (DetalleRecepcionMercancia d : detalles) {
-            Integer envase = d.getArticulo() != null ? envasePorArticulo.get(d.getArticulo().getCodigo()) : null;
-            if (envase != null && d.getCantidadRecibida() != null) {
-                BigDecimal base = d.getCantidadRecibida().multiply(factor(d));
+        Map<Integer, Integer> unidades = new HashMap<>();
+        for (LineaRecepcion l : lineas) {
+            Articulo a = l.detalle().getArticulo();
+            Integer envase = a != null ? envasePorArticulo.get(a.getCodigo()) : null;
+            if (envase != null) {
+                BigDecimal base = l.cantidad().multiply(l.factor());
                 unidades.merge(envase, base.setScale(0, RoundingMode.DOWN).intValue(), Integer::sum);
             }
         }
         List<DialogoVaciosProveedor.Fila> filas = new ArrayList<>();
-        for (com.maxsoft.application.modelo.Envase e : envaseService.activos()) {
-            int llenos = com.maxsoft.application.util.EnvaseUtil.envasesLlevados(
-                    unidades.getOrDefault(e.getCodigo(), 0), e.getUnidadesPorCaja());
+        for (Envase e : envaseService.activos()) {
+            int llenos = EnvaseUtil.envasesLlevados(unidades.getOrDefault(e.getCodigo(), 0), e.getUnidadesPorCaja());
             if (llenos > 0) {
                 filas.add(new DialogoVaciosProveedor.Fila(e, llenos));
             }
@@ -1114,22 +1029,31 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         return filas;
     }
 
+    /** Códigos de los artículos de la recepción, sin repetir. */
+    private List<Integer> articulosRecibidos() {
+        return lineas.stream()
+                .map(l -> l.detalle().getArticulo())
+                .filter(Objects::nonNull)
+                .map(Articulo::getCodigo)
+                .distinct()
+                .toList();
+    }
+
     private void ejecutarRecepcion(Map<Integer, Integer> vaciosEntregados) {
 
         btnGuardar.setEnabled(false);
+        List<DetalleRecepcionMercancia> detalles = new ArrayList<>(lineas.stream().map(LineaRecepcion::detalle).toList());
         // Lo que digitó el usuario en cada línea: si el proceso falla se restaura (el servicio
         // escribe en estas mismas instancias el lote creado, que la transacción revierte).
         Map<DetalleRecepcionMercancia, Object[]> loteDigitado = new IdentityHashMap<>();
         detalles.forEach(d -> loteDigitado.put(d, new Object[]{d.getNumeroLote(), d.getFechaVencimientoLote()}));
         boolean procesada = false;
         try {
-            OrdenDeCompra oc = ordenCargada;
-
             RecepcionMercancia rec = new RecepcionMercancia();
             rec.setFecha(Date.from(dtFecha.getValue().atStartOfDay(ZoneId.systemDefault()).toInstant()));
             rec.setTipoDocumento(cbTipoDocumento.getValue());
             rec.setNombreDocumento(cbTipoDocumento.getValue() != null ? cbTipoDocumento.getValue().getNombre() : "");
-            com.maxsoft.application.modelo.EstadoDocumento estado = estadoDocumentoService.getEstado(2);
+            EstadoDocumento estado = estadoDocumentoService.getEstado(ESTADO_RECEPCION_RECIBIDA);
             rec.setEstadoDocumento(estado);
             rec.setNombreEstado(estado.getNombre());
             rec.setAlmacen(cbAlmacenDestino.getValue());
@@ -1141,9 +1065,9 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             rec.setComentario(txtComentario.getValue().trim());
 
             rec.setNumeroDocumento(txtDocOrigen.getValue().trim());
-            if (oc != null) {
-                rec.setOrdenCompra(oc);
-                rec.setNumeroOc(oc.getCodigo().toString());
+            if (ordenCargada != null) {
+                rec.setOrdenCompra(ordenCargada);
+                rec.setNumeroOc(ordenCargada.getCodigo().toString());
             }
 
             BigDecimal sub = BigDecimal.ZERO;
@@ -1158,10 +1082,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             rec.setDetalleRecepcionMercanciaCollection(detalles);
             rec.getVaciosEntregados().putAll(vaciosEntregados);
 
-            List<Integer> articulosRecibidos = detalles.stream()
-                    .filter(d -> d.getArticulo() != null)
-                    .map(d -> d.getArticulo().getCodigo())
-                    .toList();
+            List<Integer> articulos = articulosRecibidos();
 
             // Transaccional: inventario + lotes + factura de compra + pendiente/estado de la OC
             recepcionService.procesarRecepcion(rec);
@@ -1171,7 +1092,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             limpiarFormularioCompleto();
 
             // Con el costo promedio ya actualizado, avisar si algo quedó vendiéndose con pérdida
-            mostrarAvisoPerdida(recepcionService.empaquesVendiendoConPerdida(articulosRecibidos));
+            mostrarAvisoPerdida(recepcionService.empaquesVendiendoConPerdida(articulos));
 
         } catch (IllegalArgumentException | IllegalStateException ex) {
             ClaseUtil.mostrarNotificacion(ex.getMessage(), NotificationVariant.LUMO_ERROR);

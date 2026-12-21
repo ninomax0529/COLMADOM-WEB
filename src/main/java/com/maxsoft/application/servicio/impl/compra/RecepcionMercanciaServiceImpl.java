@@ -1,95 +1,92 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.maxsoft.application.servicio.impl.compra;
 
-import com.maxsoft.application.modelo.DetalleOrdendeDeCompra;
-import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
-import com.maxsoft.application.modelo.EntradaInventario;
-import com.maxsoft.application.modelo.FacturaDeCompra;
-import com.maxsoft.application.modelo.OrdenDeCompra;
-import com.maxsoft.application.modelo.RecepcionMercancia;
-import com.maxsoft.application.modelo.ReciboDeEgreso;
-import com.maxsoft.application.modelo.ReciboDeIngreso;
+import static com.maxsoft.application.util.CodigosCompra.ESTADO_ANULADO;
+
+import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
+import com.maxsoft.application.modelo.DetalleOrdendeDeCompra;
+import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
 import com.maxsoft.application.modelo.EstadoDocumento;
+import com.maxsoft.application.modelo.FacturaDeCompra;
+import com.maxsoft.application.modelo.OrdenDeCompra;
+import com.maxsoft.application.modelo.Proveedor;
+import com.maxsoft.application.modelo.RecepcionMercancia;
+import com.maxsoft.application.modelo.ReciboDeEgreso;
 import com.maxsoft.application.repo.ArticuloEmpaqueRepo;
 import com.maxsoft.application.repo.ArticuloRepo;
-import com.maxsoft.application.servicio.interfaces.inventario.SalidaInventarioService;
-import java.math.RoundingMode;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.maxsoft.application.repo.OrdenDeCompraRepo;
 import com.maxsoft.application.repo.RecepcionMercanciaRepo;
+import com.maxsoft.application.seguridad.Permisos;
+import com.maxsoft.application.seguridad.UsuarioActual;
 import com.maxsoft.application.servicio.interfaces.compra.RecepcionMercanciaService;
 import com.maxsoft.application.servicio.interfaces.cxp.FacturaDeCompraService;
 import com.maxsoft.application.servicio.interfaces.cxp.ReciboDeEgresoService;
 import com.maxsoft.application.servicio.interfaces.inventario.EntradaDeInventarioService;
+import com.maxsoft.application.servicio.interfaces.inventario.EnvaseService;
+import com.maxsoft.application.servicio.interfaces.inventario.SalidaInventarioService;
+import com.maxsoft.application.util.CodigosCompra;
+import com.maxsoft.application.util.MensajeDetallado;
+import com.maxsoft.application.util.RangoFechas;
 import java.math.BigDecimal;
-
+import java.math.RoundingMode;
+import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService {
 
-    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.maxsoft.application.seguridad.Permisos permisos;
-
-    /** Quien está conectado (o SISTEMA): reemplaza los "Admin" de relleno. */
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RecepcionMercanciaServiceImpl.class);
-
-
     private final RecepcionMercanciaRepo recepcionRepo;
-    private EntradaDeInventarioService entradaInventarioService;
-    FacturaDeCompraService facturaDeCompraService;
-    ReciboDeEgresoService reciboDeEgresoService;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    private ArticuloEmpaqueRepo articuloEmpaqueRepo;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    private ArticuloRepo articuloRepo;
-
+    private final ArticuloRepo articuloRepo;
+    private final ArticuloEmpaqueRepo articuloEmpaqueRepo;
     /**
      * La orden se actualiza directo en el repositorio: recibir o anular una
      * recepción no debe exigir además el permiso de crear/anular órdenes.
      */
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.maxsoft.application.repo.OrdenDeCompraRepo ordenRepo;
+    private final OrdenDeCompraRepo ordenRepo;
+    private final EntradaDeInventarioService entradaInventarioService;
+    private final SalidaInventarioService salidaInventarioService;
+    private final FacturaDeCompraService facturaDeCompraService;
+    private final ReciboDeEgresoService reciboDeEgresoService;
+    private final EnvaseService envaseService;
+    /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
+    private final Permisos permisos;
+    /** Quien está conectado (o SISTEMA). */
+    private final UsuarioActual usuarioActual;
 
-    static final int CONDICION_CONTADO = 1;
-    static final int SUPLIDOR_INFORMAL = 2;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    private SalidaInventarioService salidaInventarioService;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
-
-    public RecepcionMercanciaServiceImpl(RecepcionMercanciaRepo recepcionRepo,
-            EntradaDeInventarioService entradaInventarioService,
-            FacturaDeCompraService facturaDeCompraService,
-            ReciboDeEgresoService reciboDeEgresoService
-    ) {
+    public RecepcionMercanciaServiceImpl(RecepcionMercanciaRepo recepcionRepo, ArticuloRepo articuloRepo,
+            ArticuloEmpaqueRepo articuloEmpaqueRepo, OrdenDeCompraRepo ordenRepo,
+            EntradaDeInventarioService entradaInventarioService, SalidaInventarioService salidaInventarioService,
+            FacturaDeCompraService facturaDeCompraService, ReciboDeEgresoService reciboDeEgresoService,
+            EnvaseService envaseService, Permisos permisos, UsuarioActual usuarioActual) {
         this.recepcionRepo = recepcionRepo;
+        this.articuloRepo = articuloRepo;
+        this.articuloEmpaqueRepo = articuloEmpaqueRepo;
+        this.ordenRepo = ordenRepo;
         this.entradaInventarioService = entradaInventarioService;
+        this.salidaInventarioService = salidaInventarioService;
         this.facturaDeCompraService = facturaDeCompraService;
-        this.reciboDeEgresoService=reciboDeEgresoService;
-
+        this.reciboDeEgresoService = reciboDeEgresoService;
+        this.envaseService = envaseService;
+        this.permisos = permisos;
+        this.usuarioActual = usuarioActual;
     }
 
     // =====================================================================
     // ANULACIÓN
     // =====================================================================
-    private static final int ESTADO_DOCUMENTO_ANULADO = 4;
-
     /**
      * Reversa todo lo que hizo procesarRecepcion, en orden inverso:
      * 1) anula los recibos de egreso de su factura (si era de contado, el
@@ -101,7 +98,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public RecepcionMercancia anularRecepcion(Integer codigo, String motivo, String usuario) {
-        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_ANULAR_RECEPCION);
+        permisos.exigir(Permiso.COMPRA_ANULAR_RECEPCION);
 
         if (motivo == null || motivo.isBlank()) {
             throw new IllegalArgumentException("Indique el motivo de la anulación.");
@@ -111,7 +108,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         RecepcionMercancia rec = recepcionRepo.findById(codigo)
                 .orElseThrow(() -> new IllegalArgumentException("La recepción #" + codigo + " no existe."));
         if (rec.getEstadoDocumento() != null
-                && (Integer.valueOf(ESTADO_DOCUMENTO_ANULADO).equals(rec.getEstadoDocumento().getCodigo())
+                && (Integer.valueOf(ESTADO_ANULADO).equals(rec.getEstadoDocumento().getCodigo())
                 || (rec.getEstadoDocumento().getNombre() != null
                 && rec.getEstadoDocumento().getNombre().toLowerCase().contains("anul")))) {
             throw new IllegalStateException("La recepción #" + codigo + " ya está anulada.");
@@ -148,7 +145,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         envaseService.revertirVaciosDeRecepcion(codigo, nombreUsuario);
 
         // 6. Recepción
-        rec.setEstadoDocumento(new EstadoDocumento(ESTADO_DOCUMENTO_ANULADO));
+        rec.setEstadoDocumento(new EstadoDocumento(ESTADO_ANULADO));
         rec.setNombreEstado("Anulada");
         String nota = "ANULADA por " + nombreUsuario + ": " + motivo.trim();
         String comentario = rec.getComentario() != null ? rec.getComentario() + " | " + nota : nota;
@@ -242,20 +239,20 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
 
     @Override
     @Transactional(readOnly = true)
-    public List<String> empaquesVendiendoConPerdida(java.util.Collection<Integer> articulos) {
+    public List<String> empaquesVendiendoConPerdida(Collection<Integer> articulos) {
 
-        List<String> alertas = new java.util.ArrayList<>();
+        List<String> alertas = new ArrayList<>();
         if (articulos == null) {
             return alertas;
         }
-        java.util.Set<Integer> codigos = new java.util.LinkedHashSet<>(articulos);
+        Set<Integer> codigos = new LinkedHashSet<>(articulos);
         codigos.remove(null);
         if (codigos.isEmpty()) {
             return alertas;
         }
         // Todos los empaques en una consulta; el aviso sale en el orden de la recepción
         Map<Integer, List<ArticuloEmpaque>> porArticulo = articuloEmpaqueRepo.findByArticuloCodigoIn(codigos)
-                .stream().collect(java.util.stream.Collectors.groupingBy(e -> e.getArticulo().getCodigo()));
+                .stream().collect(Collectors.groupingBy(e -> e.getArticulo().getCodigo()));
         for (Integer codigo : codigos) {
             for (ArticuloEmpaque emp : porArticulo.getOrDefault(codigo, List.of())) {
                 boolean aLaVenta = !Boolean.FALSE.equals(emp.getSeVendeEn()) && !Boolean.FALSE.equals(emp.getEstado());
@@ -276,10 +273,19 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         return alertas;
     }
 
+    // =====================================================================
+    // PROCESAR
+    // =====================================================================
+    /**
+     * Guarda la recepción y, en la misma transacción, genera la factura de
+     * compra (y el recibo de egreso si es de contado), la entrada de
+     * inventario con sus lotes, lo recibido en la orden de compra y los vacíos
+     * que se lleva el proveedor.
+     */
     @Override
     @Transactional
     public RecepcionMercancia procesarRecepcion(RecepcionMercancia recepcion) {
-        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_RECEPCION);
+        permisos.exigir(Permiso.COMPRA_RECEPCION);
 
         // Sin número de documento la recepción no se puede buscar ni cuadrar con el proveedor
         if (recepcion.getNumeroDocumento() == null || recepcion.getNumeroDocumento().isBlank()) {
@@ -292,48 +298,31 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         OrdenDeCompra orden = recepcion.getOrdenCompra() != null
                 ? ordenVigente(recepcion.getOrdenCompra().getCodigo(), recepcion.getProveedor()) : null;
 
-        // 1. Asignar la relación bidireccional en el detalle
         if (recepcion.getDetalleRecepcionMercanciaCollection() != null) {
-
-            recepcion.getDetalleRecepcionMercanciaCollection().forEach(o -> {
-
-                o.setCodigo(null); // Asegurar que sea una inserción nueva
-                o.setRecepcionMercancia(recepcion);
+            recepcion.getDetalleRecepcionMercanciaCollection().forEach(d -> {
+                d.setCodigo(null); // siempre una línea nueva
+                d.setRecepcionMercancia(recepcion);
                 // El lote lo decide este proceso (número/vencimiento digitados o automático); un
                 // lote que traiga la línea puede venir de un intento anterior revertido.
-                o.setLote(null);
+                d.setLote(null);
             });
         }
 
-        FacturaDeCompra facturaDeCompra;
-        ReciboDeEgreso reciboEgresa;
-        // 2. Cambiar estado de la recepción a PROCESADO (si usas Enum o String)
-//    recepcion.setEstado(EstadoDocumento.PROCESADO); // o recepcion.setEstado("PROCESADO");
-        // 3. Guardar la Recepción de Mercancía
         RecepcionMercancia recepcionDB = recepcionRepo.save(recepcion);
 
         // Las mismas líneas recién guardadas (ya con su código): no hace falta volver a leerlas
         List<DetalleRecepcionMercancia> detalle = recepcionDB.getDetalleRecepcionMercanciaCollection() != null
-                ? new java.util.ArrayList<>(recepcionDB.getDetalleRecepcionMercanciaCollection())
-                : this.recepcionRepo.getDetalle(recepcionDB.getCodigo());
+                ? new ArrayList<>(recepcionDB.getDetalleRecepcionMercanciaCollection())
+                : recepcionRepo.getDetalle(recepcionDB.getCodigo());
 
-        if (esInformal(recepcionDB.getProveedor())) {
-
-            facturaDeCompra = this.facturaDeCompraService.procesarFacturaInformal(recepcion, detalle);
-
-        } else {
-
-            facturaDeCompra = this.facturaDeCompraService.procesarFactura(recepcion, detalle);
-
+        FacturaDeCompra factura = CodigosCompra.esInformal(recepcionDB.getProveedor())
+                ? facturaDeCompraService.procesarFacturaInformal(recepcion, detalle)
+                : facturaDeCompraService.procesarFactura(recepcion, detalle);
+        if (factura.getCondicionPago() != null && CodigosCompra.esContado(factura.getCondicionPago().getCodigo())) {
+            reciboDeEgresoService.procesarReciboDeEgreso(factura);
         }
 
-        if (facturaDeCompra.getCondicionPago().getCodigo() == 1) {//De contado
-
-            log.debug("facturaDeCompra " + facturaDeCompra);
-            reciboEgresa = this.reciboDeEgresoService.procesarReciboDeEgreso(facturaDeCompra);
-        }
-
-        EntradaInventario entradaInv = this.entradaInventarioService.crearEntradaPorRecepcion(recepcionDB, detalle);
+        entradaInventarioService.crearEntradaPorRecepcion(recepcionDB, detalle);
 
         if (orden != null) {
             actualizarOrdenDeCompra(orden, recepcionDB);
@@ -353,8 +342,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         }
         String previa = recepcionConDocumento(recepcion.getProveedor().getCodigo(), recepcion.getNumeroDocumento());
         if (previa != null) {
-            throw new IllegalStateException(com.maxsoft.application.util.MensajeDetallado.de(
-                    com.maxsoft.application.util.MensajeDetallado.DOCUMENTO_YA_RECIBIDO,
+            throw new IllegalStateException(MensajeDetallado.de(MensajeDetallado.DOCUMENTO_YA_RECIBIDO,
                     "Proveedor", recepcion.getProveedor().getNombre(),
                     "N° conduce / NCF", recepcion.getNumeroDocumento(),
                     "Recibido en", previa));
@@ -368,18 +356,13 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
             return null;
         }
         List<RecepcionMercancia> previas = recepcionRepo.vigentesConDocumento(proveedor, numeroDocumento.trim(),
-                ESTADO_DOCUMENTO_ANULADO);
+                ESTADO_ANULADO);
         if (previas.isEmpty()) {
             return null;
         }
         RecepcionMercancia p = previas.get(0);
-        String fecha = p.getFecha() != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format(p.getFecha()) : "";
+        String fecha = p.getFecha() != null ? new SimpleDateFormat("dd/MM/yyyy").format(p.getFecha()) : "";
         return "Recepción #" + p.getCodigo() + (fecha.isEmpty() ? "" : " del " + fecha);
-    }
-
-    static boolean esInformal(com.maxsoft.application.modelo.Proveedor p) {
-        return p != null && p.getTipoSuplidor() != null
-                && Integer.valueOf(SUPLIDOR_INFORMAL).equals(p.getTipoSuplidor().getCodigo());
     }
 
     /**
@@ -390,15 +373,15 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         if (rec.getCondicionPago() == null) {
             throw new IllegalArgumentException("Seleccione la condición de pago.");
         }
-        if (esInformal(rec.getProveedor())
-                && !Integer.valueOf(CONDICION_CONTADO).equals(rec.getCondicionPago().getCodigo())) {
+        if (CodigosCompra.esInformal(rec.getProveedor())
+                && !CodigosCompra.esContado(rec.getCondicionPago().getCodigo())) {
             throw new IllegalArgumentException("A " + rec.getProveedor().getNombre()
                     + " (proveedor informal) se le paga de contado: cambie la condición de pago.");
         }
     }
 
     /** La orden de compra, bloqueada, si todavía se puede recibir y es del mismo proveedor. */
-    private OrdenDeCompra ordenVigente(Integer codigo, com.maxsoft.application.modelo.Proveedor proveedor) {
+    private OrdenDeCompra ordenVigente(Integer codigo, Proveedor proveedor) {
         OrdenDeCompra orden = ordenRepo.bloquear(codigo)
                 .orElseThrow(() -> new IllegalStateException("La orden de compra ya no existe."));
         String num = orden.getNumero() != null ? orden.getNumero() : "#" + codigo;
@@ -463,7 +446,6 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
 
         // 1) Mismo artículo + mismo empaque
         for (DetalleOrdendeDeCompra l : delArticulo) {
-
             if (l.getArticuloEmpaque() != null && det.getArticuloEmpaque() != null
                     && mismoId(l.getArticuloEmpaque().getCodigo(), det.getArticuloEmpaque().getCodigo())) {
                 return l;
@@ -480,19 +462,21 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
                 + (det.getArticuloEmpaque() != null ? " (empaque " + det.getArticuloEmpaque().getCodigo() + ")" : "") + ".");
     }
 
-    private boolean mismoId(Object a, Object b) {
+    private static boolean mismoId(Object a, Object b) {
         return a != null && b != null && String.valueOf(a).equals(String.valueOf(b));
     }
 
+    // =====================================================================
+    // CONSULTAS
+    // =====================================================================
     @Override
     public List<RecepcionMercancia> getLista() {
         return recepcionRepo.findAll();
     }
 
     @Override
-    public List<RecepcionMercancia> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta) {
-        return recepcionRepo.entre(com.maxsoft.application.util.RangoFechas.inicio(desde),
-                com.maxsoft.application.util.RangoFechas.finExclusivo(hasta));
+    public List<RecepcionMercancia> getEntre(LocalDate desde, LocalDate hasta) {
+        return recepcionRepo.entre(RangoFechas.inicio(desde), RangoFechas.finExclusivo(hasta));
     }
 
     @Override
@@ -501,14 +485,13 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     }
 
     @Override
-    public List<RecepcionMercancia> recepcionesDesde(java.time.LocalDate desde) {
-        java.util.Date inicio = java.util.Date.from(desde.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
-        return recepcionRepo.recepcionesDesde(inicio, ESTADO_DOCUMENTO_ANULADO);
+    public List<RecepcionMercancia> recepcionesDesde(LocalDate desde) {
+        Date inicio = Date.from(desde.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        return recepcionRepo.recepcionesDesde(inicio, ESTADO_ANULADO);
     }
 
     @Override
     public List<DetalleRecepcionMercancia> detalleConEmpaque(Integer recepcion) {
         return recepcionRepo.detalleConEmpaque(recepcion);
     }
-
 }
