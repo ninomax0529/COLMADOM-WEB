@@ -1,6 +1,8 @@
 package com.maxsoft.application.servicio.impl.compra;
 
 import static com.maxsoft.application.util.CodigosCompra.ESTADO_ANULADO;
+import static com.maxsoft.application.util.CodigosCompra.ESTADO_RECEPCION_PARCIAL;
+import static com.maxsoft.application.util.CodigosCompra.ESTADO_RECEPCION_PROCESADA;
 
 import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Articulo;
@@ -19,6 +21,7 @@ import com.maxsoft.application.repo.OrdenDeCompraRepo;
 import com.maxsoft.application.repo.RecepcionMercanciaRepo;
 import com.maxsoft.application.seguridad.Permisos;
 import com.maxsoft.application.seguridad.UsuarioActual;
+import com.maxsoft.application.servicio.interfaces.EstadoDocumentoService;
 import com.maxsoft.application.servicio.interfaces.compra.RecepcionMercanciaService;
 import com.maxsoft.application.servicio.interfaces.cxp.FacturaDeCompraService;
 import com.maxsoft.application.servicio.interfaces.cxp.ReciboDeEgresoService;
@@ -61,6 +64,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
     private final FacturaDeCompraService facturaDeCompraService;
     private final ReciboDeEgresoService reciboDeEgresoService;
     private final EnvaseService envaseService;
+    private final EstadoDocumentoService estadoDocumentoService;
     /** Revisa en el servicio que el rol pueda hacer la operación (no solo en la pantalla). */
     private final Permisos permisos;
     /** Quien está conectado (o SISTEMA). */
@@ -70,7 +74,8 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
             ArticuloEmpaqueRepo articuloEmpaqueRepo, OrdenDeCompraRepo ordenRepo,
             EntradaDeInventarioService entradaInventarioService, SalidaInventarioService salidaInventarioService,
             FacturaDeCompraService facturaDeCompraService, ReciboDeEgresoService reciboDeEgresoService,
-            EnvaseService envaseService, Permisos permisos, UsuarioActual usuarioActual) {
+            EnvaseService envaseService, EstadoDocumentoService estadoDocumentoService, Permisos permisos,
+            UsuarioActual usuarioActual) {
         this.recepcionRepo = recepcionRepo;
         this.articuloRepo = articuloRepo;
         this.articuloEmpaqueRepo = articuloEmpaqueRepo;
@@ -80,6 +85,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         this.facturaDeCompraService = facturaDeCompraService;
         this.reciboDeEgresoService = reciboDeEgresoService;
         this.envaseService = envaseService;
+        this.estadoDocumentoService = estadoDocumentoService;
         this.permisos = permisos;
         this.usuarioActual = usuarioActual;
     }
@@ -308,6 +314,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
             });
         }
 
+        asignarEstado(recepcion, ESTADO_RECEPCION_PROCESADA);
         RecepcionMercancia recepcionDB = recepcionRepo.save(recepcion);
 
         // Las mismas líneas recién guardadas (ya con su código): no hace falta volver a leerlas
@@ -324,8 +331,10 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
 
         entradaInventarioService.crearEntradaPorRecepcion(recepcionDB, detalle);
 
-        if (orden != null) {
-            actualizarOrdenDeCompra(orden, recepcionDB);
+        // Si la orden queda con mercancía pendiente, la recepción fue parcial
+        // (la entidad está en la transacción: el cambio se guarda al terminar)
+        if (orden != null && !actualizarOrdenDeCompra(orden, recepcionDB)) {
+            asignarEstado(recepcionDB, ESTADO_RECEPCION_PARCIAL);
         }
 
         // Vacíos (cascos, garrafones) que se lleva el camión del proveedor
@@ -333,6 +342,12 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
                 recepcionDB.getNombreProveedor(), recepcionDB.getNombreUsuario());
 
         return recepcionDB;
+    }
+
+    private void asignarEstado(RecepcionMercancia rec, int codigo) {
+        EstadoDocumento estado = estadoDocumentoService.getEstado(codigo);
+        rec.setEstadoDocumento(estado);
+        rec.setNombreEstado(estado.getNombre());
     }
 
     /** El mismo conduce/NCF del mismo proveedor no se recibe dos veces (inventario y deuda dobles). */
@@ -402,8 +417,11 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         return orden;
     }
 
-    /** Suma lo recibido a cada línea de la orden y la deja PARCIAL o COMPLETADA. */
-    private void actualizarOrdenDeCompra(OrdenDeCompra orden, RecepcionMercancia rec) {
+    /**
+     * Suma lo recibido a cada línea de la orden y la deja PARCIAL o COMPLETADA.
+     * Devuelve si quedó completa.
+     */
+    private boolean actualizarOrdenDeCompra(OrdenDeCompra orden, RecepcionMercancia rec) {
 
         for (DetalleRecepcionMercancia det : rec.getDetalleRecepcionMercanciaCollection()) {
 
@@ -435,6 +453,7 @@ public class RecepcionMercanciaServiceImpl implements RecepcionMercanciaService 
         orden.setCompletada(completa ? "SI" : "NO");
 
         ordenRepo.save(orden);
+        return completa;
     }
 
     private DetalleOrdendeDeCompra buscarLineaOrden(OrdenDeCompra orden, DetalleRecepcionMercancia det) {

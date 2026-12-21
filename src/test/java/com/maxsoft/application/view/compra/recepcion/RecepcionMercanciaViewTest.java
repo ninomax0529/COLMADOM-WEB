@@ -103,14 +103,18 @@ class RecepcionMercanciaViewTest {
     void problemasDeLaLinea() {
         assertNull(RecepcionMercanciaView.problemaDeLinea(
                 LineaRecepcion.manual(detalle("2", "10", "1"), BigDecimal.ZERO, null)));
-        assertTrue(RecepcionMercanciaView.problemaDeLinea(
-                LineaRecepcion.manual(detalle("0", "10", "1"), BigDecimal.ZERO, null)).contains("mayor que cero"));
+        var cero = RecepcionMercanciaView.problemaDeLinea(
+                LineaRecepcion.manual(detalle("0", "10", "1"), BigDecimal.ZERO, null));
+        assertTrue(cero.mensaje().contains("mayor que cero"));
+        assertFalse(cero.grave()); // aviso amarillo
 
         LineaRecepcion deOrden = LineaRecepcion.deOrden(detalle("6", "10", "1"), BigDecimal.ZERO, null,
                 new BigDecimal("5"), null);
         assertTrue(deOrden.esDeOrden());
         assertEquals(0, BigDecimal.ZERO.compareTo(deOrden.recibidaOc()));
-        assertTrue(RecepcionMercanciaView.problemaDeLinea(deOrden).contains("pendiente"));
+        var demas = RecepcionMercanciaView.problemaDeLinea(deOrden);
+        assertTrue(demas.mensaje().contains("pendiente"));
+        assertTrue(demas.grave()); // aviso rojo
 
         // Línea de la orden en 0: no llegó, no es un error (no entra y sigue pendiente)
         LineaRecepcion noLlego = LineaRecepcion.deOrden(detalle("0", "10", "1"), BigDecimal.ZERO, null,
@@ -120,7 +124,8 @@ class RecepcionMercanciaViewTest {
 
         DetalleRecepcionMercancia vencido = detalle("1", "10", "1");
         vencido.setFechaVencimientoLote(LocalDate.now().minusDays(1));
-        assertTrue(RecepcionMercanciaView.problemaDeLinea(
-                LineaRecepcion.manual(vencido, BigDecimal.ZERO, null)).contains("vencido"));
+        var lote = RecepcionMercanciaView.problemaDeLinea(LineaRecepcion.manual(vencido, BigDecimal.ZERO, null));
+        assertTrue(lote.mensaje().contains("vencido"));
+        assertTrue(lote.grave());
     }
 }

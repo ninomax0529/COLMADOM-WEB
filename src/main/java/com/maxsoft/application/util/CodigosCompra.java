@@ -7,8 +7,10 @@ public final class CodigosCompra {
 
     /** tipo_documento: «ORDEN COMPRA», origen de la recepción que recibe una orden. */
     public static final int ORIGEN_ORDEN_COMPRA = 8;
-    /** estado_documento con que se guarda la recepción procesada («Recibido Parcial»). */
-    public static final int ESTADO_RECEPCION_RECIBIDA = 2;
+    /** estado_documento de la recepción procesada: «Procesado» (módulo RECEPCION). */
+    public static final int ESTADO_RECEPCION_PROCESADA = 5;
+    /** estado_documento de la recepción que deja la orden de compra con mercancía pendiente: «Parcial». */
+    public static final int ESTADO_RECEPCION_PARCIAL = 6;
     /** estado_documento: «Anulada». */
     public static final int ESTADO_ANULADO = 4;
     /** condicion_pago: «DE CONTADO». */

@@ -597,8 +597,11 @@ public class ConsultaRecepcionMercanciaView extends VerticalLayout {
             return EstiloConsulta.chipAnulada();
         }
         EstadoDocumento e = r.getEstadoDocumento();
+        // Parcial: la orden quedó con mercancía pendiente
+        boolean parcial = e != null
+                && Integer.valueOf(com.maxsoft.application.util.CodigosCompra.ESTADO_RECEPCION_PARCIAL).equals(e.getCodigo());
         return EstiloConsulta.chip(e != null && e.getNombre() != null ? e.getNombre().toUpperCase() : "RECIBIDA",
-                "fv-chip-pagada");
+                parcial ? "fv-chip-pendiente" : "fv-chip-pagada");
     }
 
     private boolean dentroDeRango(LocalDate fecha) {

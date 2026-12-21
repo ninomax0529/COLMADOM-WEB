@@ -1,7 +1,6 @@
 package com.maxsoft.application.view.compra.recepcion;
 
 import static com.maxsoft.application.util.CodigosCompra.CONDICION_CONTADO;
-import static com.maxsoft.application.util.CodigosCompra.ESTADO_RECEPCION_RECIBIDA;
 import static com.maxsoft.application.util.CodigosCompra.ORIGEN_ORDEN_COMPRA;
 
 import com.maxsoft.application.dto.OrdenPendienteDTO;
@@ -13,14 +12,12 @@ import com.maxsoft.application.modelo.CondicionPago;
 import com.maxsoft.application.modelo.DetalleOrdendeDeCompra;
 import com.maxsoft.application.modelo.DetalleRecepcionMercancia;
 import com.maxsoft.application.modelo.Envase;
-import com.maxsoft.application.modelo.EstadoDocumento;
 import com.maxsoft.application.modelo.OrdenDeCompra;
 import com.maxsoft.application.modelo.Proveedor;
 import com.maxsoft.application.modelo.RecepcionMercancia;
 import com.maxsoft.application.modelo.TipoDocumento;
 import com.maxsoft.application.seguridad.RequierePermiso;
 import com.maxsoft.application.seguridad.SesionUsuario;
-import com.maxsoft.application.servicio.interfaces.EstadoDocumentoService;
 import com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService;
 import com.maxsoft.application.servicio.interfaces.compra.ProveedorService;
 import com.maxsoft.application.servicio.interfaces.compra.RecepcionMercanciaService;
@@ -102,7 +99,6 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private final OrdenDeCompraService ordenCompraService;
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
-    private final EstadoDocumentoService estadoDocumentoService;
     private final EnvaseService envaseService;
     /** Quien está conectado: queda en lo que se registra. */
     private final SesionUsuario sesion;
@@ -151,7 +147,6 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             AlmacenService almacenService,
             ArticuloEmpaqueService articuloEmpaqueService,
             TipoDocumentoService tipoDocumentoService,
-            EstadoDocumentoService estadoDocumentoService,
             CondicionPagoService condicionPagoService,
             EnvaseService envaseService,
             SesionUsuario sesion) {
@@ -160,7 +155,6 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         this.ordenCompraService = ordenCompraService;
         this.articuloService = articuloService;
         this.articuloEmpaqueService = articuloEmpaqueService;
-        this.estadoDocumentoService = estadoDocumentoService;
         this.envaseService = envaseService;
         this.sesion = sesion;
 
@@ -967,10 +961,11 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private boolean lineasValidas() {
         marcarFila(null);
         for (LineaRecepcion l : lineas) {
-            String problema = problemaDeLinea(l);
+            Problema problema = problemaDeLinea(l);
             if (problema != null) {
                 marcarFila(l);
-                ClaseUtil.mostrarNotificacion(problema, NotificationVariant.LUMO_WARNING);
+                ClaseUtil.mostrarNotificacion(problema.mensaje(),
+                        problema.grave() ? NotificationVariant.LUMO_ERROR : NotificationVariant.LUMO_WARNING);
                 return false;
             }
         }
@@ -982,28 +977,32 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
         return lineas.stream().filter(LineaRecepcion::seRecibe).toList();
     }
 
+    /** Lo que impide recibir una línea; grave = no se puede recibir así (aviso en rojo). */
+    record Problema(String mensaje, boolean grave) {
+    }
+
     /** Por qué no se puede recibir esta línea; null si está bien. */
-    static String problemaDeLinea(LineaRecepcion l) {
+    static Problema problemaDeLinea(LineaRecepcion l) {
         DetalleRecepcionMercancia d = l.detalle();
         if (l.esDeOrden() && !l.seRecibe()) {
             return null; // no llegó: no se recibe y sigue pendiente en la orden
         }
         if (l.cantidad().signum() <= 0) {
-            return "La cantidad de '" + l.descripcion() + "' debe ser mayor que cero";
+            return new Problema("La cantidad de '" + l.descripcion() + "' debe ser mayor que cero", false);
         }
         // Validación final contra lo pendiente de la orden
         if (l.esDeOrden() && l.cantidad().compareTo(l.pendienteOc()) > 0) {
-            return "La cantidad de '" + l.descripcion() + "' supera lo pendiente en la orden";
+            return new Problema("La cantidad de '" + l.descripcion() + "' supera lo pendiente en la orden", true);
         }
         // Lotes: un perecedero sin días de vida útil necesita la fecha de vencimiento del lote
         Articulo a = d.getArticulo();
         if (a != null && a.isControlaLote() && Boolean.TRUE.equals(a.getPerecedero())
                 && d.getFechaVencimientoLote() == null
                 && (a.getDiasVencimiento() == null || a.getDiasVencimiento() <= 0)) {
-            return "Indique la fecha de vencimiento del lote de '" + l.descripcion() + "'";
+            return new Problema("Indique la fecha de vencimiento del lote de '" + l.descripcion() + "'", false);
         }
         if (d.getFechaVencimientoLote() != null && d.getFechaVencimientoLote().isBefore(LocalDate.now())) {
-            return "El lote de '" + l.descripcion() + "' ya está vencido; no se puede recibir";
+            return new Problema("El lote de '" + l.descripcion() + "' ya está vencido; no se puede recibir", true);
         }
         return null;
     }
@@ -1092,9 +1091,7 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
             rec.setFecha(Date.from(dtFecha.getValue().atStartOfDay(ZoneId.systemDefault()).toInstant()));
             rec.setTipoDocumento(cbTipoDocumento.getValue());
             rec.setNombreDocumento(cbTipoDocumento.getValue() != null ? cbTipoDocumento.getValue().getNombre() : "");
-            EstadoDocumento estado = estadoDocumentoService.getEstado(ESTADO_RECEPCION_RECIBIDA);
-            rec.setEstadoDocumento(estado);
-            rec.setNombreEstado(estado.getNombre());
+            // El estado (Procesado o Parcial) lo decide el servicio según lo que quede en la orden
             rec.setAlmacen(cbAlmacenDestino.getValue());
             rec.setProveedor(cbSuplidor.getValue());
             rec.setCondicionPago(cbCondicionPago.getValue());
