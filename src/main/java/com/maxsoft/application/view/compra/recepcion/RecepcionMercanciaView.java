@@ -223,8 +223,13 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
     private void configurarEncabezado(ProveedorService proveedorService, AlmacenService almacenService,
             TipoDocumentoService tipoDocumentoService, CondicionPagoService condicionPagoService) {
 
-        cbTipoDocumento.setItems(tipoDocumentoService.getLista());
-        cbTipoDocumento.setItemLabelGenerator(TipoDocumento::getNombre);
+        // Solo los dos orígenes de una recepción: con orden de compra o manual
+        cbTipoDocumento.setItems(tipoDocumentoService.getLista().stream()
+                .filter(t -> esOrigenOrdenCompra(t) || esOrigenManual(t))
+                .sorted(java.util.Comparator.comparing(RecepcionMercanciaView::esOrigenManual))
+                .toList());
+        cbTipoDocumento.setItemLabelGenerator(t -> esOrigenOrdenCompra(t) ? "Orden de compra"
+                : esOrigenManual(t) ? "Manual (sin orden)" : t.getNombre());
         cbTipoDocumento.setWidth("200px");
         cbTipoDocumento.addValueChangeListener(e -> cambiarTipoOrigen(e.getValue()));
 
@@ -315,6 +320,10 @@ public class RecepcionMercanciaView extends VerticalLayout implements BeforeLeav
 
     private static boolean esOrigenOrdenCompra(TipoDocumento t) {
         return t != null && Integer.valueOf(ORIGEN_ORDEN_COMPRA).equals(t.getCodigo());
+    }
+
+    private static boolean esOrigenManual(TipoDocumento t) {
+        return t != null && Integer.valueOf(CodigosCompra.ORIGEN_MANUAL).equals(t.getCodigo());
     }
 
     private void cambiarTipoOrigen(TipoDocumento tipo) {
