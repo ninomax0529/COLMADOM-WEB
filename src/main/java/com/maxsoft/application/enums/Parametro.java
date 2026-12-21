@@ -15,6 +15,16 @@ import java.util.List;
  */
 public enum Parametro {
 
+    // ---------------------------------------------------------------- Empresa
+    // (nombre, dirección, teléfono, RNC y logo están en la tabla empresa)
+    TICKET_PIE_LINEA1(GrupoParametro.EMPRESA, Tipo.TEXTO, "¡GRACIAS POR SU COMPRA!", null, "100",
+            "Pie del ticket: línea 1",
+            "Primera línea al final del ticket de venta, en negrita. Déjela en blanco para no imprimirla."),
+    TICKET_PIE_LINEA2(GrupoParametro.EMPRESA, Tipo.TEXTO, "Revise su mercancía al recibir.", null, "100",
+            "Pie del ticket: línea 2",
+            "Segunda línea al final del ticket de venta (políticas de devolución, redes sociales, etc.)."
+            + " Déjela en blanco para no imprimirla."),
+
     // ---------------------------------------------------------------- Ventas / POS
     POS_MAS_VENDIDOS_DIAS(GrupoParametro.VENTAS, Tipo.ENTERO, "30", "1", "365",
             "Días de ventas para «Más vendidos»",

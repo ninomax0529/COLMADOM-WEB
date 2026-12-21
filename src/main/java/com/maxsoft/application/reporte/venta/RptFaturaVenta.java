@@ -23,7 +23,15 @@ public class RptFaturaVenta {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RptFaturaVenta.class);
 
 
+    /** Parámetros que vienen de la configuración (p. ej. PIE_LINEA1 y PIE_LINEA2). */
+    private final Map<String, Object> extras;
+
     public RptFaturaVenta() {
+        this(Map.of());
+    }
+
+    public RptFaturaVenta(Map<String, Object> extras) {
+        this.extras = extras;
     }
 
     public StreamResource rptFacturaVenta(int factura, Connection dataSource) {
@@ -49,6 +57,7 @@ public class RptFaturaVenta {
             Map<String, Object> parameters = new HashMap<>();
             parameters.put("factura", factura);
             parameters.put("SUBREPORT_DIR", subreportPath + "/");
+            parameters.putAll(extras);
 
             log.debug("jasperPrint : ");
 
@@ -79,6 +88,7 @@ public class RptFaturaVenta {
             Map<String, Object> parameters = new HashMap<>();
             parameters.put("factura", factura);
             parameters.put("SUBREPORT_DIR", subreportPath + "/");
+            parameters.putAll(extras);
 
             // Genera directamente el objeto JasperPrint listo para la impresora
             return JasperFillManager.fillReport(reportStream, parameters, dataSource);

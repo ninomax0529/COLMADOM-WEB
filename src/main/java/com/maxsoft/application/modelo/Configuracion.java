@@ -33,12 +33,7 @@ public class Configuracion implements Serializable {
     @NotNull
     @Column(name = "id")
     private Integer id;
-    @Size(max = 150)
-    @Column(name = "nombre_empresa")
-    private String nombreEmpresa;
-    @Size(max = 20)
-    @Column(name = "rnc")
-    private String rnc;
+    // Los datos del negocio (nombre, RNC...) están en la tabla empresa
     @Column(name = "permitir_cambio_almacen")
     private Boolean permitirCambioAlmacen;
     @JoinColumn(name = "almacen_entrada_id", referencedColumnName = "codigo")
@@ -99,22 +94,6 @@ public class Configuracion implements Serializable {
 
     public void setId(Integer id) {
         this.id = id;
-    }
-
-    public String getNombreEmpresa() {
-        return nombreEmpresa;
-    }
-
-    public void setNombreEmpresa(String nombreEmpresa) {
-        this.nombreEmpresa = nombreEmpresa;
-    }
-
-    public String getRnc() {
-        return rnc;
-    }
-
-    public void setRnc(String rnc) {
-        this.rnc = rnc;
     }
 
     public Boolean getPermitirCambioAlmacen() {

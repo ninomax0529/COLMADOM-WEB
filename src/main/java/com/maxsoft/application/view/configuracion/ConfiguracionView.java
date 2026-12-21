@@ -8,6 +8,8 @@ import com.maxsoft.application.modelo.ParametroSistemaHistorial;
 import com.maxsoft.application.seguridad.RequierePermiso;
 import com.maxsoft.application.seguridad.SesionUsuario;
 import com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService;
+import com.maxsoft.application.servicio.interfaces.configuracion.DatosEmpresa;
+import com.maxsoft.application.servicio.interfaces.configuracion.EmpresaService;
 import com.maxsoft.application.view.componente.EstiloConsulta;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
@@ -17,6 +19,7 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -29,10 +32,16 @@ import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.component.upload.Upload;
+import com.vaadin.flow.component.upload.receivers.MemoryBuffer;
 import com.vaadin.flow.router.Menu;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.StreamResource;
 import jakarta.annotation.security.PermitAll;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
@@ -57,7 +66,21 @@ public class ConfiguracionView extends VerticalLayout {
     private static final DateTimeFormatter F_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a");
 
     private final ConfiguracionService configuracion;
+    private final EmpresaService empresaService;
     private final SesionUsuario sesion;
+
+    // Datos de la empresa (sección Empresa)
+    private final TextField txtNombre = new TextField("Nombre del negocio");
+    private final TextField txtDireccion = new TextField("Dirección");
+    private final TextField txtTelefono = new TextField("Teléfono");
+    private final TextField txtRnc = new TextField("RNC o cédula");
+    private final Div marcoLogo = new Div();
+    private final Button btnQuitarLogo = new Button("Quitar logo", VaadinIcon.TRASH.create());
+    private DatosEmpresa empresaGuardada = new DatosEmpresa("", "", "", "");
+    private boolean tieneLogoGuardado;
+    /** Logo subido y todavía sin guardar (null = no se cambió). */
+    private byte[] logoPendiente;
+    private boolean quitarLogoPendiente;
 
     /** Un campo de la pantalla por parámetro. */
     private final Map<Parametro, Campo> campos = new EnumMap<>(Parametro.class);
@@ -68,8 +91,10 @@ public class ConfiguracionView extends VerticalLayout {
     /** Mientras se cargan los valores no se marcan cambios. */
     private boolean cargando;
 
-    public ConfiguracionView(ConfiguracionService configuracion, SesionUsuario sesion) {
+    public ConfiguracionView(ConfiguracionService configuracion, EmpresaService empresaService,
+            SesionUsuario sesion) {
         this.configuracion = configuracion;
+        this.empresaService = empresaService;
         this.sesion = sesion;
 
         setSizeFull();
@@ -77,8 +102,8 @@ public class ConfiguracionView extends VerticalLayout {
 
         H2 titulo = new H2("Configuración");
         titulo.addClassName("fv-titulo");
-        Span sub = EstiloConsulta.ayuda("Parámetros generales del sistema. Los cambios se aplican al guardar;"
-                + " el POS los toma la próxima vez que se abra.");
+        Span sub = EstiloConsulta.ayuda("Parámetros generales del sistema. Los cambios se aplican al guardar:"
+                + " los tickets los usan en la próxima impresión y el POS la próxima vez que se abra.");
 
         TabSheet tabs = new TabSheet();
         tabs.setSizeFull();
@@ -124,12 +149,111 @@ public class ConfiguracionView extends VerticalLayout {
             v.add(p);
             return v;
         }
+        if (g == GrupoParametro.EMPRESA) {
+            v.add(crearTarjetaEmpresa());
+        }
         for (Parametro p : Parametro.delGrupo(g)) {
             Campo c = crearCampo(p);
             campos.put(p, c);
             v.add(c.tarjeta);
         }
         return v;
+    }
+
+    /** Datos del negocio (tabla empresa): salen en el encabezado de tickets, facturas y reportes. */
+    private Component crearTarjetaEmpresa() {
+        Span titulo = new Span("Datos del negocio");
+        titulo.getStyle().set("font-weight", "700").set("font-size", "1rem");
+        Span ayuda = EstiloConsulta.ayuda("Salen en el encabezado del ticket de venta, los recibos, los"
+                + " comprobantes de caja y los reportes.");
+
+        txtNombre.setMaxLength(120);
+        txtDireccion.setMaxLength(200);
+        txtTelefono.setMaxLength(25);
+        txtRnc.setMaxLength(15);
+        txtRnc.setHelperText("Solo números y guiones");
+        for (TextField t : new TextField[]{txtNombre, txtDireccion, txtTelefono, txtRnc}) {
+            t.setRequiredIndicatorVisible(true);
+            t.setWidthFull();
+            t.addValueChangeListener(e -> marcarCambios());
+        }
+        HorizontalLayout filaTelRnc = new HorizontalLayout(txtTelefono, txtRnc);
+        filaTelRnc.setWidthFull();
+
+        // Logo
+        Span tituloLogo = new Span("Logo");
+        tituloLogo.getStyle().set("font-weight", "600").set("font-size", "0.9rem");
+        marcoLogo.getStyle().set("width", "200px").set("height", "110px").set("display", "flex")
+                .set("align-items", "center").set("justify-content", "center")
+                .set("border", "1px dashed var(--lumo-contrast-30pct)").set("border-radius", "8px")
+                .set("background", "white").set("overflow", "hidden");
+
+        MemoryBuffer buffer = new MemoryBuffer();
+        Upload upload = new Upload(buffer);
+        upload.setAcceptedFileTypes("image/png", "image/jpeg", ".png", ".jpg", ".jpeg");
+        upload.setMaxFileSize(5 * 1024 * 1024);
+        upload.setMaxFiles(1);
+        upload.setDropLabel(new Span("Arrastre una imagen PNG o JPG"));
+        Button btnSubir = new Button("Subir logo", VaadinIcon.UPLOAD.create());
+        upload.setUploadButton(btnSubir);
+        upload.addSucceededListener(e -> {
+            try (InputStream in = buffer.getInputStream()) {
+                logoPendiente = in.readAllBytes();
+                quitarLogoPendiente = false;
+                mostrarLogo(logoPendiente);
+                marcarCambios();
+            } catch (IOException ex) {
+                Notification.show("No se pudo leer la imagen.", 4000, Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            }
+            upload.clearFileList();
+        });
+        upload.addFileRejectedListener(e -> Notification.show("Imagen no válida: use PNG o JPG de hasta 5 MB.",
+                4000, Notification.Position.MIDDLE).addThemeVariants(NotificationVariant.LUMO_ERROR));
+
+        btnQuitarLogo.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR,
+                ButtonVariant.LUMO_SMALL);
+        btnQuitarLogo.addClickListener(e -> {
+            logoPendiente = null;
+            quitarLogoPendiente = tieneLogoGuardado;
+            mostrarLogo(null);
+            marcarCambios();
+        });
+        Span ayudaLogo = EstiloConsulta.ayuda("Se imprime arriba del ticket de venta. Mejor en blanco y negro,"
+                + " con fondo blanco. PNG o JPG; si es muy ancho se achica a 600 px.");
+        VerticalLayout accionesLogo = new VerticalLayout(upload, btnQuitarLogo, ayudaLogo);
+        accionesLogo.setPadding(false);
+        accionesLogo.setSpacing(false);
+        HorizontalLayout filaLogo = new HorizontalLayout(marcoLogo, accionesLogo);
+        filaLogo.setAlignItems(FlexComponent.Alignment.START);
+
+        return tarjeta(titulo, ayuda, txtNombre, txtDireccion, filaTelRnc, tituloLogo, filaLogo);
+    }
+
+    private void mostrarLogo(byte[] logo) {
+        marcoLogo.removeAll();
+        if (logo == null || logo.length == 0) {
+            Span sin = new Span("Sin logo");
+            sin.getStyle().set("color", "var(--lumo-secondary-text-color)");
+            marcoLogo.add(sin);
+            btnQuitarLogo.setEnabled(false);
+            return;
+        }
+        byte[] copia = logo.clone();
+        Image img = new Image(new StreamResource("logo-" + System.nanoTime(),
+                () -> new ByteArrayInputStream(copia)), "Logo");
+        img.getStyle().set("max-width", "100%").set("max-height", "100%").set("object-fit", "contain");
+        marcoLogo.add(img);
+        btnQuitarLogo.setEnabled(true);
+    }
+
+    private static Div tarjeta(Component... contenido) {
+        Div tarjeta = new Div(contenido);
+        tarjeta.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "4px")
+                .set("padding", "12px 16px").set("border", "1px solid var(--lumo-contrast-10pct)")
+                .set("border-radius", "10px").set("background", "var(--lumo-base-color)")
+                .set("max-width", "760px").set("width", "100%").set("box-sizing", "border-box");
+        return tarjeta;
     }
 
     /** Tarjeta del parámetro: nombre, explicación, campo, valor por defecto y "Restaurar". */
@@ -199,12 +323,7 @@ public class ConfiguracionView extends VerticalLayout {
         HorizontalLayout fila = new HorizontalLayout(campo, restaurar);
         fila.setAlignItems(FlexComponent.Alignment.CENTER);
 
-        Div tarjeta = new Div(nombre, ayuda, fila, porDefecto, modificado);
-        tarjeta.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "4px")
-                .set("padding", "12px 16px").set("border", "1px solid var(--lumo-contrast-10pct)")
-                .set("border-radius", "10px").set("background", "var(--lumo-base-color)")
-                .set("max-width", "760px").set("width", "100%").set("box-sizing", "border-box");
-        return new Campo(tarjeta, leer, poner, modificado);
+        return new Campo(tarjeta(nombre, ayuda, fila, porDefecto, modificado), leer, poner, modificado);
     }
 
     // ============================================================
@@ -212,6 +331,17 @@ public class ConfiguracionView extends VerticalLayout {
     // ============================================================
     private void cargarValores() {
         cargando = true;
+        empresaGuardada = empresaService.datos();
+        txtNombre.setValue(Objects.toString(empresaGuardada.nombre(), ""));
+        txtDireccion.setValue(Objects.toString(empresaGuardada.direccion(), ""));
+        txtTelefono.setValue(Objects.toString(empresaGuardada.telefono(), ""));
+        txtRnc.setValue(Objects.toString(empresaGuardada.rnc(), ""));
+        byte[] logo = empresaService.logo();
+        tieneLogoGuardado = logo != null && logo.length > 0;
+        logoPendiente = null;
+        quitarLogoPendiente = false;
+        mostrarLogo(logo);
+
         Map<Parametro, ParametroSistema> modificados = configuracion.modificados();
         campos.forEach((p, c) -> {
             c.poner.accept(configuracion.valor(p));
@@ -240,18 +370,46 @@ public class ConfiguracionView extends VerticalLayout {
         if (cargando) {
             return;
         }
-        int n = cambiosEnPantalla().size();
+        int n = cambiosEnPantalla().size() + cambiosEmpresa();
         btnGuardar.setEnabled(n > 0);
         btnDescartar.setEnabled(n > 0);
         estado.setText(n == 0 ? "Sin cambios" : n == 1 ? "1 cambio sin guardar" : n + " cambios sin guardar");
     }
 
+    private DatosEmpresa empresaEnPantalla() {
+        return new DatosEmpresa(txtNombre.getValue(), txtDireccion.getValue(), txtTelefono.getValue(),
+                txtRnc.getValue());
+    }
+
+    /** Cuántos datos de la empresa difieren de los guardados (contando el logo). */
+    private int cambiosEmpresa() {
+        DatosEmpresa pantalla = empresaEnPantalla();
+        int n = 0;
+        for (DatosEmpresa.Campo c : DatosEmpresa.Campo.values()) {
+            if (c != DatosEmpresa.Campo.LOGO
+                    && !Objects.equals(pantalla.valor(c).trim(), Objects.toString(empresaGuardada.valor(c), ""))) {
+                n++;
+            }
+        }
+        return n + (logoPendiente != null || quitarLogoPendiente ? 1 : 0);
+    }
+
     private void guardar() {
         try {
-            int n = configuracion.guardar(cambiosEnPantalla(), sesion.nombre());
+            // Se valida todo antes de guardar nada
+            Map<Parametro, String> parametros = cambiosEnPantalla();
+            parametros.forEach(Parametro::normalizar);
+            boolean empresaCambio = cambiosEmpresa() > 0;
+            if (empresaCambio) {
+                empresaEnPantalla().normalizado();
+            }
+
+            int n = empresaCambio ? empresaService.guardar(empresaEnPantalla(), logoPendiente,
+                    quitarLogoPendiente, sesion.nombre()) : 0;
+            n += configuracion.guardar(parametros, sesion.nombre());
             cargarValores();
             cargarHistorial();
-            Notification.show(n == 1 ? "1 parámetro guardado." : n + " parámetros guardados.", 3000,
+            Notification.show(n == 1 ? "1 cambio guardado." : n + " cambios guardados.", 3000,
                     Notification.Position.TOP_CENTER).addThemeVariants(NotificationVariant.LUMO_SUCCESS);
         } catch (IllegalArgumentException ex) {
             Notification.show(ex.getMessage(), 5000, Notification.Position.MIDDLE)
@@ -268,10 +426,8 @@ public class ConfiguracionView extends VerticalLayout {
         gridHistorial.setSizeFull();
         gridHistorial.addColumn(h -> h.getFecha() != null ? h.getFecha().format(F_FECHA) : "")
                 .setHeader("Fecha").setAutoWidth(true).setFlexGrow(0);
-        gridHistorial.addColumn(h -> parametro(h.getClave()) != null
-                ? parametro(h.getClave()).getGrupo().getDescripcion() : "").setHeader("Sección").setAutoWidth(true);
-        gridHistorial.addColumn(h -> parametro(h.getClave()) != null
-                ? parametro(h.getClave()).getNombre() : h.getClave()).setHeader("Parámetro").setFlexGrow(1);
+        gridHistorial.addColumn(h -> seccion(h.getClave())).setHeader("Sección").setAutoWidth(true);
+        gridHistorial.addColumn(h -> nombreClave(h.getClave())).setHeader("Parámetro").setFlexGrow(1);
         gridHistorial.addColumn(h -> textoValor(parametro(h.getClave()), h.getValorAnterior()))
                 .setHeader("Antes").setAutoWidth(true);
         gridHistorial.addColumn(h -> textoValor(parametro(h.getClave()), h.getValorNuevo()))
@@ -293,6 +449,23 @@ public class ConfiguracionView extends VerticalLayout {
         } catch (IllegalArgumentException | NullPointerException ex) {
             return null;
         }
+    }
+
+    private static String seccion(String clave) {
+        Parametro p = parametro(clave);
+        if (p != null) {
+            return p.getGrupo().getDescripcion();
+        }
+        return DatosEmpresa.Campo.deClave(clave) != null ? GrupoParametro.EMPRESA.getDescripcion() : "";
+    }
+
+    private static String nombreClave(String clave) {
+        Parametro p = parametro(clave);
+        if (p != null) {
+            return p.getNombre();
+        }
+        DatosEmpresa.Campo c = DatosEmpresa.Campo.deClave(clave);
+        return c != null ? c.getNombre() : Objects.toString(clave, "");
     }
 
     private static String textoValor(Parametro p, String valor) {

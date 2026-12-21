@@ -12,6 +12,13 @@
 	<parameter name="SUBREPORT_DIR" class="java.lang.String" isForPrompting="false">
 		<defaultValueExpression><![CDATA[""]]></defaultValueExpression>
 	</parameter>
+	<!-- Pie del ticket: sale de la Configuración (sección Empresa) -->
+	<parameter name="PIE_LINEA1" class="java.lang.String" isForPrompting="false">
+		<defaultValueExpression><![CDATA["¡GRACIAS POR SU COMPRA!"]]></defaultValueExpression>
+	</parameter>
+	<parameter name="PIE_LINEA2" class="java.lang.String" isForPrompting="false">
+		<defaultValueExpression><![CDATA["Revise su mercancía al recibir."]]></defaultValueExpression>
+	</parameter>
 	<queryString>
 		<![CDATA[SELECT fac.codigo,
   fac.fecha_creacion,
@@ -446,18 +453,18 @@ ORDER BY det.numero_de_linea, det.codigo]]>
 				<textElement verticalAlignment="Middle"/>
 				<textFieldExpression><![CDATA["Artículos: " + $F{num_articulos} + " (" + new java.text.DecimalFormat("#,##0.##").format($F{unidades}) + (BigDecimal.ONE.compareTo($F{unidades}) == 0 ? " unidad)" : " unidades)")]]></textFieldExpression>
 			</textField>
-			<staticText>
+			<textField textAdjust="StretchHeight" isBlankWhenNull="true">
 				<reportElement positionType="Float" x="0" y="126" width="201" height="12" uuid="0b6f2c1e-6a1d-4f53-9a10-1c2b3d4e5f56"/>
 				<textElement textAlignment="Center" verticalAlignment="Middle">
 					<font size="8" isBold="true"/>
 				</textElement>
-				<text><![CDATA[¡GRACIAS POR SU COMPRA!]]></text>
-			</staticText>
-			<staticText>
+				<textFieldExpression><![CDATA[$P{PIE_LINEA1}]]></textFieldExpression>
+			</textField>
+			<textField textAdjust="StretchHeight" isBlankWhenNull="true">
 				<reportElement positionType="Float" x="0" y="138" width="201" height="10" uuid="0b6f2c1e-6a1d-4f53-9a10-1c2b3d4e5f57"/>
 				<textElement textAlignment="Center" verticalAlignment="Middle"/>
-				<text><![CDATA[Revise su mercancía al recibir.]]></text>
-			</staticText>
+				<textFieldExpression><![CDATA[$P{PIE_LINEA2}]]></textFieldExpression>
+			</textField>
 			<line>
 				<reportElement positionType="Float" x="0" y="154" width="201" height="1" uuid="0b6f2c1e-6a1d-4f53-9a10-1c2b3d4e5f58"/>
 				<graphicElement>
