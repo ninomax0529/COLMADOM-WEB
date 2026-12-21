@@ -62,6 +62,35 @@ class ConfiguracionServiceImplTest {
     }
 
     @Test
+    void reglasDeInventario() {
+        Map<Parametro, String> actuales = new EnumMap<>(Parametro.class);
+        Map<Parametro, String> nuevos = new EnumMap<>(Parametro.class);
+        nuevos.put(Parametro.LOTE_DIAS_CRITICO, "30"); // igual al próximo por defecto
+        assertThrows(IllegalArgumentException.class, () -> ConfiguracionServiceImpl.cambios(actuales, nuevos));
+        nuevos.put(Parametro.LOTE_DIAS_PROXIMO, "45");
+        assertDoesNotThrow(() -> ConfiguracionServiceImpl.cambios(actuales, nuevos));
+
+        nuevos.put(Parametro.ABC_LIMITE_A, "96"); // mayor que el 95 de la B
+        assertThrows(IllegalArgumentException.class, () -> ConfiguracionServiceImpl.cambios(actuales, nuevos));
+        nuevos.put(Parametro.ABC_LIMITE_B, "98.5");
+        assertDoesNotThrow(() -> ConfiguracionServiceImpl.cambios(actuales, nuevos));
+    }
+
+    @Test
+    void diasDeVencimientoDeLotes() {
+        try {
+            com.maxsoft.application.util.VencimientoLoteUtil.setDias(10, 45);
+            assertEquals(10, com.maxsoft.application.util.VencimientoLoteUtil.diasCritico());
+            assertEquals(45, com.maxsoft.application.util.VencimientoLoteUtil.diasProximo());
+            com.maxsoft.application.util.VencimientoLoteUtil.setDias(45, 10); // sin sentido: los de siempre
+            assertEquals(7, com.maxsoft.application.util.VencimientoLoteUtil.diasCritico());
+            assertEquals(30, com.maxsoft.application.util.VencimientoLoteUtil.diasProximo());
+        } finally {
+            com.maxsoft.application.util.VencimientoLoteUtil.setDias(7, 30);
+        }
+    }
+
+    @Test
     void decimalesSeNormalizan() {
         assertEquals("18", Parametro.VENTA_ITBIS_POR_DEFECTO.normalizar("18.00"));
         assertEquals("16.5", Parametro.VENTA_ITBIS_POR_DEFECTO.normalizar("16.50"));

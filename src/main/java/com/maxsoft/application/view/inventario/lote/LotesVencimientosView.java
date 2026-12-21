@@ -9,6 +9,7 @@ import com.maxsoft.application.servicio.interfaces.inventario.AlmacenService;
 import com.maxsoft.application.servicio.interfaces.inventario.ArticuloService;
 import com.maxsoft.application.servicio.interfaces.inventario.LoteService;
 import com.maxsoft.application.servicio.interfaces.inventario.MovimientoInventarioService;
+import com.maxsoft.application.util.VencimientoLoteUtil;
 import com.maxsoft.application.view.componente.EstiloConsulta;
 import com.maxsoft.application.view.inventario.merma.RegistroMermaView;
 import com.vaadin.flow.component.UI;
@@ -66,9 +67,6 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
     @org.springframework.beans.factory.annotation.Autowired
     private com.maxsoft.application.seguridad.SesionUsuario sesion;
 
-    /** Días para considerar que un lote "vence pronto" (crítico) y "próximo a vencer". */
-    public static final int DIAS_CRITICO = 7;
-    public static final int DIAS_PROXIMO = 30;
 
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a");
@@ -77,8 +75,8 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
     /** Estado de un lote según su vencimiento. */
     public enum Estado {
         VENCIDO("VENCIDO", "fv-chip-anulada"),
-        CRITICO("VENCE ≤ " + DIAS_CRITICO + " DÍAS", "fv-chip-devuelto"),
-        PROXIMO("VENCE ≤ " + DIAS_PROXIMO + " DÍAS", "fv-chip-credito"),
+        CRITICO(null, "fv-chip-devuelto"),
+        PROXIMO(null, "fv-chip-credito"),
         VIGENTE("VIGENTE", "fv-chip-pagada"),
         SIN_VENCIMIENTO("SIN VENCIMIENTO", "fv-chip-contado"),
         NEGATIVO("EN NEGATIVO", "fv-chip-anulada");
@@ -91,8 +89,13 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
             this.clase = clase;
         }
 
+        /** Los días de crítico y próximo salen de la configuración. */
         public String getEtiqueta() {
-            return etiqueta;
+            return switch (this) {
+                case CRITICO -> "VENCE ≤ " + VencimientoLoteUtil.diasCritico() + " DÍAS";
+                case PROXIMO -> "VENCE ≤ " + VencimientoLoteUtil.diasProximo() + " DÍAS";
+                default -> etiqueta;
+            };
         }
 
         /** Clase CSS del chip (fv-chip-*). */
@@ -104,10 +107,10 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
     /** Opción del filtro de estado. */
     private enum FiltroEstado {
         TODOS("Todos"),
-        POR_ATENDER("Vencidos y vencen ≤ " + DIAS_CRITICO + " días"),
+        POR_ATENDER(null),
         VENCIDO("Vencidos"),
-        CRITICO("Vencen ≤ " + DIAS_CRITICO + " días"),
-        PROXIMO("Vencen ≤ " + DIAS_PROXIMO + " días"),
+        CRITICO(null),
+        PROXIMO(null),
         VIGENTE("Vigentes"),
         SIN_VENCIMIENTO("Sin vencimiento"),
         NEGATIVO("En negativo");
@@ -116,6 +119,15 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
 
         FiltroEstado(String texto) {
             this.texto = texto;
+        }
+
+        String texto() {
+            return switch (this) {
+                case POR_ATENDER -> "Vencidos y vencen ≤ " + VencimientoLoteUtil.diasCritico() + " días";
+                case CRITICO -> "Vencen ≤ " + VencimientoLoteUtil.diasCritico() + " días";
+                case PROXIMO -> "Vencen ≤ " + VencimientoLoteUtil.diasProximo() + " días";
+                default -> texto;
+            };
         }
     }
 
@@ -185,10 +197,10 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
         if (dias < 0) {
             return Estado.VENCIDO;
         }
-        if (dias <= DIAS_CRITICO) {
+        if (dias <= VencimientoLoteUtil.diasCritico()) {
             return Estado.CRITICO;
         }
-        if (dias <= DIAS_PROXIMO) {
+        if (dias <= VencimientoLoteUtil.diasProximo()) {
             return Estado.PROXIMO;
         }
         return Estado.VIGENTE;
@@ -218,7 +230,7 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
         });
 
         cbEstado.setItems(FiltroEstado.values());
-        cbEstado.setItemLabelGenerator(f -> f.texto);
+        cbEstado.setItemLabelGenerator(FiltroEstado::texto);
         cbEstado.setValue(FiltroEstado.TODOS);
         cbEstado.setWidth("240px");
         cbEstado.addValueChangeListener(e -> aplicarFiltros());
@@ -374,9 +386,9 @@ public class LotesVencimientosView extends VerticalLayout implements BeforeEnter
         resumen.add(
                 tarjeta("Vencidos", base, Set.of(Estado.VENCIDO), "fv-tarjeta-pendiente",
                         VaadinIcon.EXCLAMATION_CIRCLE, FiltroEstado.VENCIDO),
-                tarjeta("Vencen en " + DIAS_CRITICO + " días", base, Set.of(Estado.CRITICO), "fv-tarjeta-devuelto",
+                tarjeta("Vencen en " + VencimientoLoteUtil.diasCritico() + " días", base, Set.of(Estado.CRITICO), "fv-tarjeta-devuelto",
                         VaadinIcon.WARNING, FiltroEstado.CRITICO),
-                tarjeta("Vencen en " + DIAS_PROXIMO + " días", base, Set.of(Estado.CRITICO, Estado.PROXIMO),
+                tarjeta("Vencen en " + VencimientoLoteUtil.diasProximo() + " días", base, Set.of(Estado.CRITICO, Estado.PROXIMO),
                         "fv-tarjeta-total", VaadinIcon.CALENDAR_CLOCK, FiltroEstado.PROXIMO),
                 tarjeta("Vigentes", base, Set.of(Estado.VIGENTE, Estado.SIN_VENCIMIENTO), "fv-tarjeta-pagado",
                         VaadinIcon.CHECK_CIRCLE, FiltroEstado.VIGENTE));

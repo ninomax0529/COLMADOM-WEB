@@ -102,6 +102,9 @@ public class ConfiguracionServiceImpl implements ConfiguracionService {
     private static void aplicarEstaticos(Map<Parametro, ParametroSistema> filas) {
         Parametro p = Parametro.VENTA_ITBIS_POR_DEFECTO;
         CalculoFacturaUtil.setItbisPorDefecto(new BigDecimal(vigente(p, filas.get(p))));
+        com.maxsoft.application.util.VencimientoLoteUtil.setDias(
+                Integer.parseInt(vigente(Parametro.LOTE_DIAS_CRITICO, filas.get(Parametro.LOTE_DIAS_CRITICO))),
+                Integer.parseInt(vigente(Parametro.LOTE_DIAS_PROXIMO, filas.get(Parametro.LOTE_DIAS_PROXIMO))));
     }
 
     /** Al arrancar se carga la configuración, para que el ITBIS por defecto ya valga en la primera venta. */

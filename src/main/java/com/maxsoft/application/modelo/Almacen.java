@@ -63,10 +63,6 @@ public class Almacen implements Serializable {
     private Collection<TrasladoInventario> trasladoInventarioCollection1;
     @OneToMany(mappedBy = "almacen")
     private Collection<DetalleFacturaDeVenta> detalleFacturaDeVentaCollection;
-    @OneToMany(mappedBy = "almacenEntradaId")
-    private Collection<Configuracion> configuracionCollection;
-    @OneToMany(mappedBy = "almacenVentaId")
-    private Collection<Configuracion> configuracionCollection1;
     @OneToMany(mappedBy = "almacen")
     private Collection<DetalleAjusteInventario> detalleAjusteInventarioCollection;
     @OneToMany(mappedBy = "almacen")
@@ -152,22 +148,6 @@ public class Almacen implements Serializable {
 
     public void setDetalleFacturaDeVentaCollection(Collection<DetalleFacturaDeVenta> detalleFacturaDeVentaCollection) {
         this.detalleFacturaDeVentaCollection = detalleFacturaDeVentaCollection;
-    }
-
-    public Collection<Configuracion> getConfiguracionCollection() {
-        return configuracionCollection;
-    }
-
-    public void setConfiguracionCollection(Collection<Configuracion> configuracionCollection) {
-        this.configuracionCollection = configuracionCollection;
-    }
-
-    public Collection<Configuracion> getConfiguracionCollection1() {
-        return configuracionCollection1;
-    }
-
-    public void setConfiguracionCollection1(Collection<Configuracion> configuracionCollection1) {
-        this.configuracionCollection1 = configuracionCollection1;
     }
 
     public Collection<DetalleAjusteInventario> getDetalleAjusteInventarioCollection() {

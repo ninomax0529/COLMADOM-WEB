@@ -229,7 +229,7 @@ public class AnalisisMermaView extends VerticalLayout {
 
         String detalle = vencidos + (vencidos == 1 ? " lote vencido" : " lotes vencidos") + " · "
                 + criticos + " vence" + (criticos == 1 ? "" : "n") + " en ≤ "
-                + LotesVencimientosView.DIAS_CRITICO + " días";
+                + com.maxsoft.application.util.VencimientoLoteUtil.diasCritico() + " días";
         Div d = tarjeta(VaadinIcon.CALENDAR_CLOCK, "En riesgo de merma", EstiloConsulta.moneda(valor), detalle,
                 vencidos + criticos > 0 ? "fv-tarjeta-pendiente" : "fv-tarjeta-saldada",
                 "Clic para ver esos lotes y venderlos o pasarlos a merma");

@@ -204,7 +204,7 @@ public class ModuloInventario extends AppLayout implements AfterNavigationObserv
         }
         if (porVencer > 0) {
             texto.append(texto.length() > 0 ? " · " : "").append(porVencer).append(" vencen en ")
-                    .append(LotesVencimientosView.DIAS_CRITICO).append(" días");
+                    .append(com.maxsoft.application.util.VencimientoLoteUtil.diasCritico()).append(" días");
         }
         btnAlertaLotes.setText(texto.toString());
         btnAlertaLotes.setVisible(true);

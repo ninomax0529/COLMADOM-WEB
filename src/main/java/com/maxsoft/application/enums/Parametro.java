@@ -54,7 +54,60 @@ public enum Parametro {
             + " los de amarillo."),
     DELIVERY_MINUTOS_ALERTA_LIQUIDACION(GrupoParametro.DELIVERY, Tipo.ENTERO, "60", "1", "1440",
             "Minutos de alerta al liquidar",
-            "En la liquidación de motoristas, el tiempo en ruta de un pedido sale en rojo desde estos minutos.");
+            "En la liquidación de motoristas, el tiempo en ruta de un pedido sale en rojo desde estos minutos."),
+
+    // ---------------------------------------------------------------- Inventario
+    // Lotes y vencimientos
+    LOTE_DIAS_CRITICO(GrupoParametro.INVENTARIO, Tipo.ENTERO, "7", "1", "90",
+            "Lotes: días para «vence pronto»",
+            "Un lote que vence en estos días o menos sale como crítico (alerta del módulo, análisis de merma"
+            + " y «Lotes y vencimientos»)."),
+    LOTE_DIAS_PROXIMO(GrupoParametro.INVENTARIO, Tipo.ENTERO, "30", "2", "365",
+            "Lotes: días para «próximo a vencer»",
+            "Un lote que vence en estos días o menos sale como próximo a vencer. Debe ser mayor que los de"
+            + " «vence pronto»."),
+    // Clasificación ABC (se aplica en el próximo cálculo: 2:00 a.m. o «Recalcular»)
+    ABC_DIAS_PERIODO(GrupoParametro.INVENTARIO, Tipo.ENTERO, "90", "7", "730",
+            "ABC: días de ventas que se analizan",
+            "La clasificación ABC y la demanda diaria se calculan con las ventas de estos últimos días."),
+    ABC_LIMITE_A(GrupoParametro.INVENTARIO, Tipo.DECIMAL, "80", "50", "98",
+            "ABC: % acumulado de la clase A",
+            "Los artículos que suman hasta este % de las ventas (y de la rotación) son clase A."),
+    ABC_LIMITE_B(GrupoParametro.INVENTARIO, Tipo.DECIMAL, "95", "51", "99.9",
+            "ABC: % acumulado de la clase B",
+            "Hasta este % son clase B; el resto, C. Debe ser mayor que el de la clase A."),
+    ABC_DIAS_NUEVO(GrupoParametro.INVENTARIO, Tipo.ENTERO, "30", "1", "365",
+            "ABC: días para considerar nuevo un artículo",
+            "Un artículo creado hace menos de estos días sale como «Nuevo» en vez de A, B o C."),
+    ABC_DIAS_REPOSICION(GrupoParametro.INVENTARIO, Tipo.ENTERO, "7", "1", "90",
+            "Mínimo sugerido: días de reposición",
+            "Cada cuántos días llega el proveedor. El mínimo sugerido cubre la venta de estos días más los"
+            + " de seguridad de la clase (un artículo nuevo usa los de la clase B)."),
+    ABC_SEGURIDAD_A(GrupoParametro.INVENTARIO, Tipo.ENTERO, "3", "0", "60",
+            "Mínimo sugerido: días de seguridad clase A",
+            "Días extra de venta que se guardan para no quedarse sin los artículos A."),
+    ABC_SEGURIDAD_B(GrupoParametro.INVENTARIO, Tipo.ENTERO, "2", "0", "60",
+            "Mínimo sugerido: días de seguridad clase B", "Días extra de venta para los artículos B."),
+    ABC_SEGURIDAD_C(GrupoParametro.INVENTARIO, Tipo.ENTERO, "1", "0", "60",
+            "Mínimo sugerido: días de seguridad clase C", "Días extra de venta para los artículos C."),
+    ABC_COMPRA_A(GrupoParametro.INVENTARIO, Tipo.ENTERO, "7", "1", "180",
+            "Máximo sugerido: días de venta que se compran (A)",
+            "El máximo sugerido es el mínimo más estos días de venta: cada cuánto se repone un artículo A."),
+    ABC_COMPRA_B(GrupoParametro.INVENTARIO, Tipo.ENTERO, "10", "1", "180",
+            "Máximo sugerido: días de venta que se compran (B)", "Igual, para los artículos B."),
+    ABC_COMPRA_C(GrupoParametro.INVENTARIO, Tipo.ENTERO, "15", "1", "180",
+            "Máximo sugerido: días de venta que se compran (C)", "Igual, para los artículos C."),
+    // Conteo cíclico
+    CONTEO_DIAS_A(GrupoParametro.INVENTARIO, Tipo.ENTERO, "7", "1", "365",
+            "Conteo cíclico: cada cuántos días se cuenta un A",
+            "Los artículos A se vuelven a contar cuando pasan estos días desde su último conteo."),
+    CONTEO_DIAS_B(GrupoParametro.INVENTARIO, Tipo.ENTERO, "30", "1", "365",
+            "Conteo cíclico: cada cuántos días se cuenta un B", "Igual, para los artículos B."),
+    CONTEO_DIAS_C(GrupoParametro.INVENTARIO, Tipo.ENTERO, "90", "1", "365",
+            "Conteo cíclico: cada cuántos días se cuenta un C", "Igual, para los artículos C."),
+    CONTEO_POR_DIA(GrupoParametro.INVENTARIO, Tipo.ENTERO, "10", "1", "200",
+            "Conteo cíclico: artículos por día",
+            "Cuántos artículos propone contar el conteo cíclico cada día.");
 
     /** Cómo se escribe y valida el valor. */
     public enum Tipo {
@@ -169,6 +222,18 @@ public enum Parametro {
         if (rojo <= amarillo) {
             throw new IllegalArgumentException(DELIVERY_MINUTOS_ROJO.nombre + " (" + rojo + ") debe ser mayor que "
                     + DELIVERY_MINUTOS_AMARILLO.nombre.toLowerCase() + " (" + amarillo + ").");
+        }
+        long critico = Long.parseLong(vigentes.get(LOTE_DIAS_CRITICO));
+        long proximo = Long.parseLong(vigentes.get(LOTE_DIAS_PROXIMO));
+        if (proximo <= critico) {
+            throw new IllegalArgumentException(LOTE_DIAS_PROXIMO.nombre + " (" + proximo
+                    + ") debe ser mayor que los de «vence pronto» (" + critico + ").");
+        }
+        java.math.BigDecimal a = new java.math.BigDecimal(vigentes.get(ABC_LIMITE_A));
+        java.math.BigDecimal b = new java.math.BigDecimal(vigentes.get(ABC_LIMITE_B));
+        if (b.compareTo(a) <= 0) {
+            throw new IllegalArgumentException(ABC_LIMITE_B.nombre + " (" + b.toPlainString()
+                    + ") debe ser mayor que el de la clase A (" + a.toPlainString() + ").");
         }
     }
 

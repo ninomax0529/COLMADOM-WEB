@@ -1,11 +1,11 @@
 package com.maxsoft.application.servicio.impl.inventario;
 
+import com.maxsoft.application.enums.Parametro;
 import com.maxsoft.application.modelo.AjusteInventario;
 import com.maxsoft.application.modelo.Almacen;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloClasificacionAbc;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
-import com.maxsoft.application.modelo.Configuracion;
 import com.maxsoft.application.modelo.ConteoInventario;
 import com.maxsoft.application.modelo.DetalleAjusteInventario;
 import com.maxsoft.application.modelo.DetalleConteoInventario;
@@ -15,7 +15,6 @@ import com.maxsoft.application.repo.ArticuloAlmacenRepo;
 import com.maxsoft.application.repo.ArticuloClasificacionAbcRepo;
 import com.maxsoft.application.repo.ArticuloEmpaqueRepo;
 import com.maxsoft.application.repo.ArticuloRepo;
-import com.maxsoft.application.repo.ConfiguracionRepo;
 import com.maxsoft.application.repo.ConteoInventarioRepo;
 import com.maxsoft.application.repo.TipoAjusteRepo;
 import com.maxsoft.application.servicio.interfaces.inventario.AjusteInventarioService;
@@ -49,14 +48,12 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ConteoCiclicoServiceImpl.class);
 
     private static final ZoneId ZONA = ZoneId.of("America/Santo_Domingo");
-    private static final int ID_CONFIGURACION = 1;
-    private static final int POR_DIA_POR_DEFECTO = 10;
     private static final int TIPO_INCREMENTO = 1;
     private static final int TIPO_DISMINUCION = 2;
     private static final int DIAS_EXACTITUD = 30;
 
     private final ConteoInventarioRepo conteoRepo;
-    private final ConfiguracionRepo configuracionRepo;
+    private final com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService parametros;
     private final ArticuloRepo articuloRepo;
     private final ArticuloAlmacenRepo articuloAlmacenRepo;
     private final ArticuloEmpaqueRepo empaqueRepo;
@@ -65,12 +62,13 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
     private final TipoAjusteRepo tipoAjusteRepo;
     private final AjusteInventarioService ajusteService;
 
-    public ConteoCiclicoServiceImpl(ConteoInventarioRepo conteoRepo, ConfiguracionRepo configuracionRepo,
+    public ConteoCiclicoServiceImpl(ConteoInventarioRepo conteoRepo,
+            com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService parametros,
             ArticuloRepo articuloRepo, ArticuloAlmacenRepo articuloAlmacenRepo, ArticuloEmpaqueRepo empaqueRepo,
             ArticuloClasificacionAbcRepo abcRepo, AlmacenRepo almacenRepo, TipoAjusteRepo tipoAjusteRepo,
             AjusteInventarioService ajusteService) {
         this.conteoRepo = conteoRepo;
-        this.configuracionRepo = configuracionRepo;
+        this.parametros = parametros;
         this.articuloRepo = articuloRepo;
         this.articuloAlmacenRepo = articuloAlmacenRepo;
         this.empaqueRepo = empaqueRepo;
@@ -87,8 +85,7 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
             return List.of();
         }
         LocalDate hoy = hoy();
-        Configuracion config = configuracion();
-        int porDia = porDia(config);
+        int porDia = porDia();
         int cuantos = contarMas ? porDia : porDia - (int) conteoRepo.contadosEnFecha(almacen, hoy);
 
         Map<Integer, ArticuloAContar> datos = new LinkedHashMap<>();
@@ -99,7 +96,7 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
             datos.put(a.articulo(), a);
             candidatos.add(new ConteoCiclicoUtil.Candidato(a.articulo(), a.clase(), a.ultimoConteo()));
         }
-        return ConteoCiclicoUtil.paraContar(candidatos, hoy, frecuencia(config), cuantos).stream()
+        return ConteoCiclicoUtil.paraContar(candidatos, hoy, frecuencia(), cuantos).stream()
                 .map(c -> datos.get(c.articulo()))
                 .toList();
     }
@@ -107,8 +104,7 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
     @Override
     @Transactional(readOnly = true)
     public ResumenConteo resumen(Integer almacen) {
-        Configuracion config = configuracion();
-        int porDia = porDia(config);
+        int porDia = porDia();
         if (almacen == null) {
             return new ResumenConteo(0, 0, porDia, 0, null);
         }
@@ -116,7 +112,7 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
         List<ConteoCiclicoUtil.Candidato> candidatos = conteoRepo.candidatos(almacen).stream()
                 .map(f -> new ConteoCiclicoUtil.Candidato(((Number) f[0]).intValue(), aTexto(f[2]), aFecha(f[5])))
                 .toList();
-        long tocan = ConteoCiclicoUtil.cuantosTocan(candidatos, hoy, frecuencia(config));
+        long tocan = ConteoCiclicoUtil.cuantosTocan(candidatos, hoy, frecuencia());
 
         List<LineaHistorial> recientes = historial(almacen, DIAS_EXACTITUD);
         long sinDiferencia = recientes.stream().filter(l -> l.diferencia().signum() == 0).count();
@@ -267,25 +263,15 @@ public class ConteoCiclicoServiceImpl implements ConteoCiclicoService {
         return d;
     }
 
-    private Configuracion configuracion() {
-        return configuracionRepo.findById(ID_CONFIGURACION).orElse(null);
+    /** Artículos por día (Configuración, sección Inventario). */
+    private int porDia() {
+        return parametros.entero(Parametro.CONTEO_POR_DIA);
     }
 
-    private static int porDia(Configuracion c) {
-        return positivo(c != null ? c.getAbcConteoPorDia() : null, POR_DIA_POR_DEFECTO);
-    }
-
-    private static Frecuencia frecuencia(Configuracion c) {
-        Frecuencia d = Frecuencia.POR_DEFECTO;
-        if (c == null) {
-            return d;
-        }
-        return new Frecuencia(positivo(c.getAbcConteoDiasA(), d.diasA()), positivo(c.getAbcConteoDiasB(), d.diasB()),
-                positivo(c.getAbcConteoDiasC(), d.diasC()));
-    }
-
-    private static int positivo(Integer valor, int porDefecto) {
-        return valor != null && valor > 0 ? valor : porDefecto;
+    /** Cada cuántos días se cuenta cada clase (Configuración, sección Inventario). */
+    private Frecuencia frecuencia() {
+        return new Frecuencia(parametros.entero(Parametro.CONTEO_DIAS_A), parametros.entero(Parametro.CONTEO_DIAS_B),
+                parametros.entero(Parametro.CONTEO_DIAS_C));
     }
 
     private static LocalDate hoy() {

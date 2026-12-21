@@ -152,7 +152,20 @@ public class ConfiguracionView extends VerticalLayout {
         if (g == GrupoParametro.EMPRESA) {
             v.add(crearTarjetaEmpresa());
         }
+        String bloqueAnterior = null;
         for (Parametro p : Parametro.delGrupo(g)) {
+            String bloque = bloque(p);
+            if (bloque != null && !bloque.equals(bloqueAnterior)) {
+                Span sub = new Span(bloque);
+                sub.getStyle().set("font-weight", "700").set("font-size", "1.05rem")
+                        .set("color", "var(--lumo-primary-text-color)").set("margin-top", "8px");
+                v.add(sub);
+                String nota = notaBloque(bloque);
+                if (nota != null) {
+                    v.add(EstiloConsulta.ayuda(nota));
+                }
+            }
+            bloqueAnterior = bloque;
             Campo c = crearCampo(p);
             campos.put(p, c);
             v.add(c.tarjeta);
@@ -455,6 +468,32 @@ public class ConfiguracionView extends VerticalLayout {
         } catch (IllegalArgumentException | NullPointerException ex) {
             return null;
         }
+    }
+
+    /** Subtítulo dentro de una sección larga (Inventario); null si no lleva. */
+    private static String bloque(Parametro p) {
+        String n = p.name();
+        if (n.startsWith("LOTE_")) {
+            return "Lotes y vencimientos";
+        }
+        if (n.startsWith("ABC_SEGURIDAD") || n.startsWith("ABC_COMPRA") || p == Parametro.ABC_DIAS_REPOSICION) {
+            return "Mínimo y máximo sugeridos";
+        }
+        if (n.startsWith("ABC_")) {
+            return "Clasificación ABC";
+        }
+        if (n.startsWith("CONTEO_")) {
+            return "Conteo cíclico";
+        }
+        return null;
+    }
+
+    private static String notaBloque(String bloque) {
+        return switch (bloque) {
+            case "Clasificación ABC", "Mínimo y máximo sugeridos" -> "Se aplica en el próximo cálculo: cada día a"
+                    + " las 2:00 a.m. o con «Recalcular» en Clasificación ABC.";
+            default -> null;
+        };
     }
 
     private static String seccion(String clave) {

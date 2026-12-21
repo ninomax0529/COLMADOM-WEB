@@ -1,5 +1,6 @@
 package com.maxsoft.application.servicio.impl.inventario;
 
+import com.maxsoft.application.enums.Parametro;
 import com.maxsoft.application.modelo.ArticuloClasificacionAbc;
 import com.maxsoft.application.modelo.Configuracion;
 import com.maxsoft.application.repo.ArticuloClasificacionAbcRepo;
@@ -35,20 +36,22 @@ public class ClasificacionAbcServiceImpl implements ClasificacionAbcService {
 
     private static final ZoneId ZONA = ZoneId.of("America/Santo_Domingo");
     private static final int ID_CONFIGURACION = 1;
-    private static final int DIAS_PERIODO_POR_DEFECTO = 90;
-    private static final int DIAS_NUEVO_POR_DEFECTO = 30;
     private static final int HORAS_VIGENCIA = 24;
 
     private final ArticuloClasificacionAbcRepo abcRepo;
+    /** Solo para la fecha del último cálculo; los parámetros están en la Configuración. */
     private final ConfiguracionRepo configuracionRepo;
+    private final com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService parametros;
     // Transacción explícita: recalcular() también se llama desde la tarea
     // nocturna y el arranque (misma clase), donde @Transactional no aplicaría
     private final TransactionTemplate transaccion;
 
     public ClasificacionAbcServiceImpl(ArticuloClasificacionAbcRepo abcRepo,
-            ConfiguracionRepo configuracionRepo, PlatformTransactionManager transactionManager) {
+            ConfiguracionRepo configuracionRepo, PlatformTransactionManager transactionManager,
+            com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService parametros) {
         this.abcRepo = abcRepo;
         this.configuracionRepo = configuracionRepo;
+        this.parametros = parametros;
         this.transaccion = new TransactionTemplate(transactionManager);
     }
 
@@ -148,11 +151,11 @@ public class ClasificacionAbcServiceImpl implements ClasificacionAbcService {
     private ResumenAbc calcularYGuardar() {
 
         Configuracion config = configuracionRepo.findById(ID_CONFIGURACION).orElse(null);
-        int diasPeriodo = positivo(config != null ? config.getAbcDiasPeriodo() : null, DIAS_PERIODO_POR_DEFECTO);
-        int diasNuevo = positivo(config != null ? config.getAbcDiasNuevo() : null, DIAS_NUEVO_POR_DEFECTO);
-        BigDecimal limiteA = config != null ? config.getAbcLimiteA() : null;
-        BigDecimal limiteB = config != null ? config.getAbcLimiteB() : null;
-        ClasificacionAbcUtil.PoliticaStock politica = politica(config);
+        int diasPeriodo = parametros.entero(Parametro.ABC_DIAS_PERIODO);
+        int diasNuevo = parametros.entero(Parametro.ABC_DIAS_NUEVO);
+        BigDecimal limiteA = parametros.decimal(Parametro.ABC_LIMITE_A);
+        BigDecimal limiteB = parametros.decimal(Parametro.ABC_LIMITE_B);
+        ClasificacionAbcUtil.PoliticaStock politica = politica();
 
         LocalDateTime ahora = LocalDateTime.now(ZONA).withNano(0);
         // Solo días completos (hasta ayer): a las 2:00 a.m. el día de hoy casi
@@ -240,28 +243,16 @@ public class ClasificacionAbcServiceImpl implements ClasificacionAbcService {
         return e;
     }
 
-    /** Días de la configuración; los vacíos o en cero usan los de siempre. */
-    private static ClasificacionAbcUtil.PoliticaStock politica(Configuracion c) {
-        ClasificacionAbcUtil.PoliticaStock d = ClasificacionAbcUtil.PoliticaStock.POR_DEFECTO;
-        if (c == null) {
-            return d;
-        }
+    /** Días para el mínimo y el máximo sugeridos (Configuración, sección Inventario). */
+    private ClasificacionAbcUtil.PoliticaStock politica() {
         return new ClasificacionAbcUtil.PoliticaStock(
-                positivo(c.getAbcDiasReposicion(), d.diasReposicion()),
-                noNegativo(c.getAbcSeguridadA(), d.seguridadA()),
-                noNegativo(c.getAbcSeguridadB(), d.seguridadB()),
-                noNegativo(c.getAbcSeguridadC(), d.seguridadC()),
-                positivo(c.getAbcCompraA(), d.compraA()),
-                positivo(c.getAbcCompraB(), d.compraB()),
-                positivo(c.getAbcCompraC(), d.compraC()));
-    }
-
-    private static int noNegativo(Integer valor, int porDefecto) {
-        return valor != null && valor >= 0 ? valor : porDefecto;
-    }
-
-    private static int positivo(Integer valor, int porDefecto) {
-        return valor != null && valor > 0 ? valor : porDefecto;
+                parametros.entero(Parametro.ABC_DIAS_REPOSICION),
+                parametros.entero(Parametro.ABC_SEGURIDAD_A),
+                parametros.entero(Parametro.ABC_SEGURIDAD_B),
+                parametros.entero(Parametro.ABC_SEGURIDAD_C),
+                parametros.entero(Parametro.ABC_COMPRA_A),
+                parametros.entero(Parametro.ABC_COMPRA_B),
+                parametros.entero(Parametro.ABC_COMPRA_C));
     }
 
     private static BigDecimal aDecimal(Object valor) {
