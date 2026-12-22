@@ -55,6 +55,8 @@ public class OrdenDeCompra implements Serializable {
 
     public static final String ORIGEN_MANUAL = "MANUAL";
     public static final String ORIGEN_REPOSICION = "REPOSICION";
+    /** Generada por la reposición automática nocturna (sin usuario). */
+    public static final String ORIGEN_AUTOMATICA = "AUTOMATICA";
     @Size(max = 10)
     @Column(name = "estado")
     private String estado;

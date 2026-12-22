@@ -39,10 +39,62 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
 
 public class ModuloCompra extends AppLayout {
 
-    public ModuloCompra() {
+    public ModuloCompra(com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService ordenes) {
 
         createHeader();
         createDrawer();
+        avisarReposicionAutomatica(ordenes);
+    }
+
+    /**
+     * Una vez por sesión y día: si la reposición nocturna generó órdenes que
+     * siguen pendientes, se avisa al entrar a Compras para que las revisen.
+     */
+    private void avisarReposicionAutomatica(
+            com.maxsoft.application.servicio.interfaces.compra.OrdenDeCompraService ordenes) {
+        try {
+            if (!com.maxsoft.application.seguridad.AccesoVista.tienePermiso(
+                    com.maxsoft.application.enums.Permiso.COMPRA_ORDENES)) {
+                return;
+            }
+            java.time.LocalDate hoy = java.time.LocalDate.now();
+            com.vaadin.flow.server.VaadinSession sesion = com.vaadin.flow.server.VaadinSession.getCurrent();
+            String clave = "aviso-reposicion-automatica-" + hoy;
+            if (sesion == null || sesion.getAttribute(clave) != null) {
+                return;
+            }
+            sesion.setAttribute(clave, Boolean.TRUE);
+            java.util.List<String> numeros = ordenes.resumenEntre(hoy, hoy).stream()
+                    .filter(o -> o.esAutomatica() && o.esPendiente())
+                    .map(com.maxsoft.application.dto.OrdenCompraResumenDTO::numeroVisible)
+                    .toList();
+            if (numeros.isEmpty()) {
+                return;
+            }
+            com.vaadin.flow.component.notification.Notification n = new com.vaadin.flow.component.notification.Notification();
+            n.setPosition(com.vaadin.flow.component.notification.Notification.Position.TOP_END);
+            n.setDuration(15000);
+            n.addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_PRIMARY);
+            com.vaadin.flow.component.button.Button ver = new com.vaadin.flow.component.button.Button("Ver órdenes", e -> {
+                n.close();
+                getUI().ifPresent(ui -> ui.navigate(ConsultaOrdenesDeCompraView.class));
+            });
+            com.vaadin.flow.component.button.Button cerrar = new com.vaadin.flow.component.button.Button(
+                    VaadinIcon.CLOSE_SMALL.create(), e -> n.close());
+            ver.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_TERTIARY_INLINE);
+            cerrar.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_TERTIARY_INLINE);
+            Span texto = new Span((numeros.size() == 1 ? "La reposición automática generó la orden "
+                    : "La reposición automática generó " + numeros.size() + " órdenes: ")
+                    + String.join(", ", numeros) + ". Revísela" + (numeros.size() == 1 ? "" : "s")
+                    + " antes de enviarla" + (numeros.size() == 1 ? "" : "s") + " al suplidor.");
+            HorizontalLayout contenido = new HorizontalLayout(texto, ver, cerrar);
+            contenido.setAlignItems(Alignment.CENTER);
+            n.add(contenido);
+            n.open();
+        } catch (RuntimeException e) {
+            // El aviso nunca debe impedir entrar al módulo
+            org.slf4j.LoggerFactory.getLogger(ModuloCompra.class).warn("Aviso de reposición automática", e);
+        }
     }
 
     private void createDrawer() {

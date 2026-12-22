@@ -34,7 +34,19 @@ public class Configuracion implements Serializable {
     @Column(name = "abc_ultimo_calculo")
     private java.time.LocalDateTime abcUltimoCalculo;
 
+    /** Cuándo corrió por última vez la reposición automática (ver ReposicionAutomatica). */
+    @Column(name = "reposicion_ultima_ejecucion")
+    private java.time.LocalDateTime reposicionUltimaEjecucion;
+
     public Configuracion() {
+    }
+
+    public java.time.LocalDateTime getReposicionUltimaEjecucion() {
+        return reposicionUltimaEjecucion;
+    }
+
+    public void setReposicionUltimaEjecucion(java.time.LocalDateTime reposicionUltimaEjecucion) {
+        this.reposicionUltimaEjecucion = reposicionUltimaEjecucion;
     }
 
     public Configuracion(Integer id) {

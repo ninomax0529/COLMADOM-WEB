@@ -24,6 +24,14 @@ public interface ReposicionService {
      */
     Resultado generar(List<Linea> lineas);
 
+    /**
+     * Reposición automática (tarea nocturna, sin usuario): genera las órdenes
+     * de todo lo calculado que tiene suplidor y presentación de compra,
+     * marcadas como AUTOMATICA. Lo que no se puede decidir solo (sin suplidor,
+     * sin presentación) queda para la pantalla de Reposición.
+     */
+    Resultado generarAutomatica();
+
     /** Lo que se quiere pedir: cantidad en la presentación {@code empaque}. */
     record Linea(Integer proveedor, Integer articulo, Integer empaque, BigDecimal cantidad) {
     }

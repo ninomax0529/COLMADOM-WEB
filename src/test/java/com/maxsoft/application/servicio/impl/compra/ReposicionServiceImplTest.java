@@ -45,6 +45,32 @@ class ReposicionServiceImplTest {
     }
 
     @Test
+    void deNocheSoloSePideLoQueTieneSuplidorYPresentacion() {
+        Articulo a = articulo(10, "ARROZ");
+        ArticuloEmpaque caja = new ArticuloEmpaque();
+        caja.setCodigo(5);
+        caja.setArticulo(a);
+        ReposicionDTO conTodo = new ReposicionDTO(a, caja, 3, "Distribuidora", true, BigDecimal.ZERO,
+                BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, new BigDecimal("2"), null);
+        ReposicionDTO sinSuplidor = new ReposicionDTO(a, caja, null, null, false, BigDecimal.ZERO,
+                BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ONE, null);
+        ReposicionDTO sinPresentacion = new ReposicionDTO(a, null, 3, "Distribuidora", true, BigDecimal.ZERO,
+                BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ONE, null);
+
+        var lineas = ReposicionServiceImpl.lineasAutomaticas(List.of(conTodo, sinSuplidor, sinPresentacion));
+        assertEquals(List.of(new com.maxsoft.application.servicio.interfaces.compra.ReposicionService.Linea(
+                3, 10, 5, new BigDecimal("2"))), lineas);
+    }
+
+    @Test
+    void laReposicionAutomaticaCorreUnaVezAlDia() {
+        java.time.LocalDate hoy = java.time.LocalDate.of(2026, 12, 22);
+        assertEquals(false, ReposicionAutomatica.yaCorrioHoy(null, hoy));
+        assertEquals(false, ReposicionAutomatica.yaCorrioHoy(hoy.minusDays(1).atTime(2, 30), hoy));
+        assertEquals(true, ReposicionAutomatica.yaCorrioHoy(hoy.atTime(2, 30), hoy));
+    }
+
+    @Test
     void laLineaVaAlCostoActualDeLaPresentacion() {
         Articulo a = articulo(10, "ARROZ");
         a.setPrecioCompra(new BigDecimal("30"));

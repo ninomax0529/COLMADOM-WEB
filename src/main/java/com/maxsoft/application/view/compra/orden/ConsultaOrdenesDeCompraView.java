@@ -625,8 +625,10 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
             return estado;
         }
         // Generada por punto de reorden: un segundo chip al lado del estado
-        Span auto = EstiloConsulta.chip("REPOSICIÓN", "fv-chip-contado");
-        auto.setTitle("Generada automáticamente por punto de reorden");
+        Span auto = o.esAutomatica() ? EstiloConsulta.chip("AUTOMÁTICA", "fv-chip-contado")
+                : EstiloConsulta.chip("REPOSICIÓN", "fv-chip-contado");
+        auto.setTitle(o.esAutomatica() ? "Generada sola por la reposición nocturna (punto de reorden)"
+                : "Generada desde Compras → Reposición (punto de reorden)");
         Span ambos = new Span(estado, auto);
         ambos.getStyle().set("display", "inline-flex").set("gap", "var(--lumo-space-xs)");
         return ambos;

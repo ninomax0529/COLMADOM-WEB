@@ -11,9 +11,14 @@ public record OrdenCompraResumenDTO(Integer codigo, String numero, Integer prove
         Date fecha, Date fechaEntrega, String estado, String completada, Boolean anulada, String comentario,
         BigDecimal subtotal, BigDecimal totalItbis, BigDecimal total, String origen) {
 
-    /** Generada por la reposición (punto de reorden), no hecha a mano. */
+    /** Generada por la reposición (punto de reorden), con el botón o la automática nocturna. */
     public boolean esReposicion() {
-        return "REPOSICION".equalsIgnoreCase(origen);
+        return "REPOSICION".equalsIgnoreCase(origen) || esAutomatica();
+    }
+
+    /** Generada por la reposición automática nocturna, sin que nadie la pidiera. */
+    public boolean esAutomatica() {
+        return "AUTOMATICA".equalsIgnoreCase(origen);
     }
 
     public boolean esAnulada() {

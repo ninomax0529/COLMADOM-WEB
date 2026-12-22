@@ -113,6 +113,11 @@ public enum Parametro {
             "Órdenes de compra: días de entrega",
             "La orden de compra propone como fecha de entrega la de la orden más estos días. Un suplidor con"
             + " sus propios «Días de entrega» usa los suyos."),
+    COMPRA_REPOSICION_AUTOMATICA(GrupoParametro.INVENTARIO, Tipo.BOOLEANO, "false", null, null,
+            "Generar órdenes de reposición cada noche",
+            "A las 2:30 a.m. (o al encender la PC si estaba apagada) se crea una orden PENDIENTE por suplidor"
+            + " con los artículos en su mínimo, como el botón «Generar» de Compras → Reposición. Los artículos"
+            + " sin suplidor o sin presentación de compra se quedan para hacerlos a mano."),
 
     // ---------------------------------------------------------------- Impresión y fotos
     POS_IMPRIMIR_TICKET(GrupoParametro.IMPRESION, Tipo.BOOLEANO, "true", null, null,

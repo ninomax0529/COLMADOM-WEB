@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReposicionServiceImpl implements ReposicionService {
 
     static final String COMENTARIO = "Generada por punto de reorden";
+    static final String COMENTARIO_AUTOMATICA = "Generada automáticamente por punto de reorden (proceso nocturno)";
 
     private final OrdenDeCompraRepo ordenRepo;
     private final ArticuloRepo articuloRepo;
@@ -145,6 +146,32 @@ public class ReposicionServiceImpl implements ReposicionService {
     @Transactional
     public Resultado generar(List<Linea> lineas) {
         permisos.exigir(Permiso.COMPRA_ORDENES);
+        return crearOrdenes(lineas, OrdenDeCompra.ORIGEN_REPOSICION, COMENTARIO);
+    }
+
+    /**
+     * La reposición nocturna: todo lo que tiene suplidor y presentación de
+     * compra, con la cantidad calculada. Sin usuario (no pasa por permisos).
+     */
+    @Override
+    @Transactional
+    public Resultado generarAutomatica() {
+        List<Linea> lineas = lineasAutomaticas(calcular());
+        if (lineas.isEmpty()) {
+            return new Resultado(List.of(), List.of());
+        }
+        return crearOrdenes(lineas, OrdenDeCompra.ORIGEN_AUTOMATICA, COMENTARIO_AUTOMATICA);
+    }
+
+    /** De lo calculado, lo que se puede pedir sin que nadie decida: con suplidor, presentación y cantidad. */
+    static List<Linea> lineasAutomaticas(List<ReposicionDTO> calculado) {
+        return calculado.stream()
+                .filter(r -> r.tieneSuplidor() && r.sePuedePedir() && r.cantidad() != null && r.cantidad().signum() > 0)
+                .map(r -> new Linea(r.proveedor(), r.articulo().getCodigo(), r.empaque().getCodigo(), r.cantidad()))
+                .toList();
+    }
+
+    private Resultado crearOrdenes(List<Linea> lineas, String origen, String comentario) {
         List<Linea> validas = lineas == null ? List.of() : lineas.stream()
                 .filter(l -> l.proveedor() != null && l.articulo() != null && l.empaque() != null
                 && l.cantidad() != null && l.cantidad().signum() > 0)
@@ -183,7 +210,8 @@ public class ReposicionServiceImpl implements ReposicionService {
                 omitidos.add(a.getDescripcion());
                 continue;
             }
-            OrdenDeCompra o = porSuplidor.computeIfAbsent(p.getCodigo(), k -> nuevaOrden(p, generales));
+            OrdenDeCompra o = porSuplidor.computeIfAbsent(p.getCodigo(),
+                    k -> nuevaOrden(p, generales, origen, comentario));
             String clave = p.getCodigo() + "/" + a.getCodigo() + "/" + e.getCodigo();
             DetalleOrdendeDeCompra existente = yaAgregadas.get(clave);
             if (existente != null) {
@@ -193,6 +221,9 @@ public class ReposicionServiceImpl implements ReposicionService {
             DetalleOrdendeDeCompra d = linea(a, e, l.cantidad());
             o.getDetalleOrdendeDeCompraCollection().add(d);
             yaAgregadas.put(clave, d);
+        }
+        if (porSuplidor.isEmpty() && OrdenDeCompra.ORIGEN_AUTOMATICA.equals(origen)) {
+            return new Resultado(List.of(), omitidos); // de noche no es un error: no hacía falta nada
         }
         if (porSuplidor.isEmpty()) {
             throw new IllegalArgumentException("Ya no hace falta pedir nada: otras órdenes cubrieron"
@@ -209,15 +240,15 @@ public class ReposicionServiceImpl implements ReposicionService {
         return new Resultado(creadas, omitidos);
     }
 
-    private static OrdenDeCompra nuevaOrden(Proveedor p, int diasGenerales) {
+    private static OrdenDeCompra nuevaOrden(Proveedor p, int diasGenerales, String origen, String comentario) {
         OrdenDeCompra o = new OrdenDeCompra();
         LocalDate hoy = LocalDate.now();
         o.setProveedor(p);
         o.setFecha(new Date());
         o.setFechaDeEntrega(Date.from(hoy.plusDays(CalculoOrdenCompraUtil.diasEntrega(p, diasGenerales))
                 .atStartOfDay(ZoneId.systemDefault()).toInstant()));
-        o.setComentario(COMENTARIO);
-        o.setOrigen(OrdenDeCompra.ORIGEN_REPOSICION);
+        o.setComentario(comentario);
+        o.setOrigen(origen);
         o.setDetalleOrdendeDeCompraCollection(new ArrayList<>());
         return o;
     }
