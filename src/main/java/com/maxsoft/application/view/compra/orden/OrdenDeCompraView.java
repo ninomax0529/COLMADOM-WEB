@@ -29,6 +29,7 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Span;
@@ -126,6 +127,8 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
 
         setSpacing(true);
         setPadding(true);
+        // Ocupa toda la altura: el grid crece y el pie de totales queda abajo
+        setSizeFull();
         addClassName("fv-vista");
 
         add(titulo);
@@ -134,6 +137,7 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         crearBarraArticulos();
         configurarGridDetalles();
         crearSeccionTotalesYAcciones();
+        mostrarSiguienteNumero(); // en edición, setParameter pone el número de la orden
     }
 
     // =====================================================================
@@ -156,6 +160,7 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         titulo.setText("Editar Orden de Compra " + orden.getNumero());
         btnGuardar.setText("Guardar cambios");
         txtNumero.setValue(orden.getNumero() != null ? orden.getNumero() : "");
+        txtNumero.setHelperText(null);
         cbSuplidor.setValue(orden.getProveedor());
         dtFecha.setValue(aLocalDate(orden.getFecha()));
         dtFechaEntrega.setValue(orden.getFechaDeEntrega() != null ? aLocalDate(orden.getFechaDeEntrega()) : null);
@@ -217,18 +222,20 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         dtFecha.setValue(LocalDate.now());
         dtFechaEntrega.setValue(LocalDate.now().plusDays(7));
 
-        txtComentario.setMinHeight("75px");
+        // Una sola línea que crece si se escribe más (máx. 3 líneas visibles)
         txtComentario.setMaxLength(255);
+        txtComentario.setMaxHeight("6em");
+        txtComentario.setPlaceholder("Opcional");
 
-        formLayout.add(txtNumero, cbSuplidor, txtTipoProveedor, txtPlazoProveedor, dtFecha, dtFechaEntrega);
-        formLayout.add(txtComentario);
-
-        formLayout.setColspan(txtComentario, 3);
+        // Ancho: fila 1 Número · Suplidor · Tipo · Plazo; fila 2 Fecha · Entrega · Comentario (doble)
+        formLayout.add(txtNumero, cbSuplidor, txtTipoProveedor, txtPlazoProveedor,
+                dtFecha, dtFechaEntrega, txtComentario);
+        formLayout.setColspan(txtComentario, 2);
 
         formLayout.setResponsiveSteps(
                 new FormLayout.ResponsiveStep("0", 1),
                 new FormLayout.ResponsiveStep("600px", 2),
-                new FormLayout.ResponsiveStep("900px", 3)
+                new FormLayout.ResponsiveStep("1100px", 4)
         );
 
         add(formLayout);
@@ -492,9 +499,11 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
                 return ids.computeIfAbsent(item, k -> ids.size() + 1);
             }
         });
-        gridDetalles.setHeight("320px");
+        // Toma el espacio libre; en pantallas bajas no se achica de 240px
+        gridDetalles.setMinHeight("240px");
 
         add(gridDetalles);
+        setFlexGrow(1, gridDetalles);
     }
 
     /** Campo numérico de la grilla: aplica el valor (no negativo) al salir y recalcula la línea. */
@@ -579,25 +588,29 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
     // TOTALES Y ACCIONES
     // =====================================================================
     private void crearSeccionTotalesYAcciones() {
-        HorizontalLayout layoutInferior = new HorizontalLayout();
-        layoutInferior.setWidthFull();
-        layoutInferior.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
-        layoutInferior.setAlignItems(FlexComponent.Alignment.END);
-
-        FormLayout layoutTotales = new FormLayout();
-        layoutTotales.addFormItem(lblSubTotal, "SubTotal:");
-        layoutTotales.addFormItem(lblItbis, "ITBIS:");
-        layoutTotales.addFormItem(lblTotal, "Total General:");
+        // Totales en una sola línea, como en la recepción de mercancía
+        Div totales = new Div(etiquetaTotal("Subtotal", lblSubTotal), etiquetaTotal("ITBIS", lblItbis),
+                etiquetaTotal("Total", lblTotal));
+        totales.getStyle().set("display", "flex").set("flex-wrap", "wrap")
+                .set("gap", "var(--lumo-space-l)").set("align-items", "baseline");
+        lblTotal.getStyle().set("font-size", "var(--lumo-font-size-xl)").set("font-weight", "700");
 
         btnGuardar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SUCCESS);
         btnGuardar.addClickListener(e -> guardarOrden());
 
         btnCancelar.addClickListener(e -> getUI().ifPresent(ui -> ui.navigate(ConsultaOrdenesDeCompraView.class)));
 
-        HorizontalLayout layoutBotones = new HorizontalLayout(btnGuardar, btnCancelar);
+        HorizontalLayout pie = new HorizontalLayout(totales, btnCancelar, btnGuardar);
+        pie.setWidthFull();
+        pie.setAlignItems(FlexComponent.Alignment.CENTER);
+        pie.expand(totales);
+        add(pie);
+    }
 
-        layoutInferior.add(layoutBotones, layoutTotales);
-        add(layoutInferior);
+    private static Span etiquetaTotal(String texto, Span valor) {
+        Span s = new Span(texto + ": ");
+        s.getStyle().set("color", "var(--lumo-secondary-text-color)");
+        return new Span(s, valor);
     }
 
     private void guardarOrden() {
@@ -664,6 +677,7 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         detalles.clear();
         actualizarGridYTotales();
 
+        mostrarSiguienteNumero();
         cbSuplidor.clear();
         txtTipoProveedor.clear();
         txtPlazoProveedor.clear();
@@ -672,5 +686,11 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         txtComentario.clear();
 
         cbSuplidor.focus();
+    }
+
+    /** Orden nueva: el número que le tocará; el definitivo se confirma al guardar. */
+    private void mostrarSiguienteNumero() {
+        txtNumero.setValue(ordenCompraService.siguienteNumero());
+        txtNumero.setHelperText("Provisional: se confirma al guardar");
     }
 }

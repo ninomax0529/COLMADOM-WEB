@@ -104,6 +104,10 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
             + " GROUP BY d.articulo", nativeQuery = true)
     List<Object[]> enTransito();
 
+    /** El código más alto usado (0 si no hay órdenes): para mostrar el número que tocará. */
+    @Query("SELECT COALESCE(MAX(o.codigo), 0) FROM OrdenDeCompra o")
+    Integer ultimoCodigo();
+
     String strDet1 ="  SELECT * FROM  detalle_ordende_de_compra  where orden_de_compra=:oc ";
     @Query(value = strDet1, nativeQuery = true)
     public List<DetalleOrdendeDeCompra> getDetalle(int oc);

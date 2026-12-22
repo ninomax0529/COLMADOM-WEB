@@ -111,6 +111,13 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
         return guardada;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public String siguienteNumero() {
+        Integer ultimo = repo.ultimoCodigo();
+        return numero((ultimo != null ? ultimo : 0) + 1);
+    }
+
     /**
      * Edita una orden pendiente: valida y recalcula como una nueva y reemplaza
      * su encabezado y sus líneas (las quitadas se borran). Conserva el número.

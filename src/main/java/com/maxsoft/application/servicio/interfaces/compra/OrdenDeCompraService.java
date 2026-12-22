@@ -31,6 +31,12 @@ public interface OrdenDeCompraService {
     OrdenDeCompra guardar(OrdenDeCompra orden);
 
     /**
+     * El número que probablemente tendrá la próxima orden (OC-…). Es solo
+     * informativo: el definitivo se asigna al guardar.
+     */
+    String siguienteNumero();
+
+    /**
      * Reemplaza el encabezado y las líneas de una orden PENDIENTE (de la que no
      * se ha recibido nada). El número no cambia.
      */
