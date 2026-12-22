@@ -78,6 +78,10 @@ public class ProveedorView extends VerticalLayout {
         grid.addColumn(Proveedor::getRnc).setHeader("Cédula").setAutoWidth(true);
         grid.addColumn(Proveedor::getCelular).setHeader("Celular").setAutoWidth(true);
         grid.addColumn(Proveedor::getDireccion).setHeader("Dirección").setAutoWidth(true);
+        grid.addColumn(p -> p.getPlazo() != null ? p.getPlazo().getDescripcion() : "Contado")
+                .setHeader("Plazo de pago").setAutoWidth(true);
+        grid.addColumn(p -> p.getDiasEntrega() != null ? p.getDiasEntrega() + (p.getDiasEntrega() == 1 ? " día" : " días")
+                : "General").setHeader("Entrega").setAutoWidth(true);
         grid.addColumn(Proveedor::getFechaCracion).setHeader("Fecha Creacion").setAutoWidth(true);
 
         grid.addColumn(proveedor -> proveedor.getHabilitado() ? "Sí" : "No").setHeader("Habilitado").setAutoWidth(true);

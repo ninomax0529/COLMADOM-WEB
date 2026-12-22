@@ -21,4 +21,7 @@ public interface ProveedorService {
 
     Proveedor guardar(Proveedor proveedor);
 
+    /** Plazos de pago que se le pueden asignar a un proveedor, del más corto al más largo. */
+    List<com.maxsoft.application.modelo.Plazo> plazos();
+
 }

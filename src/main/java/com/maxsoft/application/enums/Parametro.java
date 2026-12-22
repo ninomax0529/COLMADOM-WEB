@@ -108,6 +108,11 @@ public enum Parametro {
     CONTEO_POR_DIA(GrupoParametro.INVENTARIO, Tipo.ENTERO, "10", "1", "200",
             "Conteo cíclico: artículos por día",
             "Cuántos artículos propone contar el conteo cíclico cada día."),
+    // Compras
+    COMPRA_DIAS_ENTREGA(GrupoParametro.INVENTARIO, Tipo.ENTERO, "7", "0", "180",
+            "Órdenes de compra: días de entrega",
+            "La orden de compra propone como fecha de entrega la de la orden más estos días. Un suplidor con"
+            + " sus propios «Días de entrega» usa los suyos."),
 
     // ---------------------------------------------------------------- Impresión y fotos
     POS_IMPRIMIR_TICKET(GrupoParametro.IMPRESION, Tipo.BOOLEANO, "true", null, null,

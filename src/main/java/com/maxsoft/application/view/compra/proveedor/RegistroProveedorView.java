@@ -17,7 +17,12 @@ import java.util.Date;
 
 import com.vaadin.flow.component.notification.Notification;
 
+import com.maxsoft.application.enums.Parametro;
 import com.maxsoft.application.modelo.Proveedor;
+import com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService;
+import com.vaadin.flow.component.textfield.IntegerField;
+import com.vaadin.flow.component.combobox.ComboBox;
+import com.maxsoft.application.modelo.Plazo;
 import com.maxsoft.application.servicio.interfaces.compra.ProveedorService;
 import com.maxsoft.application.util.NavigationContext;
 import com.maxsoft.application.view.componente.ToolBarBotonera;
@@ -38,6 +43,7 @@ public class RegistroProveedorView extends VerticalLayout implements HasUrlParam
 
 
     private final ProveedorService proveedorService;
+    private final ConfiguracionService configuracion;
 
     private final Binder<Proveedor> binder = new Binder<>(Proveedor.class);
     private final TextField codigo = new TextField("Codigo");
@@ -48,14 +54,19 @@ public class RegistroProveedorView extends VerticalLayout implements HasUrlParam
     private final TextField lugarDeTrabajo = new TextField("Lugar de Trabajo");
     private final TextField referencia = new TextField("Referencia");
     private final Checkbox habilitado = new Checkbox("Habilitado", true);
+    /** Vacío = el valor general de Configuración (se enlaza por nombre con Proveedor.diasEntrega). */
+    private final IntegerField diasEntrega = new IntegerField("Días de entrega");
+    /** Se enlaza por nombre con Proveedor.plazo; vacío = contado. */
+    private final ComboBox<Plazo> plazo = new ComboBox<>("Plazo de pago");
 
     ToolBarBotonera botonera = new ToolBarBotonera(false, true, true);
     private Proveedor proveedorActual = new Proveedor();
 
     @Autowired
-    public RegistroProveedorView(ProveedorService proveedorService) {
+    public RegistroProveedorView(ProveedorService proveedorService, ConfiguracionService configuracion) {
 
         this.proveedorService = proveedorService;
+        this.configuracion = configuracion;
 
         add(botonera,
                 new H2("Nuevo Proveedor")
@@ -80,7 +91,19 @@ public class RegistroProveedorView extends VerticalLayout implements HasUrlParam
         FormLayout form = new FormLayout();
 
         codigo.setEnabled(false);
-        form.add(codigo, habilitado, nombre, cedula, celular, direccion, lugarDeTrabajo, referencia);
+        diasEntrega.setMin(0);
+        diasEntrega.setMax(180);
+        diasEntrega.setStepButtonsVisible(true);
+        diasEntrega.setClearButtonVisible(true);
+        diasEntrega.setHelperText("Desde la orden hasta que llega. Vacío = el general ("
+                + configuracion.entero(Parametro.COMPRA_DIAS_ENTREGA) + " días)");
+        plazo.setItems(proveedorService.plazos());
+        plazo.setItemLabelGenerator(Plazo::getDescripcion);
+        plazo.setClearButtonVisible(true);
+        plazo.setPlaceholder("Contado");
+        plazo.setHelperText("Crédito que da el suplidor para pagar");
+        form.add(codigo, habilitado, nombre, cedula, celular, direccion, lugarDeTrabajo, referencia, plazo,
+                diasEntrega);
 
         habilitado.setValue(Boolean.TRUE);
         binder.bindInstanceFields(this);

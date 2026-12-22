@@ -91,6 +91,9 @@ public class Proveedor implements Serializable {
     private Date fechaActualizacion;
     @Column(name = "habilitado")
     private Boolean habilitado;
+    /** Días que tarda en entregar; null = el valor general (COMPRA_DIAS_ENTREGA). */
+    @Column(name = "dias_entrega")
+    private Integer diasEntrega;
     @OneToMany(mappedBy = "proveedor")
     private Collection<FacturaDeCompra> facturaDeCompraCollection;
     @OneToMany(mappedBy = "proveedor")
@@ -105,6 +108,14 @@ public class Proveedor implements Serializable {
     private TipoSuplidor tipoSuplidor;
 
     public Proveedor() {
+    }
+
+    public Integer getDiasEntrega() {
+        return diasEntrega;
+    }
+
+    public void setDiasEntrega(Integer diasEntrega) {
+        this.diasEntrega = diasEntrega;
     }
 
     public Proveedor(Integer codigo) {

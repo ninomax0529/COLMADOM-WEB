@@ -29,6 +29,8 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
+import com.maxsoft.application.enums.Parametro;
+import com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Paragraph;
@@ -85,6 +87,7 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
     private final OrdenDeCompraService ordenCompraService;
     private final ArticuloService articuloService;
     private final ArticuloEmpaqueService articuloEmpaqueService;
+    private final ConfiguracionService configuracion;
 
     // Líneas de la orden que se está creando (la orden se arma nueva al guardar).
     // El % de ITBIS de cada línea va en su campo «impuesto».
@@ -120,10 +123,12 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
     public OrdenDeCompraView(OrdenDeCompraService ordenCompraService,
             ProveedorService proveedorService,
             ArticuloService articuloService,
-            ArticuloEmpaqueService articuloEmpaqueService) {
+            ArticuloEmpaqueService articuloEmpaqueService,
+            ConfiguracionService configuracion) {
         this.ordenCompraService = ordenCompraService;
         this.articuloService = articuloService;
         this.articuloEmpaqueService = articuloEmpaqueService;
+        this.configuracion = configuracion;
 
         setSpacing(true);
         setPadding(true);
@@ -220,7 +225,13 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         txtPlazoProveedor.setReadOnly(true);
 
         dtFecha.setValue(LocalDate.now());
-        dtFechaEntrega.setValue(LocalDate.now().plusDays(7));
+        proponerFechaEntrega();
+        // Cambiar la fecha o el suplidor vuelve a proponer la entrega (se puede corregir a mano)
+        dtFecha.addValueChangeListener(e -> {
+            if (e.isFromClient()) {
+                proponerFechaEntrega();
+            }
+        });
 
         // Una sola línea que crece si se escribe más (máx. 3 líneas visibles)
         txtComentario.setMaxLength(255);
@@ -245,11 +256,29 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         if (proveedor != null) {
             txtTipoProveedor.setValue(proveedor.getTipoSuplidor() != null ? proveedor.getTipoSuplidor().getNombre() : "N/A");
             txtPlazoProveedor.setValue(proveedor.getPlazo() != null ? proveedor.getPlazo().getDescripcion() : "Contado");
-            // La fecha de entrega no depende del plazo de pago (crédito a 30 días ≠ entrega en 30 días)
         } else {
             txtTipoProveedor.clear();
             txtPlazoProveedor.clear();
         }
+        // La fecha de entrega no depende del plazo de pago (crédito a 30 días ≠ entrega en 30 días),
+        // sino de los días de entrega del suplidor
+        proponerFechaEntrega();
+    }
+
+    /** Fecha de la orden + los días de entrega del suplidor (o los generales). */
+    private void proponerFechaEntrega() {
+        int dias = diasEntrega(cbSuplidor.getValue(), configuracion.entero(Parametro.COMPRA_DIAS_ENTREGA));
+        LocalDate fecha = dtFecha.getValue() != null ? dtFecha.getValue() : LocalDate.now();
+        dtFechaEntrega.setValue(fecha.plusDays(dias));
+        dtFechaEntrega.setHelperText(cbSuplidor.getValue() != null && cbSuplidor.getValue().getDiasEntrega() != null
+                ? "Entrega del suplidor: " + dias + (dias == 1 ? " día" : " días")
+                : "Entrega general: " + dias + (dias == 1 ? " día" : " días"));
+    }
+
+    /** Los días del suplidor si los tiene; si no, los generales. */
+    static int diasEntrega(Proveedor proveedor, int general) {
+        Integer d = proveedor != null ? proveedor.getDiasEntrega() : null;
+        return d != null && d >= 0 ? d : general;
     }
 
     // =====================================================================
@@ -682,7 +711,7 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         txtTipoProveedor.clear();
         txtPlazoProveedor.clear();
         dtFecha.setValue(LocalDate.now());
-        dtFechaEntrega.setValue(LocalDate.now().plusDays(7));
+        proponerFechaEntrega(); // el suplidor ya se limpió: los días generales
         txtComentario.clear();
 
         cbSuplidor.focus();

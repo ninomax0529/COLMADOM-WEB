@@ -48,4 +48,12 @@ public class ProveedorServiceImpl implements ProveedorService {
        return repo.save(proveedor);
     }
 
+    @Autowired
+    com.maxsoft.application.repo.PlazoRepo plazoRepo;
+
+    @Override
+    public List<com.maxsoft.application.modelo.Plazo> plazos() {
+        return plazoRepo.findAllByOrderByDiasAscCodigoAsc();
+    }
+
 }

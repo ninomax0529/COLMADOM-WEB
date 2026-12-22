@@ -525,6 +525,9 @@ public class ConfiguracionView extends VerticalLayout {
         if (n.startsWith("CONTEO_")) {
             return "Conteo cíclico";
         }
+        if (n.startsWith("COMPRA_")) {
+            return "Compras";
+        }
         return null;
     }
 
