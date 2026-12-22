@@ -118,6 +118,13 @@ public class Articulo implements Serializable {
     /** Envase retornable que lleva cada unidad base (null = desechable). */
     @Column(name = "envase")
     private Integer envase;
+    /**
+     * Código del suplidor al que normalmente se le compra (null = sin suplidor
+     * principal). Como envase y categoría, el código y no la entidad: el
+     * artículo se lee en todas partes y no necesita cargar el suplidor.
+     */
+    @Column(name = "proveedor_principal")
+    private Integer proveedorPrincipal;
     @Column(name = "sub_categoria")
     private Integer subCategoria;
     // @Max(value=?)  @Min(value=?)//if you know range of your decimal fields consider using these annotations to enforce field validation
@@ -229,6 +236,14 @@ public class Articulo implements Serializable {
 
     public Integer getCategoria() {
         return categoria;
+    }
+
+    public Integer getProveedorPrincipal() {
+        return proveedorPrincipal;
+    }
+
+    public void setProveedorPrincipal(Integer proveedorPrincipal) {
+        this.proveedorPrincipal = proveedorPrincipal;
     }
 
     public Integer getEnvase() {

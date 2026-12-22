@@ -111,7 +111,9 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     private final com.vaadin.flow.component.datepicker.DatePicker dpFechaVencimiento
             = new com.vaadin.flow.component.datepicker.DatePicker("Fecha de vencimiento");
     private final Checkbox chkControlaLote = new Checkbox("Controla lotes (existencia por lote y vencimiento; sale primero lo que vence primero)");
-    private final BigDecimalField txtPuntoReorden = new BigDecimalField("Punto de reorden (unidad base)");
+    // Mínimo = punto de reorden; máximo = hasta dónde se repone (unidad base, existencia total)
+    private final BigDecimalField txtMinimo = new BigDecimalField("Mínimo (punto de reorden)");
+    private final BigDecimalField txtMaximo = new BigDecimalField("Máximo (reponer hasta)");
     private final ComboBox<MetodoCosteo> cbMetodoCosteo = new ComboBox<>("Método de costeo");
     private final TextField txtCodigoBarraPrincipal = new TextField("Código de barras principal");
     private final ComboBox<com.maxsoft.application.modelo.Envase> cbEnvase = new ComboBox<>("Envase retornable");
@@ -525,7 +527,8 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         dpFechaVencimiento.setHelperText("Calculada: hoy + días de vida útil");
         txtDiasVencimiento.addValueChangeListener(e -> calcularFechaVencimiento());
 
-        txtPuntoReorden.setHelperText("Cuando la existencia total baje de este valor conviene reponer");
+        txtMinimo.setHelperText("Unidad base. Al llegar aquí (contando lo que viene en camino) se repone");
+        txtMaximo.setHelperText("Unidad base. El pedido lleva la existencia hasta aquí");
 
         txtCodigoBarraPrincipal.setHelperText("Código del artículo; cada presentación tiene el suyo en la pestaña 3");
 
@@ -540,8 +543,8 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         chkControlaLote.setTooltipText("Al guardar, la existencia actual que no esté en ningún lote queda en el lote INICIAL.");
 
         FormLayout form = new FormLayout();
-        form.add(chkInventariable, chkExistenciaNegativa, cbMetodoCosteo, txtPuntoReorden,
-                chkPerecedero, txtDiasVencimiento, dpFechaVencimiento, chkControlaLote, txtCodigoBarraPrincipal,
+        form.add(chkInventariable, chkExistenciaNegativa, cbMetodoCosteo, txtCodigoBarraPrincipal,
+                txtMinimo, txtMaximo, chkPerecedero, txtDiasVencimiento, dpFechaVencimiento, chkControlaLote,
                 cbEnvase);
         form.setColspan(cbEnvase, 2);
 
@@ -561,7 +564,6 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
         form.setColspan(chkExistenciaNegativa, 2);
         form.setColspan(chkPerecedero, 2);
         form.setColspan(chkControlaLote, 2);
-        form.setColspan(txtCodigoBarraPrincipal, 2);
 
         form.setResponsiveSteps(
                 new FormLayout.ResponsiveStep("0", 1),
@@ -586,7 +588,15 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                 : a.getFechaVencimiento().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
                 (a, f) -> a.setFechaVencimiento(f != null ? java.sql.Date.valueOf(f) : null));
         binder.bind(chkControlaLote, Articulo::isControlaLote, Articulo::setControlaLote);
-//        binder.bind(txtPuntoReorden, Articulo::getPuntoReorden, Articulo::setPuntoReorden);
+        binder.forField(txtMinimo)
+                .withValidator(v -> v == null || v.signum() >= 0, "No puede ser negativo")
+                .bind(Articulo::getMinimo, Articulo::setMinimo);
+        binder.forField(txtMaximo)
+                .withValidator(v -> v == null || v.signum() >= 0, "No puede ser negativo")
+                .withValidator(v -> problemaMinMax(txtMinimo.getValue(), v) == null,
+                        "Debe ser mayor o igual que el mínimo")
+                .bind(Articulo::getMaximo, Articulo::setMaximo);
+        txtMinimo.addValueChangeListener(e -> binder.validate()); // el máximo depende del mínimo
         // En BD es un entero (metodo_de_costeo); un artículo sin método muestra Promedio ponderado
         binder.bind(cbMetodoCosteo, a -> MetodoCosteo.desdeCodigo(a.getMetodoDeCosteo()),
                 (a, m) -> a.setMetodoDeCosteo(m != null ? m.getCodigo() : null));
@@ -649,6 +659,31 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                 + "  ·  Ventas del " + c.getFechaDesde().format(fecha) + " al " + c.getFechaHasta().format(fecha));
         detalle.getStyle().set("color", "var(--lumo-secondary-text-color)");
         panelAbc.add(detalle);
+
+        // Mínimo y máximo que propone el ABC según la venta diaria: se pueden copiar a los campos
+        if (c.getMinimoSugerido() != null) {
+            java.text.DecimalFormat cant = new java.text.DecimalFormat("#,##0.##");
+            String texto = "Sugeridos: mín " + cant.format(c.getMinimoSugerido())
+                    + (c.getMaximoSugerido() != null ? " · máx " + cant.format(c.getMaximoSugerido()) : "");
+            Button usar = new Button(texto + " — usar", e -> {
+                txtMinimo.setValue(c.getMinimoSugerido());
+                if (c.getMaximoSugerido() != null) {
+                    txtMaximo.setValue(c.getMaximoSugerido());
+                }
+            });
+            usar.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY);
+            usar.setTooltipText("Copia el mínimo y el máximo sugeridos por la clasificación ABC (se guardan al Guardar)");
+            usar.setEnabled(chkInventariable.getValue());
+            panelAbc.add(usar);
+        }
+    }
+
+    /** null si el par mínimo/máximo vale; un máximo en 0 o vacío significa «sin máximo». */
+    static String problemaMinMax(BigDecimal minimo, BigDecimal maximo) {
+        if (minimo != null && maximo != null && maximo.signum() > 0 && maximo.compareTo(minimo) < 0) {
+            return "El máximo debe ser mayor o igual que el mínimo.";
+        }
+        return null;
     }
 
     /**
@@ -675,7 +710,8 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
 
         chkExistenciaNegativa.setEnabled(inventariable);
         cbMetodoCosteo.setEnabled(inventariable);
-        txtPuntoReorden.setEnabled(inventariable);
+        txtMinimo.setEnabled(inventariable);
+        txtMaximo.setEnabled(inventariable);
         chkPerecedero.setEnabled(inventariable);
         txtDiasVencimiento.setEnabled(inventariable && chkPerecedero.getValue());
         dpFechaVencimiento.setEnabled(inventariable && chkPerecedero.getValue());
@@ -693,13 +729,23 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
      */
     private void configurarFormularioCompra() {
 
-        cbProveedorPrincipal.setItems(proveedorService.getLista());
-        cbProveedorPrincipal.setItemLabelGenerator(p -> p.getRnc() != null
-                ? p.getNombre() + " (" + p.getRnc() + ")" : p.getNombre());
+        List<Proveedor> proveedores = proveedorService.getLista();
+        // Se ofrecen los habilitados; uno deshabilitado ya asignado se sigue viendo
+        cbProveedorPrincipal.setItems(proveedores);
+        cbProveedorPrincipal.setItemLabelGenerator(p -> (p.getRnc() != null
+                ? p.getNombre() + " (" + p.getRnc() + ")" : p.getNombre())
+                + (Boolean.FALSE.equals(p.getHabilitado()) ? " (deshabilitado)" : ""));
         cbProveedorPrincipal.setClearButtonVisible(true);
         cbProveedorPrincipal.setAllowCustomValue(false);
         cbProveedorPrincipal.setPlaceholder("Sin suplidor principal");
-        cbProveedorPrincipal.setHelperText("Suplidor al que normalmente se le compra este artículo");
+        cbProveedorPrincipal.setHelperText("A quién se le pide en el sugerido y la reposición."
+                + " Vacío = al último que lo entregó");
+        // En el artículo se guarda el código del suplidor
+        binder.bind(cbProveedorPrincipal,
+                a -> a.getProveedorPrincipal() == null ? null
+                        : proveedores.stream().filter(p -> a.getProveedorPrincipal().equals(p.getCodigo()))
+                                .findFirst().orElse(null),
+                (a, p) -> a.setProveedorPrincipal(p == null ? null : p.getCodigo()));
 
         txtCodigoProveedor.setHelperText("Referencia con la que el suplidor identifica el artículo");
         txtCodigoProveedor.setMaxLength(50);

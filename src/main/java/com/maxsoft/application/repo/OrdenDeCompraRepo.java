@@ -83,7 +83,8 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
 
     /**
      * [artículo, presentación] que el suplidor ha entregado (recepciones no
-     * anuladas) o se le han pedido (órdenes no anuladas), lo más reciente primero.
+     * anuladas) o se le han pedido (órdenes no anuladas), lo más reciente primero;
+     * al final, sin presentación, los que lo tienen de suplidor principal.
      */
     @Query(value = "SELECT x.articulo, x.articulo_empaque FROM ("
             + " SELECT d.articulo, d.articulo_empaque, r.fecha AS f, 1 AS origen, d.codigo AS c"
@@ -93,7 +94,9 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
             + " SELECT d.articulo, d.articulo_empaque, o.fecha, 0, d.codigo"
             + " FROM detalle_ordende_de_compra d JOIN orden_de_compra o ON o.codigo = d.orden_de_compra"
             + " WHERE o.proveedor = :proveedor AND COALESCE(o.anulada, 0) = 0"
-            + ") x ORDER BY x.f DESC, x.origen DESC, x.c DESC", nativeQuery = true)
+            + " UNION ALL"
+            + " SELECT a.codigo, NULL, NULL, -1, a.codigo FROM articulo a WHERE a.proveedor_principal = :proveedor"
+            + ") x ORDER BY x.f IS NULL, x.f DESC, x.origen DESC, x.c DESC", nativeQuery = true)
     List<Object[]> articulosDelProveedor(@org.springframework.data.repository.query.Param("proveedor") Integer proveedor);
 
     /** [artículo, unidades base pendientes por recibir] en órdenes abiertas (de cualquier suplidor). */

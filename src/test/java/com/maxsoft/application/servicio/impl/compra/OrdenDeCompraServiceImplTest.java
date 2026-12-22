@@ -153,6 +153,15 @@ class OrdenDeCompraServiceImplTest {
     }
 
     @Test
+    void conSuplidorPrincipalSoloSeLeSugiereAEse() {
+        Articulo a = articulo(10);
+        assertTrue(OrdenDeCompraServiceImpl.leTocaAlSuplidor(a, 1)); // sin principal: a cualquiera
+        a.setProveedorPrincipal(2);
+        assertTrue(OrdenDeCompraServiceImpl.leTocaAlSuplidor(a, 2));
+        assertTrue(!OrdenDeCompraServiceImpl.leTocaAlSuplidor(a, 1));
+    }
+
+    @Test
     void soloSeEditaLaOrdenPendienteSinNadaRecibido() {
         Articulo a = articulo(10);
         DetalleOrdendeDeCompra l = linea(a, empaque(1, a, "1"), "5", "10", "18");

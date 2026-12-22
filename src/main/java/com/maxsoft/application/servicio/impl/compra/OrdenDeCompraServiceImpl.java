@@ -201,7 +201,7 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
 
         List<SugeridoCompraDTO> sugeridos = new ArrayList<>();
         for (Articulo a : articuloRepo.findAllById(empaquePorArticulo.keySet())) {
-            if (Boolean.FALSE.equals(a.getHabilitado())) {
+            if (Boolean.FALSE.equals(a.getHabilitado()) || !leTocaAlSuplidor(a, proveedor)) {
                 continue;
             }
             ArticuloEmpaque emp = presentacionDeCompra(empaques.getOrDefault(a.getCodigo(), List.of()),
@@ -221,6 +221,14 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
         sugeridos.sort(Comparator.comparing(s -> s.articulo().getDescripcion() != null
                 ? s.articulo().getDescripcion() : ""));
         return sugeridos;
+    }
+
+    /**
+     * Un artículo con suplidor principal se le sugiere solo a ese suplidor; sin
+     * principal, a cualquiera que lo haya entregado o se le haya pedido.
+     */
+    static boolean leTocaAlSuplidor(Articulo a, Integer proveedor) {
+        return a.getProveedorPrincipal() == null || a.getProveedorPrincipal().equals(proveedor);
     }
 
     /** La presentación que entregó la última vez si se puede comprar; si no, la de compra base (o la primera). */
