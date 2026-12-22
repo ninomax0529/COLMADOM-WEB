@@ -174,6 +174,7 @@ public class EnvaseServiceImpl implements EnvaseService {
 
         com.maxsoft.application.modelo.CajaTurno turno = cajaService.obtenerCajaAbierta()
                 .orElseThrow(() -> new IllegalStateException("Debe abrir una caja para devolver el depósito."));
+        cajaService.exigirVigente(turno);
         if (total.signum() > 0) {
             cajaService.validarEfectivoDisponible(turno.getId().intValue(), total, "devolver el depósito de envases");
         }

@@ -93,6 +93,8 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         // 1. Validación de Caja
         CajaTurno turnoActual = cajaService.obtenerCajaAbierta()
                 .orElseThrow(() -> new IllegalStateException("Debe abrir una caja antes de registrar movimientos de POS"));
+        // Un turno de otro día no vende (también al fiado, que no mueve la gaveta)
+        cajaService.exigirVigente(turnoActual);
 
         // 2. Validaciones de Negocio e Inventario
         if (ticketVenta.getItems() == null || ticketVenta.getItems().isEmpty()) {
@@ -364,6 +366,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         // 2. Verificar que la caja actual esté abierta para registrar la salida de dinero
         CajaTurno turnoActual = cajaService.obtenerCajaAbierta()
                 .orElseThrow(() -> new IllegalStateException("Debe abrir una caja para procesar la anulación."));
+        cajaService.exigirVigente(turnoActual);
 
         // 2.1 Si era a crédito, el cliente deja de deber lo que quedaba pendiente
         if (cuentaPorCobrarService.facturaEnEstadoDeCuenta(factura)) {
@@ -525,6 +528,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             turnoActual = cajaService.obtenerCajaAbierta()
                     .orElseThrow(() -> new IllegalStateException("Debe abrir una caja: se reembolsarán RD$ "
                     + String.format("%,.2f", reembolso) + "."));
+            cajaService.exigirVigente(turnoActual);
             // No se puede devolver más efectivo del que hay en la gaveta
             cajaService.validarEfectivoDisponible(turnoActual.getId().intValue(), reembolsoEfectivo,
                     "reembolsar la devolución de la factura #" + factura.getCodigo());

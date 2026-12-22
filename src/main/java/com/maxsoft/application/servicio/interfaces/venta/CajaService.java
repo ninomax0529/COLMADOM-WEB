@@ -9,6 +9,7 @@ import com.maxsoft.application.modelo.CajaTurno;
 import com.maxsoft.application.modelo.DesgloseCaja;
 import com.maxsoft.application.modelo.MovimientosCaja;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -317,6 +318,48 @@ public interface CajaService {
         }
         return n;
     }
+
+    // ------------------------------------------------------------------
+    // Turno vencido: la caja diaria no puede quedar abierta para otro día
+    // ------------------------------------------------------------------
+
+    /**
+     * Hasta cuándo vale un turno abierto a esa hora: la hora de corte del día
+     * siguiente a su día de trabajo. Si se abrió de madrugada, antes del
+     * corte, es del día anterior (un colmado que trabaja hasta la 1 a.m.).
+     * Con corte 4: abierto el 18 a las 9 a.m. → vence el 19 a las 4 a.m.;
+     * abierto el 19 a la 1 a.m. → también vence el 19 a las 4 a.m.
+     */
+    static LocalDateTime venceEl(LocalDateTime apertura, int horaCorte) {
+        java.time.LocalDate diaDeTrabajo = apertura.getHour() < horaCorte
+                ? apertura.toLocalDate().minusDays(1) : apertura.toLocalDate();
+        return diaDeTrabajo.plusDays(1).atTime(horaCorte, 0);
+    }
+
+    /**
+     * Movimientos que se permiten en un turno vencido: los de liquidar el
+     * delivery que salió de ese turno (su dinero es de ese día y sin
+     * liquidarlo no se puede cerrar la caja).
+     */
+    static boolean sePermiteEnTurnoVencido(String tipo) {
+        return tipo != null && (tipo.startsWith(TIPO_DELIVERY) || tipo.startsWith(TIPO_ANULACION_DELIVERY)
+                || TIPO_ABONO_MOTORISTA.equals(tipo));
+    }
+
+    /** Cuándo vence el turno (según la hora de corte de la Configuración). */
+    LocalDateTime vencimiento(CajaTurno turno);
+
+    /** El turno sigue abierto y ya pasó su hora de corte. */
+    boolean estaVencido(CajaTurno turno);
+
+    /**
+     * Error si el turno está vencido y la Configuración bloquea la caja
+     * vencida: solo se puede cerrar (y liquidar su delivery).
+     */
+    void exigirVigente(CajaTurno turno);
+
+    /** Mensaje para el usuario sobre un turno vencido. */
+    String mensajeVencido(CajaTurno turno);
 
     /**
      * El turno abierto de la caja de esta computadora. Si la computadora no

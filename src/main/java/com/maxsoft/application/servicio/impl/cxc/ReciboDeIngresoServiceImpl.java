@@ -167,6 +167,7 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
             turno = cajaService.obtenerCajaAbierta()
                     .orElseThrow(() -> new IllegalStateException(
                     "Debe abrir una caja: el recibo #" + id + " se cobró en efectivo y ese dinero sale de la gaveta."));
+            cajaService.exigirVigente(turno);
             cajaService.validarEfectivoDisponible(turno.getId().intValue(), efectivo,
                     "devolver el cobro del recibo #" + id);
         }
@@ -376,6 +377,9 @@ public class ReciboDeIngresoServiceImpl implements ReciboDeIngresoService {
                 ? cajaService.obtenerCajaAbierta()
                         .orElseThrow(() -> new IllegalStateException("Debe abrir una caja antes de cobrar en efectivo."))
                 : cajaService.obtenerCajaAbierta().orElse(null);
+        if (turno != null) {
+            cajaService.exigirVigente(turno); // no se cobra en el turno de otro día
+        }
 
         String nombreUsuario = usuarioActual.nombre(usuario);
         recibo.setNombreUsuario(nombreUsuario);

@@ -106,6 +106,45 @@ public class CajaServiceImpl implements CajaService {
         return turno != null && turno.getEstado() != null && ABIERTA.equalsIgnoreCase(turno.getEstado().trim());
     }
 
+    /** Hora de corte y bloqueo del turno vencido (parámetros de Ventas / POS). */
+    @Autowired
+    private com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion;
+
+    private static final java.time.format.DateTimeFormatter FECHA_HORA
+            = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy h:mm a", new java.util.Locale("es", "DO"));
+
+    @Override
+    public LocalDateTime vencimiento(CajaTurno turno) {
+        if (turno == null || turno.getFechaApertura() == null) {
+            return null;
+        }
+        return CajaService.venceEl(turno.getFechaApertura(),
+                configuracion.entero(com.maxsoft.application.enums.Parametro.CAJA_HORA_CORTE));
+    }
+
+    @Override
+    public boolean estaVencido(CajaTurno turno) {
+        LocalDateTime vence = vencimiento(turno);
+        return esAbierto(turno) && vence != null && !LocalDateTime.now().isBefore(vence);
+    }
+
+    @Override
+    public void exigirVigente(CajaTurno turno) {
+        if (estaVencido(turno)
+                && configuracion.booleano(com.maxsoft.application.enums.Parametro.CAJA_BLOQUEAR_VENCIDA)) {
+            throw new IllegalStateException(mensajeVencido(turno));
+        }
+    }
+
+    @Override
+    public String mensajeVencido(CajaTurno turno) {
+        String caja = turno.getCaja() != null ? turno.getCaja().getNombre() : "La caja";
+        return caja + " está abierta desde el " + turno.getFechaApertura().format(FECHA_HORA)
+                + (turno.getCajeroApertura() != null ? " (" + turno.getCajeroApertura() + ")" : "")
+                + " y venció el " + vencimiento(turno).format(FECHA_HORA)
+                + ". Ciérrela con su conteo para seguir vendiendo.";
+    }
+
     @Override
     public Optional<CajaTurno> obtenerCajaAbierta() {
         Optional<Caja> caja = cajaDeEstaTerminal();
@@ -244,6 +283,7 @@ public class CajaServiceImpl implements CajaService {
         if (!esAbierto(turno)) {
             throw new IllegalStateException("No se pueden registrar movimientos en una caja cerrada.");
         }
+        exigirVigente(turno);
 
         MovimientosCaja movimiento = new MovimientosCaja();
         movimiento.setCajaTurno(turno);
@@ -316,6 +356,10 @@ public class CajaServiceImpl implements CajaService {
 
         if (!esAbierto(turno)) {
             throw new IllegalStateException("No se pueden registrar movimientos en una caja cerrada.");
+        }
+        // Turno vencido: solo lo de liquidar su delivery (para poder cerrarlo)
+        if (!CajaService.sePermiteEnTurnoVencido(tipoPos)) {
+            exigirVigente(turno);
         }
 
         MovimientosCaja movimiento = new MovimientosCaja();
@@ -438,7 +482,7 @@ public class CajaServiceImpl implements CajaService {
         Empresa empresa = empresaRepo.findFirstByOrderByCodigoAsc().orElse(null);
         return TicketCierreCaja.html(empresa, turno, calcularResumen(turno),
                 movimientoCajaRepository.findByCajaTurnoOrderByFechaHoraAscIdAsc(turno), LocalDateTime.now(),
-                reimpresion);
+                reimpresion, vencimiento(turno));
     }
 
     @Override

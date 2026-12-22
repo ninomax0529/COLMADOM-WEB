@@ -33,6 +33,15 @@ final class TicketCierreCaja {
     /** @param reimpresion true si es una copia de un cierre ya impreso (sale marcado "REIMPRESIÓN"). */
     static String html(Empresa empresa, CajaTurno t, ResumenCajaDTO r, List<MovimientosCaja> movimientos,
             LocalDateTime impreso, boolean reimpresion) {
+        return html(empresa, t, r, movimientos, impreso, reimpresion, null);
+    }
+
+    /**
+     * @param vencia hasta cuándo valía el turno (hora de corte); si se cerró
+     *               después, sale "CERRADA CON ATRASO". null = no se marca.
+     */
+    static String html(Empresa empresa, CajaTurno t, ResumenCajaDTO r, List<MovimientosCaja> movimientos,
+            LocalDateTime impreso, boolean reimpresion, LocalDateTime vencia) {
 
         boolean cerrada = "CERRADA".equalsIgnoreCase(t.getEstado());
         StringBuilder h = new StringBuilder();
@@ -80,7 +89,15 @@ final class TicketCierreCaja {
             fila(h, "Cierre:", fecha(t.getFechaCierre()));
             fila(h, "Cerró:", esc(t.getCajeroCierre()));
         }
-        h.append("</table><hr>");
+        h.append("</table>");
+        // La caja diaria debió cerrarse antes de la hora de corte
+        LocalDateTime referencia = cerrada ? t.getFechaCierre() : impreso;
+        if (vencia != null && referencia != null && !referencia.isBefore(vencia)) {
+            h.append("<div class='c b rei'>*** ").append(cerrada ? "CERRADA CON ATRASO" : "TURNO VENCIDO")
+                    .append(" ***</div><div class='c p'>Debió cerrarse antes del ").append(fecha(vencia))
+                    .append("</div>");
+        }
+        h.append("<hr>");
 
         // ---- Entradas de efectivo ----
         h.append("<div class='s'>ENTRADAS DE EFECTIVO</div><table>");

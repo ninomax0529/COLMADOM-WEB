@@ -147,6 +147,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
             turno = cajaService.obtenerCajaAbierta()
                     .orElseThrow(() -> new IllegalStateException(
                     "Debe abrir una caja: el pago en efectivo sale de la gaveta."));
+            cajaService.exigirVigente(turno);
             recibo.setCajaChica(turno.getId().intValue());
 
             BigDecimal aPagar = BigDecimal.ZERO;
@@ -216,6 +217,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
             turno = cajaService.obtenerCajaAbierta()
                     .orElseThrow(() -> new IllegalStateException(
                     "Debe abrir una caja: el recibo #" + id + " se pagó en efectivo y el dinero vuelve a la gaveta."));
+            cajaService.exigirVigente(turno);
         }
 
         for (DetalleReciboDeEgreso det : repo.getDetalle(id)) {
@@ -276,6 +278,7 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
                 // 1. Validación de Caja
         CajaTurno turnoActual = cajaService.obtenerCajaAbierta()
                 .orElseThrow(() -> new IllegalStateException("Debe abrir una caja antes de registrar movimientos de POS"));
+        cajaService.exigirVigente(turnoActual);
         // La compra de contado se paga de la gaveta: debe haber con qué pagarla
         cajaService.validarEfectivoDisponible(turnoActual.getId().intValue(), factCompra.getTotal(),
                 "pagar la compra de contado");

@@ -582,6 +582,7 @@ public class PuntoDeVentaView17 extends HorizontalLayout
             setVisible(true);
             enfocarBuscador();
 
+            avisarSiTurnoVencido(turnoActivo.get());
             return;
         }
 
@@ -589,6 +590,61 @@ public class PuntoDeVentaView17 extends HorizontalLayout
         setVisible(false);
 
         abrirDialogoAperturaInicial();
+    }
+
+    /**
+     * La caja diaria no sigue al otro día: pasada la hora de corte, el turno
+     * solo se cierra (el servicio rechaza vender o cobrar en él). Si la
+     * Configuración no bloquea, solo se avisa.
+     */
+    private void avisarSiTurnoVencido(CajaTurno turno) {
+        if (!cajaService.estaVencido(turno)) {
+            return;
+        }
+        String mensaje = cajaService.mensajeVencido(turno);
+        boolean bloquea = configuracion.booleano(com.maxsoft.application.enums.Parametro.CAJA_BLOQUEAR_VENCIDA);
+        if (!bloquea) {
+            ClaseUtil.mostrarNotificacion(mensaje.replace("para seguir vendiendo", "lo antes posible"),
+                    NotificationVariant.LUMO_WARNING);
+            return;
+        }
+
+        com.vaadin.flow.component.dialog.Dialog dlg = new com.vaadin.flow.component.dialog.Dialog();
+        dlg.setHeaderTitle("La caja quedó abierta de otro día");
+        dlg.setWidth("min(520px, 95vw)");
+        dlg.setCloseOnEsc(false);
+        dlg.setCloseOnOutsideClick(false);
+        com.vaadin.flow.component.html.Paragraph texto = new com.vaadin.flow.component.html.Paragraph(mensaje);
+        dlg.add(texto);
+
+        // Con delivery en la calle no se puede cerrar: primero se liquida (eso sí se permite)
+        java.util.List<String> delivery = cajaService.pedidosDeliverySinLiquidar();
+        if (!delivery.isEmpty()) {
+            com.vaadin.flow.component.html.Paragraph aviso = new com.vaadin.flow.component.html.Paragraph(
+                    "Antes de cerrarla liquide " + (delivery.size() == 1 ? "el pedido de delivery" : "los "
+                    + delivery.size() + " pedidos de delivery") + " que siguen en la calle.");
+            aviso.getStyle().set("color", "var(--lumo-error-text-color)");
+            dlg.add(aviso);
+        }
+
+        Button cerrar = new Button("Cerrar caja", VaadinIcon.LOCK.create(), e -> {
+            dlg.close();
+            abrirDialogoCierreCaja();
+        });
+        cerrar.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
+        Button liquidar = new Button("Liquidar delivery", VaadinIcon.TRUCK.create(), e -> {
+            dlg.close();
+            getUI().ifPresent(ui -> ui.navigate(
+                    com.maxsoft.application.view.delivery.liquidarfactura.LiquidacionDeliveryView.class));
+        });
+        liquidar.setVisible(!delivery.isEmpty());
+        Button salir = new Button("Salir", e -> {
+            dlg.close();
+            getUI().ifPresent(ui -> ui.navigate(RUTA_SIN_CAJA));
+        });
+        dlg.getFooter().add(salir, liquidar, cerrar);
+        dlg.open();
+        cerrar.focus();
     }
 
     /**

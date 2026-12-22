@@ -202,6 +202,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
             case DevolucionProveedor.EFECTIVO -> {
                 CajaTurno turno = cajaService.obtenerCajaAbierta().orElseThrow(() -> new IllegalStateException(
                         "Debe abrir una caja: el reembolso en efectivo entra a la gaveta."));
+                cajaService.exigirVigente(turno);
                 dev.setCajaTurno(turno.getId().intValue());
                 if (dev.getTotal().signum() > 0) {
                     cajaService.registrarMovimientoPos(turno.getId().intValue(), CajaService.TIPO_REEMBOLSO_PROVEEDOR,
@@ -396,6 +397,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
                 if (dev.getTotal().signum() > 0) {
                     CajaTurno turno = cajaService.obtenerCajaAbierta().orElseThrow(() -> new IllegalStateException(
                             "Debe abrir una caja: el reembolso que entró a la gaveta tiene que salir."));
+                    cajaService.exigirVigente(turno);
                     cajaService.validarEfectivoDisponible(turno.getId().intValue(), dev.getTotal(),
                             "reversar el reembolso del proveedor");
                     cajaService.registrarMovimientoPos(turno.getId().intValue(),

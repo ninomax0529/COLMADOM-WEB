@@ -33,6 +33,23 @@ class TicketCierreCajaTest {
     }
 
     @Test
+    void cierreConAtrasoSeMarca() {
+        CajaTurno t = new CajaTurno();
+        t.setId(12L);
+        t.setEstado("CERRADA");
+        t.setFechaApertura(LocalDateTime.of(2026, 12, 18, 9, 0));
+        t.setFechaCierre(LocalDateTime.of(2026, 12, 19, 10, 0));
+        LocalDateTime vencia = LocalDateTime.of(2026, 12, 19, 4, 0);
+
+        String tarde = TicketCierreCaja.html(null, t, resumen(), List.of(), t.getFechaCierre(), false, vencia);
+        assertTrue(tarde.contains("CERRADA CON ATRASO") && tarde.contains("19/12/2026"));
+
+        t.setFechaCierre(LocalDateTime.of(2026, 12, 18, 22, 0)); // a tiempo
+        assertFalse(TicketCierreCaja.html(null, t, resumen(), List.of(), t.getFechaCierre(), false, vencia)
+                .contains("ATRASO"));
+    }
+
+    @Test
     void cierreMuestraArqueoYFaltante() {
         CajaTurno t = new CajaTurno();
         t.setId(11L);

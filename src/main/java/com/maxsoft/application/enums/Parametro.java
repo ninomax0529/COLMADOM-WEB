@@ -43,6 +43,14 @@ public enum Parametro {
             "Existencia «poca» por defecto",
             "La tarjeta del POS avisa en naranja cuando queda esta cantidad o menos. Solo se usa si ni el"
             + " mostrador ni el artículo tienen mínimo."),
+    CAJA_HORA_CORTE(GrupoParametro.VENTAS, Tipo.ENTERO, "4", "0", "23",
+            "Caja: hora de corte del día (0–23)",
+            "Un turno de caja vale hasta esta hora del día siguiente a su día de trabajo. Con 4, un turno"
+            + " abierto hoy debe cerrarse antes de las 4:00 a.m. de mañana (deja trabajar pasada la medianoche)."),
+    CAJA_BLOQUEAR_VENCIDA(GrupoParametro.VENTAS, Tipo.BOOLEANO, "true", null, null,
+            "Caja: bloquear el turno vencido",
+            "Pasada la hora de corte, el turno abierto solo permite cerrarlo (y liquidar su delivery): no se"
+            + " vende ni se cobra en él hasta cerrarlo con su conteo. Si lo desactiva, solo se avisa."),
 
     // ---------------------------------------------------------------- Delivery
     DELIVERY_MINUTOS_AMARILLO(GrupoParametro.DELIVERY, Tipo.ENTERO, "20", "1", "600",
