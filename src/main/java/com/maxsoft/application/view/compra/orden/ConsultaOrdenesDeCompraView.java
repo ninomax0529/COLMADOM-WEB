@@ -384,6 +384,15 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
             btnImprimir.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
             btnImprimir.setTooltipText("Imprimir / PDF para el suplidor");
 
+            // Solo se edita una orden pendiente (de la que no se ha recibido nada)
+            Button btnEditar = new Button(VaadinIcon.EDIT.create(),
+                    e -> UI.getCurrent().navigate(OrdenDeCompraView.class, orden.codigo()));
+            btnEditar.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            btnEditar.setVisible(puedeAnular);
+            btnEditar.setEnabled(orden.esPendiente());
+            btnEditar.setTooltipText(orden.esPendiente() ? "Editar la orden"
+                    : "Solo se editan las órdenes pendientes (sin nada recibido)");
+
             // Una orden ya recibida completa no se anula aquí (se anula la recepción)
             Button btnAnular = new Button(VaadinIcon.BAN.create(), e -> confirmarAnulacion(orden));
             btnAnular.setVisible(puedeAnular);
@@ -393,7 +402,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
                     ? "La orden ya fue recibida: anule la recepción de mercancía"
                     : "Anular orden");
 
-            return new HorizontalLayout(btnVer, btnImprimir, btnAnular);
+            return new HorizontalLayout(btnVer, btnEditar, btnImprimir, btnAnular);
         })).setHeader("Acciones").setKey("acciones").setSortable(false);
 
         grid.getColumns().forEach(col -> col.setAutoWidth(true));

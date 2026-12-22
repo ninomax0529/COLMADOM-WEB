@@ -1,6 +1,7 @@
 package com.maxsoft.application.servicio.impl.compra;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -110,6 +111,66 @@ class OrdenDeCompraServiceImplTest {
         a.setHabilitado(false);
         assertThrows(IllegalArgumentException.class,
                 () -> OrdenDeCompraServiceImpl.prepararNueva(orden(linea(a, e, "1", "10", "18"))));
+    }
+
+    @Test
+    void cantidadSugerida() {
+        BigDecimal uno = BigDecimal.ONE;
+        // Existencia 4, mínimo 5, máximo 9: faltan 5 unidades → 5
+        assertEquals(new BigDecimal("5"), OrdenDeCompraServiceImpl.cantidadSugerida(
+                new BigDecimal("4"), new BigDecimal("5"), new BigDecimal("9"), BigDecimal.ZERO, uno));
+        // En cajas de 12 se redondea hacia arriba: 1 caja
+        assertEquals(new BigDecimal("1"), OrdenDeCompraServiceImpl.cantidadSugerida(
+                new BigDecimal("4"), new BigDecimal("5"), new BigDecimal("9"), BigDecimal.ZERO, new BigDecimal("12")));
+        // Con lo que viene en camino ya pasa del mínimo: no se pide
+        assertNull(OrdenDeCompraServiceImpl.cantidadSugerida(
+                new BigDecimal("4"), new BigDecimal("5"), new BigDecimal("9"), new BigDecimal("2"), uno));
+        // Sobre el mínimo, o sin mínimo: no se pide
+        assertNull(OrdenDeCompraServiceImpl.cantidadSugerida(new BigDecimal("6"), new BigDecimal("5"),
+                new BigDecimal("9"), null, uno));
+        assertNull(OrdenDeCompraServiceImpl.cantidadSugerida(BigDecimal.ZERO, null, new BigDecimal("9"), null, uno));
+        // Existencia negativa cuenta como 0; sin máximo se lleva al mínimo
+        assertEquals(new BigDecimal("8"), OrdenDeCompraServiceImpl.cantidadSugerida(
+                new BigDecimal("-3"), new BigDecimal("8"), null, null, uno));
+        // Justo en el mínimo y sin máximo: al menos una
+        assertEquals(new BigDecimal("1"), OrdenDeCompraServiceImpl.cantidadSugerida(
+                new BigDecimal("8"), new BigDecimal("8"), null, null, uno));
+    }
+
+    @Test
+    void presentacionQueEntregaElSuplidor() {
+        Articulo a = articulo(10);
+        ArticuloEmpaque unidad = empaque(1, a, "1");
+        unidad.setSeCompraEn(true);
+        unidad.setEsEmpaqueBase(true);
+        ArticuloEmpaque caja = empaque(2, a, "12");
+        caja.setSeCompraEn(true);
+        assertSame(caja, OrdenDeCompraServiceImpl.presentacionDeCompra(List.of(unidad, caja), 2));
+        caja.setEstado(false); // la última ya no está activa: la base
+        assertSame(unidad, OrdenDeCompraServiceImpl.presentacionDeCompra(List.of(unidad, caja), 2));
+        unidad.setSeCompraEn(false);
+        assertNull(OrdenDeCompraServiceImpl.presentacionDeCompra(List.of(unidad, caja), 2));
+    }
+
+    @Test
+    void soloSeEditaLaOrdenPendienteSinNadaRecibido() {
+        Articulo a = articulo(10);
+        DetalleOrdendeDeCompra l = linea(a, empaque(1, a, "1"), "5", "10", "18");
+        l.setCantidadRecibida(BigDecimal.ZERO);
+        OrdenDeCompra o = orden(l);
+        o.setNumero("OC-000012");
+        o.setEstado("PENDIENTE");
+        OrdenDeCompraServiceImpl.exigirEditable(o);
+
+        l.setCantidadRecibida(BigDecimal.ONE); // una recepción anulada que no devolvió todo, por ejemplo
+        assertThrows(IllegalStateException.class, () -> OrdenDeCompraServiceImpl.exigirEditable(o));
+        l.setCantidadRecibida(BigDecimal.ZERO);
+        o.setEstado("PARCIAL");
+        assertThrows(IllegalStateException.class, () -> OrdenDeCompraServiceImpl.exigirEditable(o));
+        o.setEstado("PENDIENTE");
+        o.setAnulada(true);
+        var ex = assertThrows(IllegalStateException.class, () -> OrdenDeCompraServiceImpl.exigirEditable(o));
+        assertTrue(ex.getMessage().contains("anulada"));
     }
 
     @Test

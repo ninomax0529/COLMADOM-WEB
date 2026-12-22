@@ -30,6 +30,15 @@ public interface OrdenDeCompraService {
 
     OrdenDeCompra guardar(OrdenDeCompra orden);
 
+    /**
+     * Reemplaza el encabezado y las líneas de una orden PENDIENTE (de la que no
+     * se ha recibido nada). El número no cambia.
+     */
+    OrdenDeCompra actualizar(Integer codigo, OrdenDeCompra cambios);
+
+    /** Artículos del suplidor en su mínimo o por debajo, con la cantidad sugerida para llegar al máximo. */
+    List<com.maxsoft.application.dto.SugeridoCompraDTO> sugerido(Integer proveedor);
+
     OrdenDeCompra anularOrden(Integer codigoOrden, String motivo);
 
     List<DetalleOrdendeDeCompra> getDetalle(int oc);

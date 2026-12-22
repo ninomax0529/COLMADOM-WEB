@@ -3,7 +3,17 @@ package com.maxsoft.application.servicio.impl.compra;
 import com.maxsoft.application.dto.OrdenCompraResumenDTO;
 import com.maxsoft.application.dto.OrdenPendienteDTO;
 import com.maxsoft.application.reporte.compra.OrdenCompraPdf;
+import com.maxsoft.application.dto.SugeridoCompraDTO;
+import com.maxsoft.application.repo.ArticuloEmpaqueRepo;
+import com.maxsoft.application.repo.ArticuloRepo;
 import com.maxsoft.application.repo.EmpresaRepo;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
@@ -39,13 +49,17 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
     private final Permisos permisos;
     private final UsuarioActual usuarioActual;
     private final EmpresaRepo empresaRepo;
+    private final ArticuloRepo articuloRepo;
+    private final ArticuloEmpaqueRepo articuloEmpaqueRepo;
 
     public OrdenDeCompraServiceImpl(OrdenDeCompraRepo repo, Permisos permisos, UsuarioActual usuarioActual,
-            EmpresaRepo empresaRepo) {
+            EmpresaRepo empresaRepo, ArticuloRepo articuloRepo, ArticuloEmpaqueRepo articuloEmpaqueRepo) {
         this.repo = repo;
         this.permisos = permisos;
         this.usuarioActual = usuarioActual;
         this.empresaRepo = empresaRepo;
+        this.articuloRepo = articuloRepo;
+        this.articuloEmpaqueRepo = articuloEmpaqueRepo;
     }
 
     @Override
@@ -95,6 +109,151 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
         // En la misma transacción: el número sale del código que acaba de asignar la base
         guardada.setNumero(numero(guardada.getCodigo()));
         return guardada;
+    }
+
+    /**
+     * Edita una orden pendiente: valida y recalcula como una nueva y reemplaza
+     * su encabezado y sus líneas (las quitadas se borran). Conserva el número.
+     */
+    @Override
+    @Transactional
+    public OrdenDeCompra actualizar(Integer codigo, OrdenDeCompra cambios) {
+        permisos.exigir(Permiso.COMPRA_ORDENES);
+        OrdenDeCompra orden = repo.bloquear(codigo)
+                .orElseThrow(() -> new IllegalArgumentException("La orden de compra #" + codigo + " no existe."));
+        exigirEditable(orden);
+        prepararNueva(cambios);
+
+        orden.setProveedor(cambios.getProveedor());
+        orden.setNombreProveedor(cambios.getNombreProveedor());
+        orden.setRnc(cambios.getRnc());
+        orden.setPlazo(cambios.getPlazo());
+        orden.setFecha(cambios.getFecha());
+        orden.setFechaDeEntrega(cambios.getFechaDeEntrega());
+        orden.setComentario(cambios.getComentario());
+        orden.setSubtotal(cambios.getSubtotal());
+        orden.setTotalItbis(cambios.getTotalItbis());
+        orden.setTotal(cambios.getTotal());
+
+        // Misma colección (orphanRemoval): las líneas anteriores se borran y entran las nuevas
+        orden.getDetalleOrdendeDeCompraCollection().clear();
+        for (DetalleOrdendeDeCompra d : cambios.getDetalleOrdendeDeCompraCollection()) {
+            d.setOrdenDeCompra(orden);
+            orden.getDetalleOrdendeDeCompraCollection().add(d);
+        }
+        return repo.save(orden);
+    }
+
+    /** Solo se edita una orden PENDIENTE de la que no se ha recibido nada. */
+    static void exigirEditable(OrdenDeCompra orden) {
+        String num = orden.getNumero() != null ? orden.getNumero() : "#" + orden.getCodigo();
+        if (Boolean.TRUE.equals(orden.getAnulada()) || "ANULADA".equalsIgnoreCase(orden.getEstado())) {
+            throw new IllegalStateException("La orden " + num + " está anulada: no se puede editar.");
+        }
+        boolean algoRecibido = orden.getDetalleOrdendeDeCompraCollection() != null
+                && orden.getDetalleOrdendeDeCompraCollection().stream()
+                        .anyMatch(l -> l.getCantidadRecibida() != null && l.getCantidadRecibida().signum() > 0);
+        if (!"PENDIENTE".equalsIgnoreCase(orden.getEstado()) || "SI".equalsIgnoreCase(orden.getCompletada())
+                || algoRecibido) {
+            throw new IllegalStateException("Ya se recibió mercancía de la orden " + num
+                    + ": no se puede editar. Anule lo pendiente y haga una orden nueva.");
+        }
+    }
+
+    /**
+     * Artículos que el suplidor entrega (o se le han pedido) y que están en su
+     * mínimo o por debajo, contando lo que ya viene en órdenes abiertas. Se
+     * sugiere la presentación que el suplidor entregó la última vez.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<SugeridoCompraDTO> sugerido(Integer proveedor) {
+        if (proveedor == null) {
+            return List.of();
+        }
+        // Última presentación de cada artículo con este suplidor
+        Map<Integer, Integer> empaquePorArticulo = new LinkedHashMap<>();
+        for (Object[] f : repo.articulosDelProveedor(proveedor)) {
+            if (f[0] != null) {
+                empaquePorArticulo.putIfAbsent(((Number) f[0]).intValue(),
+                        f[1] != null ? ((Number) f[1]).intValue() : null);
+            }
+        }
+        if (empaquePorArticulo.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, BigDecimal> transito = new HashMap<>();
+        for (Object[] f : repo.enTransito()) {
+            if (f[0] != null && f[1] != null) {
+                transito.put(((Number) f[0]).intValue(), new BigDecimal(f[1].toString()));
+            }
+        }
+        Map<Integer, List<ArticuloEmpaque>> empaques = articuloEmpaqueRepo
+                .findByArticuloCodigoIn(empaquePorArticulo.keySet()).stream()
+                .collect(Collectors.groupingBy(e -> e.getArticulo().getCodigo()));
+
+        List<SugeridoCompraDTO> sugeridos = new ArrayList<>();
+        for (Articulo a : articuloRepo.findAllById(empaquePorArticulo.keySet())) {
+            if (Boolean.FALSE.equals(a.getHabilitado())) {
+                continue;
+            }
+            ArticuloEmpaque emp = presentacionDeCompra(empaques.getOrDefault(a.getCodigo(), List.of()),
+                    empaquePorArticulo.get(a.getCodigo()));
+            if (emp == null) {
+                continue;
+            }
+            BigDecimal enCamino = transito.getOrDefault(a.getCodigo(), BigDecimal.ZERO);
+            BigDecimal factor = emp.getFactorConversion() != null && emp.getFactorConversion().signum() > 0
+                    ? emp.getFactorConversion() : BigDecimal.ONE;
+            BigDecimal cantidad = cantidadSugerida(a.getExistencia(), a.getMinimo(), a.getMaximo(), enCamino, factor);
+            if (cantidad != null) {
+                sugeridos.add(new SugeridoCompraDTO(a, emp, cero(a.getExistencia()), cero(a.getMinimo()),
+                        cero(a.getMaximo()), enCamino, cantidad));
+            }
+        }
+        sugeridos.sort(Comparator.comparing(s -> s.articulo().getDescripcion() != null
+                ? s.articulo().getDescripcion() : ""));
+        return sugeridos;
+    }
+
+    /** La presentación que entregó la última vez si se puede comprar; si no, la de compra base (o la primera). */
+    static ArticuloEmpaque presentacionDeCompra(List<ArticuloEmpaque> delArticulo, Integer ultima) {
+        List<ArticuloEmpaque> deCompra = delArticulo.stream()
+                .filter(e -> !Boolean.FALSE.equals(e.getEstado()) && Boolean.TRUE.equals(e.getSeCompraEn()))
+                .toList();
+        return deCompra.stream().filter(e -> Objects.equals(e.getCodigo(), ultima)).findFirst()
+                .or(() -> deCompra.stream().filter(e -> Boolean.TRUE.equals(e.getEsEmpaqueBase())).findFirst())
+                .or(() -> deCompra.stream().findFirst())
+                .orElse(null);
+    }
+
+    /**
+     * Cantidad a pedir en la presentación (de factor {@code factor}) para llevar
+     * la existencia al máximo (o al mínimo si no tiene máximo), cuando la
+     * existencia más lo que viene en camino está en el mínimo o por debajo.
+     * null si no hace falta pedir o el artículo no tiene mínimo.
+     */
+    static BigDecimal cantidadSugerida(BigDecimal existencia, BigDecimal minimo, BigDecimal maximo,
+            BigDecimal transito, BigDecimal factor) {
+        BigDecimal min = cero(minimo);
+        if (min.signum() <= 0) {
+            return null;
+        }
+        BigDecimal disponible = cero(existencia).max(BigDecimal.ZERO).add(cero(transito));
+        if (disponible.compareTo(min) > 0) {
+            return null;
+        }
+        BigDecimal objetivo = cero(maximo).max(min);
+        BigDecimal falta = objetivo.subtract(disponible);
+        if (falta.signum() <= 0) {
+            falta = BigDecimal.ONE; // justo en el mínimo sin máximo: al menos una presentación
+        }
+        BigDecimal f = factor != null && factor.signum() > 0 ? factor : BigDecimal.ONE;
+        return falta.divide(f, 0, RoundingMode.CEILING).max(BigDecimal.ONE);
+    }
+
+    private static BigDecimal cero(BigDecimal v) {
+        return v != null ? v : BigDecimal.ZERO;
     }
 
     /** OC-000012 para el código 12. */

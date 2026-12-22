@@ -134,7 +134,8 @@ public class OrdenDeCompra implements Serializable {
     @ManyToOne
     private TipoCompra tipoCompra;
     // LAZY: la consulta usa un resumen y, para recibir o imprimir, la orden se carga con su detalle (conDetalle)
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "ordenDeCompra", fetch = FetchType.LAZY)
+    // orphanRemoval: al editar una orden pendiente, las líneas que se quitan se borran
+    @OneToMany(cascade = CascadeType.ALL, mappedBy = "ordenDeCompra", fetch = FetchType.LAZY, orphanRemoval = true)
     private Collection<DetalleOrdendeDeCompra> detalleOrdendeDeCompraCollection;
     @OneToMany(mappedBy = "ordenCompra")
     private Collection<RecepcionMercancia> recepcionMercanciaCollection;

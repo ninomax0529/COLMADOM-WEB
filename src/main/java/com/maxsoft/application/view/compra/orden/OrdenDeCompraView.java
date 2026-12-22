@@ -1,5 +1,6 @@
 package com.maxsoft.application.view.compra.orden;
 
+import com.maxsoft.application.dto.SugeridoCompraDTO;
 import com.maxsoft.application.enums.Permiso;
 import com.maxsoft.application.modelo.Articulo;
 import com.maxsoft.application.modelo.ArticuloEmpaque;
@@ -43,7 +44,10 @@ import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.provider.ListDataProvider;
 import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.router.BeforeEvent;
 import com.vaadin.flow.router.BeforeLeaveEvent;
+import com.vaadin.flow.router.HasUrlParameter;
+import com.vaadin.flow.router.OptionalParameter;
 import com.vaadin.flow.router.BeforeLeaveObserver;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
@@ -53,6 +57,7 @@ import java.text.DecimalFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -70,7 +75,7 @@ import org.slf4j.LoggerFactory;
 @RequierePermiso(Permiso.COMPRA_ORDENES)
 @PermitAll
 @Route(value = "compra/ordenCompra")
-public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObserver {
+public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObserver, HasUrlParameter<Integer> {
 
     private static final Logger log = LoggerFactory.getLogger(OrdenDeCompraView.class);
     private static final BigDecimal CIEN = BigDecimal.valueOf(100);
@@ -83,6 +88,9 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
     // Líneas de la orden que se está creando (la orden se arma nueva al guardar).
     // El % de ITBIS de cada línea va en su campo «impuesto».
     private final List<DetalleOrdendeDeCompra> detalles = new ArrayList<>();
+    /** Código de la orden pendiente que se está editando; null = orden nueva. */
+    private Integer codigoEditando;
+    private final H2 titulo = new H2("Nueva Orden de Compra");
 
     // Encabezado
     private final TextField txtNumero = new TextField("Número Orden");
@@ -120,12 +128,69 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         setPadding(true);
         addClassName("fv-vista");
 
-        add(new H2("Nueva Orden de Compra"));
+        add(titulo);
 
         crearFormularioEncabezado(proveedorService);
         crearBarraArticulos();
         configurarGridDetalles();
         crearSeccionTotalesYAcciones();
+    }
+
+    // =====================================================================
+    // EDITAR UNA ORDEN PENDIENTE (compra/ordenCompra/12)
+    // =====================================================================
+    @Override
+    public void setParameter(BeforeEvent event, @OptionalParameter Integer codigo) {
+        if (codigo == null) {
+            return;
+        }
+        OrdenDeCompra orden = ordenCompraService.conDetalle(codigo).orElse(null);
+        String problema = orden == null ? "La orden de compra #" + codigo + " no existe."
+                : problemaParaEditar(orden);
+        if (problema != null) {
+            ClaseUtil.mostrarNotificacion(problema, NotificationVariant.LUMO_ERROR);
+            event.forwardTo(ConsultaOrdenesDeCompraView.class);
+            return;
+        }
+        codigoEditando = codigo;
+        titulo.setText("Editar Orden de Compra " + orden.getNumero());
+        btnGuardar.setText("Guardar cambios");
+        txtNumero.setValue(orden.getNumero() != null ? orden.getNumero() : "");
+        cbSuplidor.setValue(orden.getProveedor());
+        dtFecha.setValue(aLocalDate(orden.getFecha()));
+        dtFechaEntrega.setValue(orden.getFechaDeEntrega() != null ? aLocalDate(orden.getFechaDeEntrega()) : null);
+        txtComentario.setValue(orden.getComentario() != null ? orden.getComentario() : "");
+
+        orden.getDetalleOrdendeDeCompraCollection().stream()
+                .sorted(Comparator.comparing(DetalleOrdendeDeCompra::getCodigo))
+                .forEach(d -> {
+                    if (d.getImpuesto() == null) { // órdenes viejas: la tasa del artículo
+                        d.setImpuesto(CalculoFacturaUtil.tasaItbis(d.getArticulo()));
+                    }
+                    CalculoOrdenCompraUtil.calcularLinea(d);
+                    detalles.add(d);
+                });
+        actualizarGridYTotales();
+    }
+
+    /** null si la orden se puede editar: pendiente, sin nada recibido (el servicio lo vuelve a revisar). */
+    static String problemaParaEditar(OrdenDeCompra o) {
+        String num = o.getNumero() != null ? o.getNumero() : "#" + o.getCodigo();
+        if (Boolean.TRUE.equals(o.getAnulada()) || "ANULADA".equalsIgnoreCase(o.getEstado())) {
+            return "La orden " + num + " está anulada: no se puede editar.";
+        }
+        boolean algoRecibido = o.getDetalleOrdendeDeCompraCollection() != null
+                && o.getDetalleOrdendeDeCompraCollection().stream()
+                        .anyMatch(l -> l.getCantidadRecibida() != null && l.getCantidadRecibida().signum() > 0);
+        if (!"PENDIENTE".equalsIgnoreCase(o.getEstado()) || "SI".equalsIgnoreCase(o.getCompletada()) || algoRecibido) {
+            return "Ya se recibió mercancía de la orden " + num + ": no se puede editar.";
+        }
+        return null;
+    }
+
+    private static LocalDate aLocalDate(Date fecha) {
+        return fecha == null ? LocalDate.now()
+                : new Date(fecha.getTime()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     // =====================================================================
@@ -196,10 +261,13 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         txtEscanear.setAriaLabel("Escanear código de barras");
         txtEscanear.addKeyPressListener(Key.ENTER, e -> agregarPorCodigo(txtEscanear.getValue()));
 
+        Button btnSugerido = new Button("Sugerido", VaadinIcon.LIGHTBULB.create(), e -> abrirSugerido());
+        btnSugerido.setTooltipText("Artículos del suplidor en su mínimo o por debajo");
+
         Span ayuda = new Span("Busque (F2) o escanee los artículos a pedir; el costo sugerido es el actual.");
         ayuda.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
 
-        HorizontalLayout barra = new HorizontalLayout(btnArticulo, txtEscanear, ayuda);
+        HorizontalLayout barra = new HorizontalLayout(btnArticulo, txtEscanear, btnSugerido, ayuda);
         barra.setAlignItems(FlexComponent.Alignment.CENTER);
         barra.getStyle().set("flex-wrap", "wrap");
         add(barra);
@@ -246,11 +314,7 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
 
     /** Agrega la presentación con su costo actual y la tasa de ITBIS del artículo, o le suma si ya está. */
     private void agregarLinea(Articulo articulo, ArticuloEmpaque empaque, BigDecimal cantidad) {
-        DetalleOrdendeDeCompra existente = detalles.stream().filter(d -> d.getArticulo() != null
-                && Objects.equals(d.getArticulo().getCodigo(), articulo.getCodigo())
-                && d.getArticuloEmpaque() != null
-                && Objects.equals(d.getArticuloEmpaque().getCodigo(), empaque.getCodigo()))
-                .findFirst().orElse(null);
+        DetalleOrdendeDeCompra existente = lineaDe(articulo, empaque);
         if (existente != null) {
             existente.setCantidad(existente.getCantidad().add(cantidad));
             CalculoOrdenCompraUtil.calcularLinea(existente);
@@ -279,6 +343,81 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         detalles.add(detalle);
         actualizarGridYTotales();
         gridDetalles.scrollToItem(detalle);
+    }
+
+    /**
+     * Sugerido de compra: los artículos del suplidor que están en su mínimo o
+     * por debajo (contando lo que viene en otras órdenes), para agregarlos de una vez.
+     */
+    private void abrirSugerido() {
+        Proveedor proveedor = cbSuplidor.getValue();
+        if (proveedor == null) {
+            ClaseUtil.mostrarNotificacion("Seleccione primero el suplidor.", NotificationVariant.LUMO_WARNING);
+            cbSuplidor.focus();
+            return;
+        }
+        List<SugeridoCompraDTO> sugeridos = ordenCompraService.sugerido(proveedor.getCodigo());
+        if (sugeridos.isEmpty()) {
+            ClaseUtil.mostrarNotificacion("Ningún artículo de " + proveedor.getNombre()
+                    + " está en su mínimo (o no tienen mínimo configurado).", NotificationVariant.LUMO_CONTRAST);
+            return;
+        }
+
+        Grid<SugeridoCompraDTO> grid = new Grid<>();
+        grid.setSelectionMode(Grid.SelectionMode.MULTI);
+        grid.addThemeVariants(GridVariant.LUMO_COMPACT, GridVariant.LUMO_ROW_STRIPES);
+        grid.addColumn(s -> s.articulo().getDescripcion()).setHeader("Artículo").setFlexGrow(3);
+        grid.addColumn(s -> CANTIDAD.format(s.existencia())).setHeader("Existencia").setAutoWidth(true);
+        grid.addColumn(s -> CANTIDAD.format(s.minimo())).setHeader("Mín.").setAutoWidth(true);
+        grid.addColumn(s -> CANTIDAD.format(s.maximo())).setHeader("Máx.").setAutoWidth(true);
+        grid.addColumn(s -> s.transito().signum() > 0 ? CANTIDAD.format(s.transito()) : "—")
+                .setHeader("En camino").setAutoWidth(true)
+                .setTooltipGenerator(s -> "Pendiente por recibir en otras órdenes");
+        grid.addColumn(s -> s.empaque().getUnidadEmpaque() != null
+                ? s.empaque().getUnidadEmpaque().getDescripcion() + " ×" + CANTIDAD.format(CompraUi.factor(s.empaque()))
+                : "-").setHeader("Presentación").setAutoWidth(true);
+        grid.addColumn(s -> CANTIDAD.format(s.cantidad())).setHeader("Pedir").setAutoWidth(true);
+        grid.setItems(sugeridos);
+        sugeridos.forEach(grid::select);
+        grid.setHeight("50vh");
+
+        Dialog dlg = new Dialog();
+        dlg.setHeaderTitle("Sugerido de compra · " + proveedor.getNombre());
+        dlg.setWidth("min(900px, 95vw)");
+        Paragraph nota = new Paragraph("Artículos que este suplidor entrega y que están en su mínimo o por debajo. "
+                + "La cantidad lleva la existencia al máximo; luego puede ajustarla en la orden.");
+        nota.getStyle().set("color", "var(--lumo-secondary-text-color)").set("margin-top", "0");
+        dlg.add(nota, grid);
+
+        Button agregar = new Button("Agregar seleccionados", VaadinIcon.PLUS.create(), e -> {
+            int agregados = 0;
+            int yaEstaban = 0;
+            for (SugeridoCompraDTO s : grid.getSelectedItems()) {
+                if (lineaDe(s.articulo(), s.empaque()) != null) {
+                    yaEstaban++;
+                } else {
+                    agregarLinea(s.articulo(), s.empaque(), s.cantidad());
+                    agregados++;
+                }
+            }
+            dlg.close();
+            ClaseUtil.mostrarNotificacion(agregados + (agregados == 1 ? " artículo agregado" : " artículos agregados")
+                    + (yaEstaban > 0 ? "; " + yaEstaban + " ya estaba" + (yaEstaban == 1 ? "" : "n") + " en la orden" : "")
+                    + ".", NotificationVariant.LUMO_SUCCESS);
+        });
+        agregar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        grid.addSelectionListener(e -> agregar.setEnabled(!e.getAllSelectedItems().isEmpty()));
+        dlg.getFooter().add(new Button("Cancelar", e -> dlg.close()), agregar);
+        dlg.open();
+    }
+
+    /** La línea de esa presentación en la orden, o null. */
+    private DetalleOrdendeDeCompra lineaDe(Articulo articulo, ArticuloEmpaque empaque) {
+        return detalles.stream().filter(d -> d.getArticulo() != null
+                && Objects.equals(d.getArticulo().getCodigo(), articulo.getCodigo())
+                && d.getArticuloEmpaque() != null
+                && Objects.equals(d.getArticuloEmpaque().getCodigo(), empaque.getCodigo()))
+                .findFirst().orElse(null);
     }
 
     /** Costo que tiene hoy la presentación de la línea (null si nunca se compró). */
@@ -420,7 +559,9 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
         Dialog dlg = new Dialog();
         dlg.setHeaderTitle("Orden sin guardar");
         dlg.setWidth("min(480px, 95vw)");
-        dlg.add(new Paragraph("La orden tiene " + n + (n == 1 ? " artículo" : " artículos")
+        dlg.add(new Paragraph(codigoEditando != null
+                ? "Si sale sin guardar, se pierden los cambios hechos a la orden " + txtNumero.getValue() + "."
+                : "La orden tiene " + n + (n == 1 ? " artículo" : " artículos")
                 + " sin guardar. Si sale se perderá" + (n == 1 ? "." : "n.")));
         Button quedarse = new Button("Seguir aquí", e -> dlg.close());
         quedarse.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -493,6 +634,14 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
             // Copia: la lista de la pantalla se limpia después de guardar
             ordenCompra.setDetalleOrdendeDeCompraCollection(new ArrayList<>(detalles));
 
+            if (codigoEditando != null) {
+                OrdenDeCompra actualizada = ordenCompraService.actualizar(codigoEditando, ordenCompra);
+                ClaseUtil.mostrarNotificacion("Orden de compra " + actualizada.getNumero() + " actualizada.",
+                        NotificationVariant.LUMO_SUCCESS);
+                detalles.clear(); // ya guardada: salir sin el aviso de «sin guardar»
+                getUI().ifPresent(ui -> ui.navigate(ConsultaOrdenesDeCompraView.class));
+                return;
+            }
             OrdenDeCompra guardada = ordenCompraService.guardar(ordenCompra);
 
             ClaseUtil.mostrarNotificacion("Orden de compra " + guardada.getNumero() + " guardada.",

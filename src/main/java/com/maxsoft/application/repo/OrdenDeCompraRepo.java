@@ -81,7 +81,30 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
     @Query("SELECT o FROM OrdenDeCompra o WHERE o.codigo = :codigo")
     Optional<OrdenDeCompra> bloquear(@org.springframework.data.repository.query.Param("codigo") Integer codigo);
 
-    String strDet1 = "  SELECT * FROM  detalle_ordende_de_compra  where orden_de_compra=:oc ";
+    /**
+     * [artículo, presentación] que el suplidor ha entregado (recepciones no
+     * anuladas) o se le han pedido (órdenes no anuladas), lo más reciente primero.
+     */
+    @Query(value = "SELECT x.articulo, x.articulo_empaque FROM ("
+            + " SELECT d.articulo, d.articulo_empaque, r.fecha AS f, 1 AS origen, d.codigo AS c"
+            + " FROM detalle_recepcion_mercancia d JOIN recepcion_mercancia r ON r.codigo = d.recepcion_mercancia"
+            + " WHERE r.proveedor = :proveedor AND COALESCE(r.estado_documento, 0) <> 4"
+            + " UNION ALL"
+            + " SELECT d.articulo, d.articulo_empaque, o.fecha, 0, d.codigo"
+            + " FROM detalle_ordende_de_compra d JOIN orden_de_compra o ON o.codigo = d.orden_de_compra"
+            + " WHERE o.proveedor = :proveedor AND COALESCE(o.anulada, 0) = 0"
+            + ") x ORDER BY x.f DESC, x.origen DESC, x.c DESC", nativeQuery = true)
+    List<Object[]> articulosDelProveedor(@org.springframework.data.repository.query.Param("proveedor") Integer proveedor);
+
+    /** [artículo, unidades base pendientes por recibir] en órdenes abiertas (de cualquier suplidor). */
+    @Query(value = "SELECT d.articulo, SUM(GREATEST(COALESCE(d.pendiente, d.cantidad - COALESCE(d.cantidad_recibida, 0)), 0)"
+            + " * COALESCE(NULLIF(d.factor_conversion, 0), 1))"
+            + " FROM detalle_ordende_de_compra d JOIN orden_de_compra o ON o.codigo = d.orden_de_compra"
+            + " WHERE COALESCE(o.anulada, 0) = 0 AND o.estado IN ('PENDIENTE', 'PARCIAL')"
+            + " GROUP BY d.articulo", nativeQuery = true)
+    List<Object[]> enTransito();
+
+    String strDet1 ="  SELECT * FROM  detalle_ordende_de_compra  where orden_de_compra=:oc ";
     @Query(value = strDet1, nativeQuery = true)
     public List<DetalleOrdendeDeCompra> getDetalle(int oc);
 
