@@ -28,6 +28,29 @@ class TurnoVencidoTest {
     }
 
     @Test
+    void elAvisoVaDeLaHoraDeAvisoALaDeCorte() {
+        // Aviso 22, corte 4: de 10 p.m. a 3:59 a.m.
+        assertFalse(CajaService.esHoraDeAviso(LocalDateTime.of(2026, 12, 18, 21, 59), 22, 4));
+        assertTrue(CajaService.esHoraDeAviso(LocalDateTime.of(2026, 12, 18, 22, 0), 22, 4));
+        assertTrue(CajaService.esHoraDeAviso(LocalDateTime.of(2026, 12, 19, 3, 30), 22, 4));
+        assertFalse(CajaService.esHoraDeAviso(LocalDateTime.of(2026, 12, 19, 4, 0), 22, 4));
+        // Sin pasar la medianoche: aviso 20, corte 23
+        assertTrue(CajaService.esHoraDeAviso(LocalDateTime.of(2026, 12, 18, 21, 0), 20, 23));
+        assertFalse(CajaService.esHoraDeAviso(LocalDateTime.of(2026, 12, 18, 23, 30), 20, 23));
+        assertFalse(CajaService.esHoraDeAviso(LocalDateTime.of(2026, 12, 18, 12, 0), 4, 4));
+    }
+
+    @Test
+    void tiempoAbiertaLegible() {
+        LocalDateTime a = LocalDateTime.of(2026, 12, 18, 9, 47);
+        assertEquals("45 min", CajaService.tiempoAbierta(a, a.plusMinutes(45)));
+        assertEquals("3 h 20 min", CajaService.tiempoAbierta(a, a.plusMinutes(200)));
+        assertEquals("5 h", CajaService.tiempoAbierta(a, a.plusHours(5)));
+        assertEquals("1 día 2 h", CajaService.tiempoAbierta(a, a.plusHours(26)));
+        assertEquals("4 días", CajaService.tiempoAbierta(a, a.plusDays(4)));
+    }
+
+    @Test
     void enElTurnoVencidoSoloSeLiquidaElDelivery() {
         assertTrue(CajaService.sePermiteEnTurnoVencido(CajaService.TIPO_DELIVERY));
         assertTrue(CajaService.sePermiteEnTurnoVencido(CajaService.TIPO_DELIVERY_TARJETA));

@@ -528,6 +528,14 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                     ventas.fiado()
             );
 
+            // Desde la hora de aviso: recordar que la caja diaria se cierra hoy
+            if (cajaService.tocaAvisoDeCierre(turno.get())) {
+                panelProductos.mostrarAvisoCierre("Debe cerrarse antes de las "
+                        + cajaService.vencimiento(turno.get()).format(FORMATO_HORA)
+                        + (configuracion.booleano(com.maxsoft.application.enums.Parametro.CAJA_BLOQUEAR_VENCIDA)
+                        ? " — después no se podrá vender en ella" : ""), this::abrirDialogoCierreCaja);
+            }
+
         } catch (Exception ex) {
             log.warn("No se pudo calcular el estado del turno", ex);
         }

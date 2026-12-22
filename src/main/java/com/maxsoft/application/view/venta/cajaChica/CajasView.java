@@ -73,8 +73,24 @@ public class CajasView extends VerticalLayout {
                 return "Cerrada";
             }
             return "Abierta" + (t.getCajeroApertura() != null ? " · " + t.getCajeroApertura() : "")
-                    + (t.getFechaApertura() != null ? " · desde " + t.getFechaApertura().format(F_FECHA_HORA) : "");
+                    + (t.getFechaApertura() != null ? " · desde " + t.getFechaApertura().format(F_FECHA_HORA)
+                    + " (hace " + CajaService.tiempoAbierta(t.getFechaApertura(), java.time.LocalDateTime.now())
+                    + ")" : "");
         }).setHeader("Turno").setAutoWidth(true).setFlexGrow(1);
+        // La caja diaria que quedó abierta de otro día
+        grid.addComponentColumn(c -> {
+            CajaTurno t = abiertos.get(c.getCodigo());
+            if (t == null) {
+                return new Span();
+            }
+            if (!cajaService.estaVencido(t)) {
+                return new Span("hasta " + cajaService.vencimiento(t).format(F_FECHA_HORA));
+            }
+            Span s = etiqueta("VENCIDA", "error primary");
+            s.getElement().setAttribute("title", "Debió cerrarse antes del "
+                    + cajaService.vencimiento(t).format(F_FECHA_HORA) + ". Solo se puede cerrar.");
+            return s;
+        }).setHeader("Vence").setAutoWidth(true);
         grid.addComponentColumn(c -> c.getCodigo().equals(cajaTerminal)
                 ? etiqueta("Esta computadora", "primary") : new Span()).setHeader("").setAutoWidth(true);
         grid.addThemeVariants(GridVariant.LUMO_ROW_STRIPES);

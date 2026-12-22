@@ -36,9 +36,11 @@ import org.vaadin.lineawesome.LineAwesomeIconUrl;
 @Menu(order = 2, icon = LineAwesomeIconUrl.PENCIL_RULER_SOLID)
 public class ModuloVenta extends AppLayout {
 
-    public ModuloVenta() {
+    public ModuloVenta(com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService) {
         createHeader();
         createDrawer();
+        // Al entrar a Ventas: ¿quedó alguna caja abierta de otro día?
+        com.maxsoft.application.view.venta.cajaChica.AvisoCajasVencidas.mostrarSiHay(cajaService);
     }
 
     private void createDrawer() {

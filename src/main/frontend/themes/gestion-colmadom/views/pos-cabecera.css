@@ -346,6 +346,24 @@
     color: var(--pc-rojo);
 }
 
+/* Recordar el cierre de la caja (desde la hora de aviso): ámbar, toda la fila */
+.pos-cabecera .pc-kpi-aviso {
+    grid-column: 1 / -1;
+    background: #fef3c7;
+    border-color: #f59e0b;
+    cursor: pointer;
+}
+
+.pos-cabecera .pc-kpi-aviso .pc-kpi-icono {
+    color: #fff;
+    background: #d97706;
+}
+
+.pos-cabecera .pc-kpi-aviso .pc-kpi-etiqueta,
+.pos-cabecera .pc-kpi-aviso .pc-kpi-valor {
+    color: #92400e;
+}
+
 /* Pantallas angostas: mosaicos más pequeños */
 @media (max-width: 900px) {
     .pos-cabecera .pc-kpis {

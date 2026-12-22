@@ -346,8 +346,44 @@ public interface CajaService {
                 || TIPO_ABONO_MOTORISTA.equals(tipo));
     }
 
+    /**
+     * Si a esta hora toca recordar que se cierre la caja: desde la hora de
+     * aviso hasta la de corte (puede pasar la medianoche: 22 → 4).
+     */
+    static boolean esHoraDeAviso(LocalDateTime ahora, int horaAviso, int horaCorte) {
+        int h = ahora.getHour();
+        if (horaAviso == horaCorte) {
+            return false;
+        }
+        return horaAviso < horaCorte ? h >= horaAviso && h < horaCorte : h >= horaAviso || h < horaCorte;
+    }
+
+    /** «3 h 20 min», «45 min», «2 días 5 h»: cuánto lleva abierto un turno. */
+    static String tiempoAbierta(LocalDateTime apertura, LocalDateTime ahora) {
+        long min = Math.max(0, java.time.Duration.between(apertura, ahora).toMinutes());
+        long dias = min / 1440;
+        long horas = (min % 1440) / 60;
+        long minutos = min % 60;
+        if (dias > 0) {
+            return dias + (dias == 1 ? " día" : " días") + (horas > 0 ? " " + horas + " h" : "");
+        }
+        if (horas > 0) {
+            return horas + " h" + (minutos > 0 ? " " + minutos + " min" : "");
+        }
+        return minutos + " min";
+    }
+
     /** Cuándo vence el turno (según la hora de corte de la Configuración). */
     LocalDateTime vencimiento(CajaTurno turno);
+
+    /** Turno ya cerrado, pero después de su hora de corte. */
+    boolean cerradoConAtraso(CajaTurno turno);
+
+    /** Ya es hora de recordar que se cierre este turno abierto (y aún no vence). */
+    boolean tocaAvisoDeCierre(CajaTurno turno);
+
+    /** Los turnos abiertos que ya pasaron su hora de corte (de todas las cajas). */
+    List<CajaTurno> turnosVencidos();
 
     /** El turno sigue abierto y ya pasó su hora de corte. */
     boolean estaVencido(CajaTurno turno);

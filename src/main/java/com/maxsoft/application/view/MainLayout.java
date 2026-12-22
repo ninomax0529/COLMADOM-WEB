@@ -28,11 +28,13 @@ public class MainLayout extends AppLayout {
 
     private H3 viewTitle;
 
-    public MainLayout() {
-        
+    public MainLayout(com.maxsoft.application.servicio.interfaces.venta.CajaService cajaService) {
+
         setPrimarySection(Section.DRAWER);
         addDrawerContent();
         addHeaderContent();
+        // Al entrar: ¿quedó alguna caja abierta de otro día?
+        com.maxsoft.application.view.venta.cajaChica.AvisoCajasVencidas.mostrarSiHay(cajaService);
       
       
         

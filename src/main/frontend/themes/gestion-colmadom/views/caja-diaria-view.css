@@ -147,6 +147,25 @@
     background: var(--lumo-contrast-10pct);
     color: var(--lumo-secondary-text-color);
 }
+/* Turno abierto que pasó su hora de corte / cerrado después de ella */
+.caja-diaria .cd-chip-vencida,
+.caja-diaria .cd-chip-atraso {
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: var(--lumo-font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+.caja-diaria .cd-chip-vencida {
+    background: var(--lumo-error-color);
+    color: #ffffff;
+}
+.caja-diaria .cd-chip-atraso {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+}
 .caja-diaria .cd-entra,
 .caja-diaria .cd-sale,
 .caja-diaria .cd-ref {

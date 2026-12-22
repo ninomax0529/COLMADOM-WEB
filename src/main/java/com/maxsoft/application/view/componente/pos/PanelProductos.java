@@ -858,6 +858,19 @@ public class PanelProductos extends VerticalLayout {
         }
     }
 
+    /**
+     * Franja ámbar debajo del estado: ya es hora de cerrar la caja. Tocarla
+     * abre el cierre (si se indicó cómo).
+     */
+    public void mostrarAvisoCierre(String texto, Runnable alTocar) {
+        Div aviso = kpi(VaadinIcon.CLOCK, "Recuerde cerrar la caja hoy", texto, "aviso");
+        if (alTocar != null) {
+            aviso.getElement().setAttribute("title", "Cerrar la caja ahora");
+            aviso.addClickListener(e -> alTocar.run());
+        }
+        barraEstadoTurno.add(aviso);
+    }
+
     public void mostrarCajaCerrada(String nombreCaja) {
         barraEstadoTurno.removeAll();
         Div estado = kpi(VaadinIcon.LOCK, (nombreCaja != null ? nombreCaja : "Caja") + " cerrada",

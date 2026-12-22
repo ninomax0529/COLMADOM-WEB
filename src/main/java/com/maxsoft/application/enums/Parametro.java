@@ -47,6 +47,10 @@ public enum Parametro {
             "Caja: hora de corte del día (0–23)",
             "Un turno de caja vale hasta esta hora del día siguiente a su día de trabajo. Con 4, un turno"
             + " abierto hoy debe cerrarse antes de las 4:00 a.m. de mañana (deja trabajar pasada la medianoche)."),
+    CAJA_HORA_AVISO(GrupoParametro.VENTAS, Tipo.ENTERO, "22", "0", "23",
+            "Caja: hora de recordar el cierre (0–23)",
+            "Desde esta hora, el POS muestra una franja recordando cerrar la caja antes de la hora de corte."
+            + " Con 22, el aviso sale desde las 10:00 p.m."),
     CAJA_BLOQUEAR_VENCIDA(GrupoParametro.VENTAS, Tipo.BOOLEANO, "true", null, null,
             "Caja: bloquear el turno vencido",
             "Pasada la hora de corte, el turno abierto solo permite cerrarlo (y liquidar su delivery): no se"

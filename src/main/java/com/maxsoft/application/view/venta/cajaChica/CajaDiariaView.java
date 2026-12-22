@@ -59,6 +59,8 @@ public class CajaDiariaView extends VerticalLayout {
     private final DatePicker dpDesde = new DatePicker("Desde");
     private final DatePicker dpHasta = new DatePicker("Hasta");
     private final ComboBox<com.maxsoft.application.modelo.Caja> cbCaja = new ComboBox<>("Caja");
+    private final com.vaadin.flow.component.checkbox.Checkbox chkAtraso
+            = new com.vaadin.flow.component.checkbox.Checkbox("Cerrados con atraso");
     private final Grid<CajaTurno> gridTurnos = new Grid<>(CajaTurno.class, false);
     private final Grid<FilaMovimiento> gridMovimientos = new Grid<>(FilaMovimiento.class, false);
     private final ComboBox<String> cbTipo = new ComboBox<>();
@@ -166,7 +168,11 @@ public class CajaDiariaView extends VerticalLayout {
         cbCaja.setWidth("180px");
         cbCaja.addValueChangeListener(e -> buscar());
 
-        HorizontalLayout h = new HorizontalLayout(dpDesde, dpHasta, cbCaja, btnHoy, btnBuscar, btnRefrescar, ayuda);
+        // Solo los turnos que se cerraron después de su hora de corte (y los vencidos)
+        chkAtraso.addValueChangeListener(e -> buscar());
+
+        HorizontalLayout h = new HorizontalLayout(dpDesde, dpHasta, cbCaja, chkAtraso, btnHoy, btnBuscar, btnRefrescar,
+                ayuda);
         h.setAlignItems(FlexComponent.Alignment.BASELINE);
         h.addClassName("cd-filtros");
         h.setWidthFull();
@@ -198,8 +204,25 @@ public class CajaDiariaView extends VerticalLayout {
         gridTurnos.addComponentColumn(t -> {
             Span s = new Span(esAbierta(t) ? "ABIERTA" : "CERRADA");
             s.addClassName(esAbierta(t) ? "cd-chip-abierta" : "cd-chip-cerrada");
-            return s;
-        }).setHeader("Estado").setWidth("110px").setFlexGrow(0);
+            // La caja diaria no sigue al otro día: abierta vencida / cerrada tarde
+            Span extra = null;
+            if (cajaService.estaVencido(t)) {
+                extra = new Span("VENCIDA");
+                extra.addClassName("cd-chip-vencida");
+            } else if (cajaService.cerradoConAtraso(t)) {
+                extra = new Span("CON ATRASO");
+                extra.addClassName("cd-chip-atraso");
+            }
+            if (extra == null) {
+                return s;
+            }
+            extra.getElement().setAttribute("title", "Debió cerrarse antes del "
+                    + cajaService.vencimiento(t).format(F_FECHA_HORA));
+            HorizontalLayout h = new HorizontalLayout(s, extra);
+            h.setSpacing(false);
+            h.getStyle().set("gap", "4px");
+            return h;
+        }).setHeader("Estado").setAutoWidth(true).setFlexGrow(0);
         gridTurnos.addColumn(t -> t.getFechaApertura() != null ? t.getFechaApertura().format(F_FECHA_HORA) : "")
                 .setHeader("Apertura").setAutoWidth(true);
         gridTurnos.addColumn(t -> t.getFechaCierre() != null ? t.getFechaCierre().format(F_FECHA_HORA) : "—")
@@ -257,6 +280,9 @@ public class CajaDiariaView extends VerticalLayout {
         com.maxsoft.application.modelo.Caja caja = cbCaja.getValue();
         if (caja != null) {
             turnos.removeIf(t -> t.getCaja() == null || !caja.getCodigo().equals(t.getCaja().getCodigo()));
+        }
+        if (chkAtraso.getValue()) {
+            turnos.removeIf(t -> !cajaService.cerradoConAtraso(t) && !cajaService.estaVencido(t));
         }
 
         gridTurnos.setItems(turnos);

@@ -129,6 +129,27 @@ public class CajaServiceImpl implements CajaService {
     }
 
     @Override
+    public boolean cerradoConAtraso(CajaTurno turno) {
+        LocalDateTime vence = vencimiento(turno);
+        return turno != null && !esAbierto(turno) && turno.getFechaCierre() != null && vence != null
+                && !turno.getFechaCierre().isBefore(vence);
+    }
+
+    @Override
+    public boolean tocaAvisoDeCierre(CajaTurno turno) {
+        return esAbierto(turno) && !estaVencido(turno)
+                && CajaService.esHoraDeAviso(LocalDateTime.now(),
+                        configuracion.entero(com.maxsoft.application.enums.Parametro.CAJA_HORA_AVISO),
+                        configuracion.entero(com.maxsoft.application.enums.Parametro.CAJA_HORA_CORTE));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CajaTurno> turnosVencidos() {
+        return turnosAbiertos().stream().filter(this::estaVencido).toList();
+    }
+
+    @Override
     public void exigirVigente(CajaTurno turno) {
         if (estaVencido(turno)
                 && configuracion.booleano(com.maxsoft.application.enums.Parametro.CAJA_BLOQUEAR_VENCIDA)) {
