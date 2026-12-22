@@ -50,11 +50,14 @@ class OrdenCompraPdfTest {
         var anulada = resumen("PARCIAL", "NO", true);
         assertTrue(anulada.esAnulada() && !anulada.esParcial() && !anulada.esPendiente());
         assertEquals("#7", new OrdenCompraResumenDTO(7, null, null, null, null, null, null, null, null, null,
-                null, null, null).numeroVisible());
+                null, null, null, null).numeroVisible());
+        assertTrue(!resumen("PENDIENTE", "NO", false).esReposicion());
+        assertTrue(new OrdenCompraResumenDTO(1, "OC-000001", 1, "X", new Date(), null, "PENDIENTE", "NO", false,
+                null, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, "REPOSICION").esReposicion());
     }
 
     private static OrdenCompraResumenDTO resumen(String estado, String completada, boolean anulada) {
         return new OrdenCompraResumenDTO(1, "OC-000001", 1, "X", new Date(), null, estado, completada, anulada,
-                null, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE);
+                null, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, "MANUAL");
     }
 }

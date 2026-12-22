@@ -9,7 +9,12 @@ import java.util.Date;
  */
 public record OrdenCompraResumenDTO(Integer codigo, String numero, Integer proveedorCodigo, String proveedor,
         Date fecha, Date fechaEntrega, String estado, String completada, Boolean anulada, String comentario,
-        BigDecimal subtotal, BigDecimal totalItbis, BigDecimal total) {
+        BigDecimal subtotal, BigDecimal totalItbis, BigDecimal total, String origen) {
+
+    /** Generada por la reposición (punto de reorden), no hecha a mano. */
+    public boolean esReposicion() {
+        return "REPOSICION".equalsIgnoreCase(origen);
+    }
 
     public boolean esAnulada() {
         return Boolean.TRUE.equals(anulada);

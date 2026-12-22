@@ -71,13 +71,7 @@ public final class CompraUi {
 
     /** Costo actual de la presentación: el suyo, o el del artículo por el factor (null si nunca se compró). */
     public static BigDecimal costoActual(Articulo articulo, ArticuloEmpaque empaque, BigDecimal factor) {
-        if (empaque != null && empaque.getPrecioCompra() != null && empaque.getPrecioCompra().signum() > 0) {
-            return empaque.getPrecioCompra();
-        }
-        if (articulo != null && articulo.getPrecioCompra() != null && articulo.getPrecioCompra().signum() > 0) {
-            return articulo.getPrecioCompra().multiply(factor).setScale(2, RoundingMode.HALF_UP);
-        }
-        return null;
+        return com.maxsoft.application.util.CalculoOrdenCompraUtil.costoActual(articulo, empaque, factor);
     }
 
     /**

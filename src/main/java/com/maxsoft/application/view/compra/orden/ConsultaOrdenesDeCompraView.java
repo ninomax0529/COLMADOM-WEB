@@ -76,6 +76,10 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     private final TextField txtBuscar = new TextField();
     private final ComboBox<Proveedor> cbSuplidor = new ComboBox<>("Suplidor / Proveedor");
     private final ComboBox<String> cbEstado = new ComboBox<>("Estado");
+    private final ComboBox<String> cbOrigen = new ComboBox<>("Origen");
+    static final String ORIGEN_TODOS = "TODOS";
+    static final String ORIGEN_MANUAL = "Manual";
+    static final String ORIGEN_REPOSICION = "Reposición";
     private final DatePicker dtDesde = new DatePicker("Fecha Desde");
     private final DatePicker dtHasta = new DatePicker("Fecha Hasta");
     private final Button btnFiltrar = new Button("Buscar", VaadinIcon.SEARCH.create());
@@ -166,6 +170,12 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         cbEstado.setAllowCustomValue(false);
         cbEstado.addValueChangeListener(e -> aplicarFiltroEnPantalla());
 
+        cbOrigen.setItems(ORIGEN_TODOS, ORIGEN_MANUAL, ORIGEN_REPOSICION);
+        cbOrigen.setValue(ORIGEN_TODOS);
+        cbOrigen.setAllowCustomValue(false);
+        cbOrigen.setWidth("160px");
+        cbOrigen.addValueChangeListener(e -> aplicarFiltroEnPantalla());
+
         // Rango por defecto: del primer día del mes hasta hoy
         dtDesde.setValue(LocalDate.now().withDayOfMonth(1));
         dtDesde.setClearButtonVisible(true);
@@ -182,7 +192,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     private HorizontalLayout crearBarraFiltros() {
 
         HorizontalLayout barra = new HorizontalLayout(
-                dtDesde, dtHasta, cbSuplidor, cbEstado, txtBuscar, btnFiltrar, btnLimpiar,
+                dtDesde, dtHasta, cbSuplidor, cbEstado, cbOrigen, txtBuscar, btnFiltrar, btnLimpiar,
                 EstiloConsulta.ayuda("Doble clic en una orden para ver su detalle"));
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
@@ -196,6 +206,7 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         txtBuscar.clear();
         cbSuplidor.clear();
         cbEstado.setValue("TODOS");
+        cbOrigen.setValue(ORIGEN_TODOS);
         dtDesde.setValue(LocalDate.now().withDayOfMonth(1));
         dtHasta.setValue(LocalDate.now());
         aplicarFiltros();
@@ -236,14 +247,23 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
         }
         Integer suplidor = cbSuplidor.getValue() != null ? cbSuplidor.getValue().getCodigo() : null;
         String estado = cbEstado.getValue();
+        String origen = cbOrigen.getValue();
         String term = txtBuscar.getValue() == null ? "" : txtBuscar.getValue().trim().toLowerCase();
 
         dataViewOrdenes.setFilter(o -> (suplidor == null || Objects.equals(suplidor, o.proveedorCodigo()))
                 && coincideEstado(o, estado)
+                && coincideOrigen(o, origen)
                 && (term.isEmpty() || contiene(o.numero(), term) || contiene(o.comentario(), term)
                 || contiene(o.proveedor(), term)));
 
         actualizarTotalesOrdenes();
+    }
+
+    static boolean coincideOrigen(OrdenCompraResumenDTO o, String origen) {
+        if (ORIGEN_MANUAL.equals(origen)) {
+            return !o.esReposicion();
+        }
+        return !ORIGEN_REPOSICION.equals(origen) || o.esReposicion();
     }
 
     static boolean coincideEstado(OrdenCompraResumenDTO o, String estado) {
@@ -509,9 +529,14 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     // ============================================================
     /** Muestra la orden en PDF (desde el visor se imprime o se descarga para el suplidor). */
     private void imprimir(OrdenCompraResumenDTO orden) {
+        mostrarPdf(ordenCompraService, orden.codigo(), orden.numeroVisible());
+    }
+
+    /** Visor del PDF de una orden (también lo usa la reposición al generar órdenes). */
+    public static void mostrarPdf(OrdenDeCompraService servicio, Integer codigo, String numero) {
         try {
-            byte[] pdf = ordenCompraService.pdf(orden.codigo());
-            String archivo = "orden-compra-" + orden.numeroVisible().replace("#", "") + ".pdf";
+            byte[] pdf = servicio.pdf(codigo);
+            String archivo = "orden-compra-" + numero.replace("#", "") + ".pdf";
             StreamResource recurso = new StreamResource(archivo, () -> new ByteArrayInputStream(pdf));
             recurso.setContentType("application/pdf");
 
@@ -521,15 +546,16 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
             visor.getStyle().set("border", "none");
 
             Dialog dialogo = new Dialog();
-            dialogo.setHeaderTitle("Orden de compra " + orden.numeroVisible());
+            dialogo.setHeaderTitle("Orden de compra " + numero);
             dialogo.setWidth("90vw");
             dialogo.setHeight("90vh");
             dialogo.add(visor);
             dialogo.getFooter().add(new Button("Cerrar", e -> dialogo.close()));
             dialogo.open();
         } catch (RuntimeException ex) {
-            log.error("No se pudo generar el PDF de la orden {}", orden.codigo(), ex);
-            mostrarNotificacion("No se pudo generar la orden en PDF: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+            log.error("No se pudo generar el PDF de la orden {}", codigo, ex);
+            Notification.show("No se pudo generar la orden en PDF: " + ex.getMessage(), 4000,
+                    Notification.Position.TOP_END).addThemeVariants(NotificationVariant.LUMO_ERROR);
         }
     }
 
@@ -585,15 +611,25 @@ public class ConsultaOrdenesDeCompraView extends VerticalLayout {
     // UTILIDADES
     // ============================================================
     private Span chipEstado(OrdenCompraResumenDTO o) {
+        Span estado;
         if (o.esAnulada()) {
-            return EstiloConsulta.chipAnulada();
+            estado = EstiloConsulta.chipAnulada();
+        } else if (o.esCompletada()) {
+            estado = EstiloConsulta.chip("COMPLETADA", "fv-chip-pagada");
+        } else {
+            estado = o.esParcial()
+                    ? EstiloConsulta.chip("PARCIAL", "fv-chip-credito")
+                    : EstiloConsulta.chip("PENDIENTE", "fv-chip-pendiente");
         }
-        if (o.esCompletada()) {
-            return EstiloConsulta.chip("COMPLETADA", "fv-chip-pagada");
+        if (!o.esReposicion()) {
+            return estado;
         }
-        return o.esParcial()
-                ? EstiloConsulta.chip("PARCIAL", "fv-chip-credito")
-                : EstiloConsulta.chip("PENDIENTE", "fv-chip-pendiente");
+        // Generada por punto de reorden: un segundo chip al lado del estado
+        Span auto = EstiloConsulta.chip("REPOSICIÓN", "fv-chip-contado");
+        auto.setTitle("Generada automáticamente por punto de reorden");
+        Span ambos = new Span(estado, auto);
+        ambos.getStyle().set("display", "inline-flex").set("gap", "var(--lumo-space-xs)");
+        return ambos;
     }
 
     private static String moneda(BigDecimal valor) {

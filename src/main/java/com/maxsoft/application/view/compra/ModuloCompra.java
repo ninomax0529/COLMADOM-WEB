@@ -55,11 +55,15 @@ public class ModuloCompra extends AppLayout {
         RouterLink linkDevolucion = createLink(VaadinIcon.TRUCK, "Devolución a proveedor",
                 com.maxsoft.application.view.compra.devolucion.ConsultaDevolucionProveedorView.class);
 
+        RouterLink linkReposicion = createLink(VaadinIcon.CART, "Reposición",
+                com.maxsoft.application.view.compra.orden.ReposicionView.class);
+
         RouterLink linkModulo = createLink(VaadinIcon.EXIT, "Salir", ModuloPrincipal.class);
         ////
 //        // Layout vertical que contiene los enlaces del menú
-        VerticalLayout menuLayout = new VerticalLayout(      
+        VerticalLayout menuLayout = new VerticalLayout(
                 linkOrdenDeConsultaCompraView,
+                linkReposicion,
                 linkConsultaRecepcionMercanciaView,
                 linkDevolucion,
                 linkProveedorView,

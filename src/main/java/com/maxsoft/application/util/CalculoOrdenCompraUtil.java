@@ -40,6 +40,28 @@ public final class CalculoOrdenCompraUtil {
         d.setTotal(sub.add(itbis));
     }
 
+    /**
+     * Costo actual de una presentación: el suyo, o el del artículo por el
+     * factor (null si nunca se compró).
+     */
+    public static BigDecimal costoActual(com.maxsoft.application.modelo.Articulo articulo,
+            com.maxsoft.application.modelo.ArticuloEmpaque empaque, BigDecimal factor) {
+        if (empaque != null && empaque.getPrecioCompra() != null && empaque.getPrecioCompra().signum() > 0) {
+            return empaque.getPrecioCompra();
+        }
+        if (articulo != null && articulo.getPrecioCompra() != null && articulo.getPrecioCompra().signum() > 0) {
+            BigDecimal f = factor != null && factor.signum() > 0 ? factor : BigDecimal.ONE;
+            return articulo.getPrecioCompra().multiply(f).setScale(2, RoundingMode.HALF_UP);
+        }
+        return null;
+    }
+
+    /** Días de entrega del suplidor si los tiene; si no, los generales. */
+    public static int diasEntrega(com.maxsoft.application.modelo.Proveedor proveedor, int general) {
+        Integer d = proveedor != null ? proveedor.getDiasEntrega() : null;
+        return d != null && d >= 0 ? d : general;
+    }
+
     /** [subtotal, ITBIS, total] de las líneas. */
     public static BigDecimal[] totales(Collection<DetalleOrdendeDeCompra> lineas) {
         BigDecimal sub = BigDecimal.ZERO;

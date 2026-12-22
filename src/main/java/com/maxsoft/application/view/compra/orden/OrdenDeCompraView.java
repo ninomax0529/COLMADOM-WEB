@@ -277,8 +277,7 @@ public class OrdenDeCompraView extends VerticalLayout implements BeforeLeaveObse
 
     /** Los días del suplidor si los tiene; si no, los generales. */
     static int diasEntrega(Proveedor proveedor, int general) {
-        Integer d = proveedor != null ? proveedor.getDiasEntrega() : null;
-        return d != null && d >= 0 ? d : general;
+        return CalculoOrdenCompraUtil.diasEntrega(proveedor, general);
     }
 
     // =====================================================================

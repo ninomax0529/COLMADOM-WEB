@@ -44,7 +44,7 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
      */
     @Query("SELECT new com.maxsoft.application.dto.OrdenCompraResumenDTO(o.codigo, o.numero, p.codigo,"
             + " COALESCE(p.nombre, o.nombreProveedor), o.fecha, o.fechaDeEntrega, o.estado, o.completada,"
-            + " o.anulada, o.comentario, o.subtotal, o.totalItbis, o.total)"
+            + " o.anulada, o.comentario, o.subtotal, o.totalItbis, o.total, o.origen)"
             + " FROM OrdenDeCompra o LEFT JOIN o.proveedor p"
             + " WHERE (:desde IS NULL OR o.fecha >= :desde) AND (:hasta IS NULL OR o.fecha < :hasta)"
             + " ORDER BY o.fecha DESC, o.codigo DESC")
@@ -106,6 +106,28 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
             + " WHERE COALESCE(o.anulada, 0) = 0 AND o.estado IN ('PENDIENTE', 'PARCIAL')"
             + " GROUP BY d.articulo", nativeQuery = true)
     List<Object[]> enTransito();
+
+    /** Artículos que se reponen: habilitados, de inventario y con mínimo (punto de reorden). */
+    @Query(value = "SELECT a.codigo FROM articulo a WHERE COALESCE(a.habilitado, 1) = 1"
+            + " AND COALESCE(a.inventariable, 1) = 1 AND a.minimo > 0", nativeQuery = true)
+    List<Integer> articulosConMinimo();
+
+    /**
+     * [artículo, suplidor, presentación] de las recepciones (no anuladas) y
+     * órdenes (no anuladas) de esos artículos, de cualquier suplidor, lo más
+     * reciente primero (a igual fecha, la recepción antes que la orden).
+     */
+    @Query(value = "SELECT x.articulo, x.proveedor, x.articulo_empaque FROM ("
+            + " SELECT d.articulo, r.proveedor, d.articulo_empaque, r.fecha AS f, 1 AS origen, d.codigo AS c"
+            + " FROM detalle_recepcion_mercancia d JOIN recepcion_mercancia r ON r.codigo = d.recepcion_mercancia"
+            + " WHERE d.articulo IN (:articulos) AND COALESCE(r.estado_documento, 0) <> 4"
+            + " UNION ALL"
+            + " SELECT d.articulo, o.proveedor, d.articulo_empaque, o.fecha, 0, d.codigo"
+            + " FROM detalle_ordende_de_compra d JOIN orden_de_compra o ON o.codigo = d.orden_de_compra"
+            + " WHERE d.articulo IN (:articulos) AND COALESCE(o.anulada, 0) = 0"
+            + ") x WHERE x.proveedor IS NOT NULL ORDER BY x.f DESC, x.origen DESC, x.c DESC", nativeQuery = true)
+    List<Object[]> comprasDe(@org.springframework.data.repository.query.Param("articulos")
+            java.util.Collection<Integer> articulos);
 
     /** El código más alto usado (0 si no hay órdenes): para mostrar el número que tocará. */
     @Query("SELECT COALESCE(MAX(o.codigo), 0) FROM OrdenDeCompra o")

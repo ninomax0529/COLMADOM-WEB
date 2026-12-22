@@ -49,6 +49,12 @@ public class OrdenDeCompra implements Serializable {
     @Size(max = 255)
     @Column(name = "comentario")
     private String comentario;
+    /** MANUAL (pantalla de la orden) o REPOSICION (generada por punto de reorden). */
+    @Column(name = "origen", length = 12, nullable = false)
+    private String origen = ORIGEN_MANUAL;
+
+    public static final String ORIGEN_MANUAL = "MANUAL";
+    public static final String ORIGEN_REPOSICION = "REPOSICION";
     @Size(max = 10)
     @Column(name = "estado")
     private String estado;
@@ -449,6 +455,14 @@ public class OrdenDeCompra implements Serializable {
 
     public String getComentario() {
         return comentario;
+    }
+
+    public String getOrigen() {
+        return origen;
+    }
+
+    public void setOrigen(String origen) {
+        this.origen = origen;
     }
 
     public void setComentario(String comentario) {
