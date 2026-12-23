@@ -26,6 +26,18 @@ public interface ProveedorRepo extends JpaRepository<Proveedor, Integer> {
             + " AND (:codigo IS NULL OR codigo <> :codigo)", nativeQuery = true)
     long contarOtrosConRnc(@Param("rnc") String rnc, @Param("codigo") Integer codigo);
 
+    /** [proveedor, artículos distintos que suple] (lista de suplidores + proveedor principal). */
+    @Query(value = "SELECT x.proveedor, COUNT(DISTINCT x.articulo) FROM ("
+            + " SELECT proveedor, articulo FROM articulo_proveedor"
+            + " UNION SELECT proveedor_principal, codigo FROM articulo WHERE proveedor_principal IS NOT NULL"
+            + ") x GROUP BY x.proveedor", nativeQuery = true)
+    List<Object[]> articulosPorProveedor();
+
+    /** [proveedor, total pendiente de pagar] de las facturas de compra no anuladas. */
+    @Query(value = "SELECT proveedor, SUM(GREATEST(COALESCE(total_pendiente, 0), 0)) FROM factura_de_compra"
+            + " WHERE anulada = false AND proveedor IS NOT NULL GROUP BY proveedor", nativeQuery = true)
+    List<Object[]> deudaPorProveedor();
+
     List<Proveedor> findByNombre(String nombre);
 
     @Query("SELECT s FROM Proveedor s " +

@@ -35,6 +35,22 @@ class ProveedorValidacionTest {
     }
 
     @Test
+    void laBusquedaMiraNombreRncTelefonoYContacto() {
+        Proveedor p = proveedor("Comserva, SRL", "109011002");
+        p.setCodigo(7);
+        p.setTelefono("(809) 572-1234");
+        p.setContacto("Luis Peña");
+        assertTrue(ProveedorService.coincide(p, null));
+        assertTrue(ProveedorService.coincide(p, "comser"));
+        assertTrue(ProveedorService.coincide(p, "1-09-011"));
+        assertTrue(ProveedorService.coincide(p, "809-572"));
+        assertTrue(ProveedorService.coincide(p, "peña"));
+        assertTrue(ProveedorService.coincide(p, "7"));
+        assertTrue(!ProveedorService.coincide(p, "teofilo"));
+        assertTrue(!ProveedorService.coincide(p, "-"));
+    }
+
+    @Test
     void datosInvalidos() {
         assertTrue(ProveedorService.problema(proveedor("  ", null)).contains("nombre"));
         assertTrue(ProveedorService.problema(proveedor("X", "n/a")).contains("RNC"));

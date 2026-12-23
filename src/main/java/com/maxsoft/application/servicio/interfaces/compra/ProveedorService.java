@@ -27,6 +27,40 @@ public interface ProveedorService {
     /** Tipos de suplidor (Formal, Informal…). */
     List<com.maxsoft.application.modelo.TipoSuplidor> tiposSuplidor();
 
+    /** Cuántos artículos suple y cuánto se le debe. */
+    record Resumen(long articulos, java.math.BigDecimal debe) {
+
+        public static final Resumen VACIO = new Resumen(0, java.math.BigDecimal.ZERO);
+    }
+
+    /** Resumen de cada suplidor por código (los que no aparecen: {@link Resumen#VACIO}). */
+    java.util.Map<Integer, Resumen> resumen();
+
+    /** Habilita o deshabilita un suplidor sin pasar por el formulario. */
+    void cambiarHabilitado(Integer codigo, boolean habilitado);
+
+    /** Texto que se busca en la lista: nombre, RNC (sin guiones), teléfonos y contacto. */
+    static boolean coincide(Proveedor p, String texto) {
+        if (texto == null || texto.isBlank()) {
+            return true;
+        }
+        String t = texto.trim().toLowerCase();
+        String sinGuiones = t.replace("-", "").replace(" ", "");
+        return contiene(p.getNombre(), t) || contiene(p.getContacto(), t)
+                || (!sinGuiones.isEmpty() && (contiene(normalizarRnc(p.getRnc()), sinGuiones)
+                || contiene(soloDigitos(p.getTelefono()), sinGuiones)
+                || contiene(soloDigitos(p.getCelular()), sinGuiones)))
+                || (p.getCodigo() != null && String.valueOf(p.getCodigo()).equals(t));
+    }
+
+    private static boolean contiene(String campo, String t) {
+        return campo != null && campo.toLowerCase().contains(t);
+    }
+
+    private static String soloDigitos(String s) {
+        return s == null ? null : s.replaceAll("[^0-9]", "");
+    }
+
     /** El RNC o la cédula sin guiones ni espacios; null si está vacío. */
     static String normalizarRnc(String rnc) {
         if (rnc == null) {

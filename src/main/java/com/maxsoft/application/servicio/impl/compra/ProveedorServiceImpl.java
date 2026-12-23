@@ -86,6 +86,36 @@ public class ProveedorServiceImpl implements ProveedorService {
         return tipoSuplidorRepo.findAllByOrderByCodigoAsc();
     }
 
+    @Override
+    public java.util.Map<Integer, Resumen> resumen() {
+        java.util.Map<Integer, Long> articulos = new java.util.HashMap<>();
+        for (Object[] f : repo.articulosPorProveedor()) {
+            articulos.put(((Number) f[0]).intValue(), ((Number) f[1]).longValue());
+        }
+        java.util.Map<Integer, java.math.BigDecimal> deuda = new java.util.HashMap<>();
+        for (Object[] f : repo.deudaPorProveedor()) {
+            deuda.put(((Number) f[0]).intValue(), new java.math.BigDecimal(f[1].toString()));
+        }
+        java.util.Map<Integer, Resumen> r = new java.util.HashMap<>();
+        java.util.Set<Integer> codigos = new java.util.HashSet<>(articulos.keySet());
+        codigos.addAll(deuda.keySet());
+        for (Integer c : codigos) {
+            r.put(c, new Resumen(articulos.getOrDefault(c, 0L), deuda.getOrDefault(c, java.math.BigDecimal.ZERO)));
+        }
+        return r;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void cambiarHabilitado(Integer codigo, boolean habilitado) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES);
+        Proveedor p = repo.findById(codigo)
+                .orElseThrow(() -> new IllegalArgumentException("El suplidor " + codigo + " no existe."));
+        p.setHabilitado(habilitado);
+        p.setFechaActualizacion(new java.util.Date());
+        repo.save(p);
+    }
+
     @Autowired
     com.maxsoft.application.repo.PlazoRepo plazoRepo;
 
