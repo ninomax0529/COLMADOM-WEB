@@ -84,7 +84,17 @@ public class RegistroClienteView extends VerticalLayout implements HasUrlParamet
                 .set("font-size", "var(--lumo-font-size-s)");
         tituloHistorial.getStyle().set("margin", "var(--lumo-space-m) 0 0 0");
 
-        add(botonera, titulo, datosRegistro, crearFormulario(), tituloHistorial, crearHistorial());
+        // Botones anclados arriba: solo el contenido hace scroll
+        VerticalLayout contenido = new VerticalLayout(titulo, datosRegistro, crearFormulario(),
+                tituloHistorial, crearHistorial());
+        contenido.setPadding(false);
+        com.vaadin.flow.component.orderedlayout.Scroller scroller
+                = new com.vaadin.flow.component.orderedlayout.Scroller(contenido);
+        scroller.setScrollDirection(com.vaadin.flow.component.orderedlayout.Scroller.ScrollDirection.VERTICAL);
+        scroller.setWidthFull();
+        setSizeFull();
+        add(botonera, scroller);
+        setFlexGrow(1, scroller);
 
         botonera.getGuardar().addClickListener(e -> guardar());
         botonera.getCancelar().addClickListener(e -> UI.getCurrent().navigate(ClienteView.class));

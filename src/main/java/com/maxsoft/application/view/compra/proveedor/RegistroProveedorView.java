@@ -73,7 +73,16 @@ public class RegistroProveedorView extends VerticalLayout implements HasUrlParam
         datosRegistro.getStyle().set("color", "var(--lumo-secondary-text-color)")
                 .set("font-size", "var(--lumo-font-size-s)");
 
-        add(botonera, titulo, datosRegistro, crearFormulario());
+        // Botones anclados arriba: solo el contenido hace scroll
+        VerticalLayout contenido = new VerticalLayout(titulo, datosRegistro, crearFormulario());
+        contenido.setPadding(false);
+        com.vaadin.flow.component.orderedlayout.Scroller scroller
+                = new com.vaadin.flow.component.orderedlayout.Scroller(contenido);
+        scroller.setScrollDirection(com.vaadin.flow.component.orderedlayout.Scroller.ScrollDirection.VERTICAL);
+        scroller.setWidthFull();
+        setSizeFull();
+        add(botonera, scroller);
+        setFlexGrow(1, scroller);
 
         botonera.getGuardar().addClickListener(e -> guardar());
         botonera.getCancelar().addClickListener(e -> UI.getCurrent().navigate(ProveedorView.class));
