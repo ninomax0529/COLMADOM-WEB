@@ -116,7 +116,10 @@ public class ConfiguracionView extends VerticalLayout {
         for (GrupoParametro g : GrupoParametro.values()) {
             tabs.add(EstiloConsulta.etiquetaTab(icono(g), g.getDescripcion()), crearSeccion(g));
         }
-        tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.TIME_BACKWARD, "Historial"), crearHistorial());
+        com.vaadin.flow.component.tabs.Tab tabHistorial
+                = tabs.add(EstiloConsulta.etiquetaTab(VaadinIcon.TIME_BACKWARD, "Historial"), crearHistorial());
+        // Solo la sección se desplaza: la barra de Guardar queda anclada abajo
+        tabs.getStyle().set("min-height", "0");
         // Arranca en la primera sección que ya tiene parámetros
         for (int i = 0; i < GrupoParametro.values().length; i++) {
             if (!Parametro.delGrupo(GrupoParametro.values()[i]).isEmpty()) {
@@ -131,6 +134,14 @@ public class ConfiguracionView extends VerticalLayout {
         estado.getStyle().set("color", "var(--lumo-secondary-text-color)");
         HorizontalLayout barra = new HorizontalLayout(btnGuardar, btnDescartar, estado);
         barra.setAlignItems(FlexComponent.Alignment.CENTER);
+        barra.setWidthFull();
+        barra.getStyle().set("flex-shrink", "0")
+                .set("padding", "var(--lumo-space-s) var(--lumo-space-m)")
+                .set("border-top", "1px solid var(--lumo-contrast-10pct)")
+                .set("background", "var(--lumo-base-color)")
+                .set("box-shadow", "0 -2px 6px var(--lumo-shade-5pct)");
+        // En el Historial no hay nada que guardar
+        tabs.addSelectedChangeListener(e -> barra.setVisible(e.getSelectedTab() != tabHistorial));
 
         add(titulo, sub, tabs, barra);
         setFlexGrow(1, tabs);
@@ -146,14 +157,18 @@ public class ConfiguracionView extends VerticalLayout {
         VerticalLayout v = new VerticalLayout();
         v.setPadding(true);
         v.setSpacing(true);
-        v.getStyle().set("overflow-y", "auto");
+        // La sección se desplaza dentro de su pestaña; los botones no se mueven
+        com.vaadin.flow.component.orderedlayout.Scroller scroller
+                = new com.vaadin.flow.component.orderedlayout.Scroller(v);
+        scroller.setSizeFull();
+        scroller.setScrollDirection(com.vaadin.flow.component.orderedlayout.Scroller.ScrollDirection.VERTICAL);
 
         if (Parametro.delGrupo(g).isEmpty()) {
             Paragraph p = new Paragraph("Esta sección se completa en la fase " + g.getFase()
                     + " del plan de configuración.");
             p.getStyle().set("color", "var(--lumo-secondary-text-color)");
             v.add(p);
-            return v;
+            return scroller;
         }
         if (g == GrupoParametro.EMPRESA) {
             v.add(crearTarjetaEmpresa());
@@ -176,7 +191,7 @@ public class ConfiguracionView extends VerticalLayout {
             campos.put(p, c);
             v.add(c.tarjeta);
         }
-        return v;
+        return scroller;
     }
 
     /** Datos del negocio (tabla empresa): salen en el encabezado de tickets, facturas y reportes. */
