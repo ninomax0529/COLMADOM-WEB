@@ -12,7 +12,6 @@ import com.maxsoft.application.view.componente.ToolBarBotonera;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
-import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.grid.ColumnTextAlign;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.dataview.GridListDataView;
@@ -197,16 +196,10 @@ public class ProveedorView extends VerticalLayout {
             aplicarEstado(p, true);
             return;
         }
-        ConfirmDialog d = new ConfirmDialog();
-        d.setHeader("Deshabilitar suplidor");
-        d.setText("«" + p.getNombre() + "» dejará de proponerse en la reposición y en las órdenes de compra."
-                + " Sus facturas y su historial se conservan. ¿Deshabilitarlo?");
-        d.setCancelable(true);
-        d.setCancelText("Cancelar");
-        d.setConfirmText("Deshabilitar");
-        d.setConfirmButtonTheme("error primary");
-        d.addConfirmListener(e -> aplicarEstado(p, false));
-        d.open();
+        ClaseUtil.confirmar("¿Deshabilitar a " + p.getNombre() + "?",
+                "Dejará de proponerse en la reposición y en las órdenes de compra."
+                + " Sus facturas y su historial se conservan.",
+                "Deshabilitar", true, () -> aplicarEstado(p, false));
     }
 
     private void aplicarEstado(Proveedor p, boolean habilitar) {

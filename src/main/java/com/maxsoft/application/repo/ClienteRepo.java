@@ -31,6 +31,11 @@ public interface ClienteRepo extends JpaRepository<Cliente, Integer>{
     @Query(value = "SELECT limite_credito FROM cliente WHERE codigo = :cliente", nativeQuery = true)
     BigDecimal leerLimiteCredito(@Param("cliente") Integer cliente);
 
+    /** [cliente, fecha y hora de su última factura no anulada]. */
+    @Query(value = "SELECT cliente, MAX(fecha_creacion) FROM factura_de_venta"
+            + " WHERE anulada = false AND cliente IS NOT NULL GROUP BY cliente", nativeQuery = true)
+    java.util.List<Object[]> ultimasCompras();
+
     /** Nombre como está en la BD (para no dejar renombrar a PUBLICO GENERAL). */
     @Query(value = "SELECT nombre FROM cliente WHERE codigo = :cliente", nativeQuery = true)
     String leerNombre(@Param("cliente") Integer cliente);

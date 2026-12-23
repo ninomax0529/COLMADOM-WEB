@@ -43,6 +43,39 @@ public interface ClienteService {
     /** El cliente como está en la BD (con su balance al día). */
     java.util.Optional<Cliente> buscarPorCodigo(Integer codigo);
 
+    /** Fecha de la última compra (factura no anulada) de cada cliente, por código. */
+    java.util.Map<Integer, java.util.Date> ultimasCompras();
+
+    /** Habilita o deshabilita un cliente sin pasar por el formulario (PUBLICO GENERAL no se deshabilita). */
+    void cambiarHabilitado(Integer codigo, boolean habilitado);
+
+    /** Texto que se busca en la lista: nombre, apodo, cédula (sin guiones), celular o código. */
+    static boolean coincide(Cliente c, String texto) {
+        if (texto == null || texto.isBlank()) {
+            return true;
+        }
+        String t = texto.trim().toLowerCase();
+        String digitos = t.replaceAll("[^0-9]", "");
+        return contiene(c.getNombre(), t) || contiene(c.getApodo(), t)
+                || (!digitos.isEmpty() && digitos.length() == t.replaceAll("[\\s-]", "").length()
+                && (contiene(normalizarCedula(c.getCedula()), digitos)
+                || contiene(c.getCelular() != null ? c.getCelular().replaceAll("[^0-9]", "") : null, digitos)
+                || (c.getCodigo() != null && String.valueOf(c.getCodigo()).equals(digitos))));
+    }
+
+    private static boolean contiene(String campo, String t) {
+        return campo != null && campo.toLowerCase().contains(t);
+    }
+
+    /** Lo que todavía se le puede fiar; null si no tiene límite. */
+    static java.math.BigDecimal disponible(Cliente c) {
+        if (c.getLimiteCredito() == null) {
+            return null;
+        }
+        java.math.BigDecimal balance = c.getBalance() != null ? c.getBalance() : java.math.BigDecimal.ZERO;
+        return c.getLimiteCredito().subtract(balance).max(java.math.BigDecimal.ZERO);
+    }
+
     /** Nombre en mayúsculas, sin espacios de más; null si está vacío. */
     static String normalizarNombre(String nombre) {
         if (nombre == null || nombre.isBlank()) {

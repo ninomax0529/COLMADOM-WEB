@@ -40,7 +40,8 @@ import java.util.List;
 @jakarta.annotation.security.PermitAll
 @Route(value = "cxc/estadoCuenta")
 @PageTitle("Estado de Cuenta")
-public class EstadoDeCuentaView extends VerticalLayout {
+public class EstadoDeCuentaView extends VerticalLayout
+        implements com.vaadin.flow.router.HasUrlParameter<String> {
 
     private final CuentaPorCobrarService cuentaPorCobrarService;
     private final ClienteService clienteService;
@@ -187,6 +188,20 @@ public class EstadoDeCuentaView extends VerticalLayout {
         gridHistorial.addColumn(HistorialLimiteCredito::getMotivo).setHeader("Motivo").setFlexGrow(1);
         gridHistorial.addColumn(HistorialLimiteCredito::getUsuario).setHeader("Usuario").setAutoWidth(true);
         gridHistorial.setSizeFull();
+    }
+
+    /** cxc/estadoCuenta/{código}: abre con ese cliente elegido (desde la lista de clientes). */
+    @Override
+    public void setParameter(com.vaadin.flow.router.BeforeEvent event,
+            @com.vaadin.flow.router.OptionalParameter String parametro) {
+        if (parametro == null || !parametro.matches("\\d+")) {
+            return;
+        }
+        Integer codigo = Integer.valueOf(parametro);
+        cbCliente.getListDataView().getItems()
+                .filter(c -> codigo.equals(c.getCodigo()))
+                .findFirst()
+                .ifPresent(cbCliente::setValue);
     }
 
     private void cargar(Cliente cliente) {

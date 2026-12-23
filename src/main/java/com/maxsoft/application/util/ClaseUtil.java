@@ -355,6 +355,40 @@ public class ClaseUtil {
         ok.focus();
     }
 
+    /**
+     * "¿Está seguro?" con el estilo de los diálogos de caja: título, texto,
+     * Cancelar y el botón de la acción (rojo si {@code peligro}). Solo al
+     * pulsar ese botón se ejecuta {@code alConfirmar}.
+     */
+    public static void confirmar(String titulo, String texto, String textoBoton, boolean peligro,
+            Runnable alConfirmar) {
+        com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog();
+        dialog.addClassName("dc-dialogo");
+        dialog.setHeaderTitle(titulo);
+        dialog.setWidth("460px");
+        dialog.setMaxWidth("95vw");
+        dialog.setCloseOnOutsideClick(false);
+
+        com.vaadin.flow.component.html.Span cuerpo = new com.vaadin.flow.component.html.Span(texto);
+        cuerpo.getStyle().set("font-size", "1rem").set("line-height", "1.45");
+        dialog.add(cuerpo);
+
+        com.vaadin.flow.component.button.Button cancelar = new com.vaadin.flow.component.button.Button(
+                "Cancelar", e -> dialog.close());
+        com.vaadin.flow.component.button.Button ok = new com.vaadin.flow.component.button.Button(
+                textoBoton, e -> {
+                    dialog.close();
+                    alConfirmar.run();
+                });
+        ok.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_PRIMARY);
+        if (peligro) {
+            ok.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_ERROR);
+        }
+        dialog.getFooter().add(cancelar, ok);
+        dialog.open();
+        cancelar.focus(); // Enter por error no confirma
+    }
+
     public static void mostrarNotificacion(String mensaje, NotificationVariant variante) {
         if (MensajeDetallado.esMensaje(mensaje)) {
             mostrarMensajeDetallado(mensaje);

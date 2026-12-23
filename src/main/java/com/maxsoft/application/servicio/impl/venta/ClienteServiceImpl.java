@@ -163,6 +163,35 @@ public class ClienteServiceImpl implements ClienteService {
     }
 
     @Override
+    public java.util.Map<Integer, java.util.Date> ultimasCompras() {
+        java.util.Map<Integer, java.util.Date> r = new java.util.HashMap<>();
+        for (Object[] f : repo.ultimasCompras()) {
+            if (f[1] instanceof java.util.Date d) {
+                r.put(((Number) f[0]).intValue(), d);
+            } else if (f[1] instanceof java.time.LocalDateTime ldt) {
+                r.put(((Number) f[0]).intValue(), java.sql.Timestamp.valueOf(ldt));
+            }
+        }
+        return r;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void cambiarHabilitado(Integer codigo, boolean habilitado) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR);
+        Cliente c = repo.findById(codigo)
+                .orElseThrow(() -> new IllegalArgumentException("El cliente " + codigo + " no existe."));
+        if (!habilitado && c.getNombre() != null && NOMBRE_CLIENTE_GENERICO.equalsIgnoreCase(c.getNombre().trim())) {
+            throw new IllegalArgumentException(NOMBRE_CLIENTE_GENERICO
+                    + " es el cliente de las ventas de contado: no se puede deshabilitar.");
+        }
+        c.setHabilitado(habilitado);
+        c.setFechaActualizacion(new java.util.Date());
+        c.setActualizadoPor(usuarioActual.nombre(null));
+        repo.save(c);
+    }
+
+    @Override
     public List<Cliente> getLista() {
 
         return repo.findAll();

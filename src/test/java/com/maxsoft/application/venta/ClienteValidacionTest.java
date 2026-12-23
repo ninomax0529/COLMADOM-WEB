@@ -43,6 +43,33 @@ class ClienteValidacionTest {
     }
 
     @Test
+    void laBusquedaMiraNombreApodoCedulaYCelular() {
+        Cliente c = cliente("JOSEFINA ALMONTE", "034-0044420-8");
+        c.setCodigo(17);
+        c.setApodo("LA RUBIA");
+        c.setCelular("809-280-4521");
+        assertTrue(ClienteService.coincide(c, ""));
+        assertTrue(ClienteService.coincide(c, "josefina"));
+        assertTrue(ClienteService.coincide(c, "rubia"));
+        assertTrue(ClienteService.coincide(c, "0340044"));
+        assertTrue(ClienteService.coincide(c, "280-45"));
+        assertTrue(ClienteService.coincide(c, "17"));
+        assertTrue(!ClienteService.coincide(c, "ramon"));
+        assertTrue(!ClienteService.coincide(c, "-"));
+    }
+
+    @Test
+    void disponibleParaFiar() {
+        Cliente c = cliente("X", null);
+        assertNull(ClienteService.disponible(c)); // sin límite
+        c.setLimiteCredito(new BigDecimal("2000"));
+        c.setBalance(new BigDecimal("95"));
+        assertEquals(0, new BigDecimal("1905").compareTo(ClienteService.disponible(c)));
+        c.setBalance(new BigDecimal("2500"));
+        assertEquals(0, BigDecimal.ZERO.compareTo(ClienteService.disponible(c))); // excedido: nada
+    }
+
+    @Test
     void datosInvalidos() {
         assertTrue(ClienteService.problema(cliente(" ", null)).contains("nombre"));
         assertTrue(ClienteService.problema(cliente("X", "034-0044420")).contains("cédula"));
