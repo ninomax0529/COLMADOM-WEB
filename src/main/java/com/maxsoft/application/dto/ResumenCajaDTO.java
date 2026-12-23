@@ -128,6 +128,22 @@ public class ResumenCajaDTO {
         return this;
     }
 
+    /**
+     * Efectivo que volvió a la gaveta porque se anuló un pago a proveedor
+     * (recibo de egreso o factura de compra de contado). Va aparte de los
+     * pagos para que se vea en el cierre.
+     */
+    private BigDecimal anulacionesPagosProveedores = BigDecimal.ZERO;
+
+    public BigDecimal getAnulacionesPagosProveedores() {
+        return anulacionesPagosProveedores;
+    }
+
+    public ResumenCajaDTO conAnulacionesPagosProveedores(BigDecimal monto) {
+        this.anulacionesPagosProveedores = monto != null ? monto : BigDecimal.ZERO;
+        return this;
+    }
+
     /** Efectivo que debería haber físicamente en la gaveta. */
     public BigDecimal getEfectivoEsperado() {
         return fondoInicial
@@ -138,6 +154,7 @@ public class ResumenCajaDTO {
                 .add(cobrosCxc)
                 .add(pagosProveedores)
                 .add(reembolsosProveedores)
+                .add(anulacionesPagosProveedores)
                 .add(otrosMovimientos)
                 .add(avancesEfectivo);
     }

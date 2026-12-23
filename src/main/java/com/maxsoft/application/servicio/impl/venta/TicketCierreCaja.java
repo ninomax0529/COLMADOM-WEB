@@ -108,6 +108,7 @@ final class TicketCierreCaja {
         entradas = entradas.add(linea(h, "Cobros de delivery", r.getCobrosDelivery(), false));
         entradas = entradas.add(linea(h, "Abonos clientes CxC", r.getCobrosCxc(), false));
         entradas = entradas.add(linea(h, "Reembolsos proveedor", r.getReembolsosProveedores(), false));
+        entradas = entradas.add(linea(h, "Pagos proveedor anulados", r.getAnulacionesPagosProveedores(), false));
         h.append("<tr class='t'><td>Total entradas</td><td class='r'>").append(m(entradas)).append("</td></tr></table>");
 
         // ---- Salidas de efectivo ----

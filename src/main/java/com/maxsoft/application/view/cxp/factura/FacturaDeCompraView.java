@@ -101,12 +101,16 @@ public class FacturaDeCompraView extends VerticalLayout {
     private Grid.Column<DetalleFacturaDeCompra> colItbis;
     private Grid.Column<DetalleFacturaDeCompra> colTotal;
 
+    private final com.maxsoft.application.servicio.interfaces.cxp.AnulacionFacturaCompraService anulacionService;
+
     @Autowired
     public FacturaDeCompraView(FacturaDeCompraService facturaService,
-            ProveedorService proveedorService) {
+            ProveedorService proveedorService,
+            com.maxsoft.application.servicio.interfaces.cxp.AnulacionFacturaCompraService anulacionService) {
 
         this.facturaService = facturaService;
         this.proveedorService = proveedorService;
+        this.anulacionService = anulacionService;
 
         setSizeFull();
         setSpacing(false);
@@ -311,7 +315,7 @@ public class FacturaDeCompraView extends VerticalLayout {
                 (suplidor != null ? suplidor : "")
                 + (fecha != null ? "  ·  " + fecha.format(FORMATO_FECHA) : "")
                 + (factura.getNcf() != null ? "  ·  NCF " + factura.getNcf() : ""),
-                chipEstado(factura), chipCondicion(factura), botonImprimir(factura));
+                chipEstado(factura), chipCondicion(factura), botonImprimir(factura), botonAnular(factura));
 
         tarjetasDetalle.removeAll();
         tarjetasDetalle.add(
@@ -333,6 +337,120 @@ public class FacturaDeCompraView extends VerticalLayout {
         tarjetasDetalle.removeAll();
 
         actualizarTotalesDetalle();
+    }
+
+    // ---------- Anulación ----------
+    private boolean puedeAnular(FacturaDeCompra f) {
+        return !esAnulada(f) && com.maxsoft.application.seguridad.AccesoVista
+                .tienePermiso(com.maxsoft.application.enums.Permiso.CXP_ANULAR);
+    }
+
+    private Button botonAnular(FacturaDeCompra f) {
+        Button b = new Button("Anular", VaadinIcon.BAN.create(), e -> abrirAnulacion(f));
+        b.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_ERROR);
+        b.setVisible(puedeAnular(f));
+        return b;
+    }
+
+    /**
+     * Muestra lo que va a pasar (recibos, caja, notas de crédito, inventario,
+     * orden de compra, deuda) y lo que impide anular; si se puede, pide el
+     * motivo. El foco queda en Cancelar.
+     */
+    private void abrirAnulacion(FacturaDeCompra f) {
+        com.maxsoft.application.servicio.interfaces.cxp.AnulacionFacturaCompraService.Previa previa;
+        try {
+            previa = anulacionService.previa(f.getCodigo());
+        } catch (RuntimeException ex) {
+            log.error("No se pudo revisar la anulación de la factura de compra {}", f.getCodigo(), ex);
+            mostrarNotificacion("No se pudo revisar la factura: " + ex.getMessage(), NotificationVariant.LUMO_ERROR);
+            return;
+        }
+
+        com.vaadin.flow.component.dialog.Dialog dialogo = new com.vaadin.flow.component.dialog.Dialog();
+        dialogo.addClassName("dc-dialogo");
+        dialogo.setHeaderTitle("Anular factura de compra #" + f.getCodigo());
+        dialogo.setWidth("640px");
+        dialogo.setMaxWidth("95vw");
+        dialogo.setCloseOnOutsideClick(false);
+
+        Div cuerpo = new Div();
+        cuerpo.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "6px");
+        Span titulo = new Span(previa.titulo());
+        titulo.getStyle().set("font-weight", "600").set("font-size", "1.05rem");
+        cuerpo.add(titulo);
+
+        if (!previa.puedeAnular()) {
+            cuerpo.add(subtitulo("No se puede anular todavía:"));
+            previa.bloqueos().forEach(l -> cuerpo.add(fila(l, "#fdecea", "#f3c4c4", "#b3261e")));
+        }
+        cuerpo.add(subtitulo(previa.puedeAnular() ? "Al anular pasa esto:" : "Lo que haría al anular:"));
+        previa.efectos().forEach(l -> cuerpo.add(fila(l, "#fff6dc", "#ecd9a0", "#7a5d00")));
+
+        Button cancelar = new Button(previa.puedeAnular() ? "Cancelar" : "Cerrar", e -> dialogo.close());
+        if (previa.puedeAnular()) {
+            com.vaadin.flow.component.textfield.TextArea motivo = new com.vaadin.flow.component.textfield.TextArea(
+                    "Motivo de la anulación");
+            motivo.setWidthFull();
+            motivo.setMaxLength(200);
+            motivo.setRequired(true);
+            motivo.setPlaceholder("Ej.: factura duplicada, el suplidor la cambió, se registró con error...");
+            motivo.setValueChangeMode(ValueChangeMode.EAGER);
+            cuerpo.add(motivo);
+
+            Button anular = new Button("Anular factura", VaadinIcon.BAN.create());
+            anular.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
+            anular.setEnabled(false);
+            motivo.addValueChangeListener(e -> anular.setEnabled(e.getValue() != null && !e.getValue().isBlank()));
+            anular.addClickListener(e -> {
+                anular.setEnabled(false);
+                try {
+                    anulacionService.anular(f.getCodigo(), motivo.getValue(), null);
+                    dialogo.close();
+                    mostrarNotificacion("Factura de compra #" + f.getCodigo() + " anulada.",
+                            NotificationVariant.LUMO_SUCCESS);
+                    refrescarTrasAnular(f.getCodigo());
+                } catch (RuntimeException ex) {
+                    log.warn("No se pudo anular la factura de compra {}: {}", f.getCodigo(), ex.getMessage());
+                    anular.setEnabled(true);
+                    com.maxsoft.application.util.ClaseUtil.mostrarAvisoLineas("No se pudo anular",
+                            "No se cambió nada.", List.of(ex.getMessage() != null ? ex.getMessage()
+                            : ex.getClass().getSimpleName()), null, true, null);
+                }
+            });
+            dialogo.getFooter().add(cancelar, anular);
+        } else {
+            dialogo.getFooter().add(cancelar);
+        }
+
+        dialogo.add(cuerpo);
+        dialogo.open();
+        cancelar.focus();
+    }
+
+    private static Span subtitulo(String texto) {
+        Span s = new Span(texto);
+        s.getStyle().set("margin-top", "6px").set("color", "var(--lumo-secondary-text-color)");
+        return s;
+    }
+
+    private static Span fila(String texto, String fondo, String borde, String color) {
+        Span s = new Span(texto);
+        s.getStyle().set("display", "block").set("padding", "6px 12px").set("border-radius", "10px")
+                .set("background", fondo).set("border", "1px solid " + borde).set("color", color);
+        return s;
+    }
+
+    /** Recarga la lista y, si se estaba viendo el detalle, lo vuelve a mostrar ya anulada. */
+    private void refrescarTrasAnular(Integer codigo) {
+        boolean enDetalle = tabs.getSelectedIndex() == 1;
+        buscar();
+        listaFacturas.stream().filter(x -> Objects.equals(x.getCodigo(), codigo)).findFirst().ifPresent(x -> {
+            if (enDetalle) {
+                cargarDetalle(x);
+                tabs.setSelectedIndex(1);
+            }
+        });
     }
 
     // ---------- Impresión ----------
@@ -514,8 +632,17 @@ public class FacturaDeCompraView extends VerticalLayout {
             Button b = new Button(VaadinIcon.PRINT.create(), e -> imprimir(f));
             b.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
             b.setTooltipText("Imprimir la factura #" + f.getCodigo());
-            return b;
-        }).setHeader("Imprimir").setWidth("90px").setFlexGrow(0)
+            HorizontalLayout acciones = new HorizontalLayout(b);
+            acciones.setSpacing(true);
+            acciones.setJustifyContentMode(JustifyContentMode.CENTER);
+            if (puedeAnular(f)) {
+                Button anular = new Button(VaadinIcon.BAN.create(), e -> abrirAnulacion(f));
+                anular.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_ERROR);
+                anular.setTooltipText("Anular la factura #" + f.getCodigo());
+                acciones.add(anular);
+            }
+            return acciones;
+        }).setHeader("Acciones").setWidth("110px").setFlexGrow(0)
                 .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.CENTER);
 
         dataViewFacturas = grid.setItems(listaFacturas);
