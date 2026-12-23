@@ -55,6 +55,12 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
     private static final Logger log = LoggerFactory.getLogger(FacturaDeVentaServiceImpl.class);
 
+    /** Lo que queda anotado en los lotes vendidos sin clave cuando Configuración lo permite. */
+    public static final String AVISO_SIN_CLAVE = "Con aviso (Configuración)";
+
+    @Autowired
+    private com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion;
+
     @Autowired
     private FacturaDeventaRepo facttRepo;
 
@@ -158,9 +164,23 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                 ventaDeVencidos.add(aviso);
             }
         }
+        // Qué se hace lo dice Configuración: no se vende, con clave de supervisor o con aviso
         String autorizadoVencido = ticketVenta.getAutorizadoLoteVencidoPor();
-        if (!ventaDeVencidos.isEmpty() && (autorizadoVencido == null || autorizadoVencido.isBlank())) {
-            throw new LoteVencidoException(ventaDeVencidos);
+        java.util.List<String> avisoVencidos = null;
+        if (!ventaDeVencidos.isEmpty()) {
+            String modo = configuracion.valor(com.maxsoft.application.enums.Parametro.LOTE_VENTA_VENCIDO);
+            if (com.maxsoft.application.enums.Parametro.LoteVencido.BLOQUEAR.equals(modo)) {
+                throw new com.maxsoft.application.servicio.interfaces.inventario.LoteVencidoBloqueadoException(
+                        ventaDeVencidos);
+            }
+            if (com.maxsoft.application.enums.Parametro.LoteVencido.AVISAR.equals(modo)) {
+                if (autorizadoVencido == null || autorizadoVencido.isBlank()) {
+                    autorizadoVencido = AVISO_SIN_CLAVE;
+                }
+                avisoVencidos = java.util.List.copyOf(ventaDeVencidos);
+            } else if (autorizadoVencido == null || autorizadoVencido.isBlank()) {
+                throw new LoteVencidoException(ventaDeVencidos);
+            }
         }
 
         // 2.1 Contado en el mostrador: cómo paga (efectivo, tarjeta, transferencia o
@@ -268,6 +288,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
         factura.setDetalleFacturaDeVentaCollection(ticketVenta.getItems());
         factura.setAutorizadoLoteVencidoPor(ventaDeVencidos.isEmpty() ? null : autorizadoVencido);
+        factura.setAvisoLoteVencido(avisoVencidos);
 
         // 4. Persistencia de la factura
         FacturaDeVenta facturaGuardada = facttRepo.saveAndFlush(factura);

@@ -1816,10 +1816,33 @@ public class PuntoDeVentaView17 extends HorizontalLayout
 
         try {
 
-            return factService.procesarVenta(
+            FacturaDeVenta factura = factService.procesarVenta(
                     ticketVenta,
                     usuario()
             );
+            // Configuración «Se vende con aviso»: se vendió de lotes vencidos sin clave
+            if (factura != null && factura.getAvisoLoteVencido() != null) {
+                ClaseUtil.mostrarAvisoLineas(
+                        "Se vendió mercancía de lote vencido",
+                        "La venta se hizo. Esto salió de lotes ya vencidos:",
+                        factura.getAvisoLoteVencido(),
+                        "Queda anotado en la venta. Revise esos lotes en «Lotes y vencimientos».",
+                        false,
+                        this::enfocarBuscador);
+            }
+            return factura;
+
+        } catch (com.maxsoft.application.servicio.interfaces.inventario.LoteVencidoBloqueadoException ex) {
+
+            // Configuración «No se vende»: ni con clave; la venta no se guarda
+            ClaseUtil.mostrarAvisoLineas(
+                    "No se vende mercancía vencida",
+                    "Lo que queda de estos artículos está en lotes vencidos:",
+                    ex.getLineas(),
+                    "Quite esa cantidad del ticket y vuelva a cobrar. Lo vencido va a merma.",
+                    true,
+                    this::enfocarBuscador);
+            return null;
 
         } catch (com.maxsoft.application.servicio.interfaces.inventario.LoteVencidoException ex) {
 

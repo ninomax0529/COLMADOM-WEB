@@ -356,6 +356,60 @@ public class ClaseUtil {
     }
 
     /**
+     * Aviso centrado con el estilo de los diálogos de caja: título, una
+     * explicación, una fila resaltada por cada línea y un pie. Rojo si
+     * {@code error}, ámbar si solo es un aviso. Se cierra con "Entendido" o Enter.
+     */
+    public static void mostrarAvisoLineas(String titulo, String explicacion, java.util.List<String> lineas,
+            String pie, boolean error, Runnable alCerrar) {
+        com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog();
+        dialog.addClassName("dc-dialogo");
+        dialog.setHeaderTitle(titulo);
+        dialog.setWidth("560px");
+        dialog.setMaxWidth("95vw");
+        dialog.setCloseOnOutsideClick(false);
+
+        Div cuerpo = new Div();
+        cuerpo.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "8px");
+        if (explicacion != null && !explicacion.isBlank()) {
+            com.vaadin.flow.component.html.Span e = new com.vaadin.flow.component.html.Span(explicacion);
+            e.getStyle().set("font-size", "1rem");
+            cuerpo.add(e);
+        }
+        String fondo = error ? "#fdecea" : "#fff6dc";
+        String borde = error ? "#f3c4c4" : "#ecd9a0";
+        String texto = error ? "#b3261e" : "#7a5d00";
+        for (String l : lineas) {
+            com.vaadin.flow.component.html.Span s = new com.vaadin.flow.component.html.Span(l);
+            s.getStyle().set("display", "block").set("padding", "8px 12px").set("border-radius", "10px")
+                    .set("background", fondo).set("border", "1px solid " + borde).set("color", texto)
+                    .set("font-weight", "600");
+            cuerpo.add(s);
+        }
+        if (pie != null && !pie.isBlank()) {
+            com.vaadin.flow.component.html.Span p = new com.vaadin.flow.component.html.Span(pie);
+            p.getStyle().set("font-size", "0.95rem").set("color", "var(--lumo-secondary-text-color)");
+            cuerpo.add(p);
+        }
+        dialog.add(cuerpo);
+
+        com.vaadin.flow.component.button.Button ok = new com.vaadin.flow.component.button.Button(
+                "Entendido", e -> dialog.close());
+        ok.addClassName("dc-btn-cerrar");
+        ok.addClickShortcut(com.vaadin.flow.component.Key.ENTER);
+        dialog.getFooter().add(ok);
+        if (alCerrar != null) {
+            dialog.addOpenedChangeListener(e -> {
+                if (!e.isOpened()) {
+                    alCerrar.run();
+                }
+            });
+        }
+        dialog.open();
+        ok.focus();
+    }
+
+    /**
      * "¿Está seguro?" con el estilo de los diálogos de caja: título, texto,
      * Cancelar y el botón de la acción (rojo si {@code peligro}). Solo al
      * pulsar ese botón se ejecuta {@code alConfirmar}.

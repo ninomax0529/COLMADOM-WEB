@@ -39,6 +39,15 @@ public enum Parametro {
     POS_DIAS_DEUDA_VIEJA(GrupoParametro.VENTAS, Tipo.ENTERO, "30", "1", "365",
             "Días para considerar vieja una deuda",
             "Al fiar en el POS, si el cliente debe desde hace más de estos días, «Debe desde» sale en rojo."),
+    LOTE_VENTA_VENCIDO(GrupoParametro.VENTAS, LoteVencido.SUPERVISOR,
+            "Venta de mercancía de lotes vencidos",
+            "Qué pasa al vender cuando lo vigente no alcanza y la mercancía saldría de un lote vencido."
+            + " «No se vende»: se rechaza la venta, ni con clave (lo vencido va a merma). «Con clave de"
+            + " supervisor»: se vende solo si un supervisor la autoriza. «Se vende con aviso»: se vende, el"
+            + " cajero ve el aviso y queda anotado en la venta.",
+            LoteVencido.BLOQUEAR, "No se vende",
+            LoteVencido.SUPERVISOR, "Con clave de supervisor",
+            LoteVencido.AVISAR, "Se vende con aviso"),
     CXC_LIMITE_INICIAL(GrupoParametro.VENTAS, Tipo.DECIMAL, "500", "0", "1000000",
             "Límite de crédito de los clientes nuevos (RD$)",
             "Con este límite nace todo cliente nuevo, también el que crea el cajero en el POS. A un cliente"
@@ -168,9 +177,44 @@ public enum Parametro {
             "Cuánto dura el bloqueo por intentos fallidos. Un administrador lo puede quitar antes desde"
             + " Usuarios.");
 
-    /** Cómo se escribe y valida el valor. */
+    /** Cómo se escribe y valida el valor. OPCIONES: uno de una lista fija ({@link #getOpciones()}). */
     public enum Tipo {
-        ENTERO, DECIMAL, TEXTO, BOOLEANO
+        ENTERO, DECIMAL, TEXTO, BOOLEANO, OPCIONES
+    }
+
+    /** Valores de {@link #LOTE_VENTA_VENCIDO}. */
+    public static final class LoteVencido {
+
+        public static final String BLOQUEAR = "BLOQUEAR";
+        public static final String SUPERVISOR = "SUPERVISOR";
+        public static final String AVISAR = "AVISAR";
+
+        private LoteVencido() {
+        }
+    }
+
+    /** Para OPCIONES: valor guardado → texto que ve el usuario, en orden. */
+    private final java.util.Map<String, String> opciones;
+
+    /** Parámetro de tipo OPCIONES: pares valor, etiqueta. */
+    Parametro(GrupoParametro grupo, String porDefecto, String nombre, String ayuda, String... valoresYEtiquetas) {
+        this.grupo = grupo;
+        this.tipo = Tipo.OPCIONES;
+        this.porDefecto = porDefecto;
+        this.minimo = null;
+        this.maximo = null;
+        this.nombre = nombre;
+        this.ayuda = ayuda;
+        java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+        for (int i = 0; i + 1 < valoresYEtiquetas.length; i += 2) {
+            m.put(valoresYEtiquetas[i], valoresYEtiquetas[i + 1]);
+        }
+        this.opciones = java.util.Collections.unmodifiableMap(m);
+    }
+
+    /** Para OPCIONES: valor → etiqueta (vacío para los demás tipos). */
+    public java.util.Map<String, String> getOpciones() {
+        return opciones;
     }
 
     private final GrupoParametro grupo;
@@ -191,6 +235,7 @@ public enum Parametro {
         this.maximo = maximo;
         this.nombre = nombre;
         this.ayuda = ayuda;
+        this.opciones = java.util.Map.of();
     }
 
     public GrupoParametro getGrupo() {
@@ -259,6 +304,12 @@ public enum Parametro {
                     throw new IllegalArgumentException(nombre + ": valor no válido.");
                 }
                 return Boolean.toString(Boolean.parseBoolean(v));
+            }
+            case OPCIONES -> {
+                if (!opciones.containsKey(v)) {
+                    throw new IllegalArgumentException(nombre + ": elija una de las opciones.");
+                }
+                return v;
             }
             default -> {
                 int largo = maximo != null ? Integer.parseInt(maximo) : 500;

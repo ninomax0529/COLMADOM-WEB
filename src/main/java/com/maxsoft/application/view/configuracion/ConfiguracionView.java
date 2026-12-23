@@ -326,6 +326,16 @@ public class ConfiguracionView extends VerticalLayout {
                 leer = () -> Boolean.toString(f.getValue());
                 poner = s -> f.setValue(Boolean.parseBoolean(s));
             }
+            case OPCIONES -> {
+                com.vaadin.flow.component.select.Select<String> f = new com.vaadin.flow.component.select.Select<>();
+                f.setItems(p.getOpciones().keySet());
+                f.setItemLabelGenerator(v -> p.getOpciones().getOrDefault(v, v));
+                f.setWidth("min(320px, 100%)");
+                f.addValueChangeListener(e -> marcarCambios());
+                campo = f;
+                leer = () -> f.getValue() == null ? "" : f.getValue();
+                poner = f::setValue;
+            }
             default -> {
                 TextField f = new TextField();
                 if (p.getMaximo() != null) {
@@ -577,6 +587,9 @@ public class ConfiguracionView extends VerticalLayout {
         }
         if (p != null && p.getTipo() == Parametro.Tipo.BOOLEANO) {
             return Boolean.parseBoolean(valor) ? "Sí" : "No";
+        }
+        if (p != null && p.getTipo() == Parametro.Tipo.OPCIONES) {
+            return p.getOpciones().getOrDefault(valor, valor);
         }
         return valor;
     }

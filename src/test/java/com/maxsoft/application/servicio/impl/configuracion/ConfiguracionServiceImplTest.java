@@ -116,4 +116,19 @@ class ConfiguracionServiceImplTest {
         assertEquals("75", ConfiguracionServiceImpl.vigente(Parametro.POS_MAS_VENDIDOS_MAXIMO, fila));
         assertEquals("30", ConfiguracionServiceImpl.vigente(Parametro.POS_MAS_VENDIDOS_DIAS, null));
     }
+
+    @Test
+    void ventaDeLotesVencidosEsUnaDeSusOpciones() {
+        Parametro p = Parametro.LOTE_VENTA_VENCIDO;
+        assertEquals(Parametro.Tipo.OPCIONES, p.getTipo());
+        assertEquals(Parametro.LoteVencido.SUPERVISOR, p.getPorDefecto()); // como era antes
+        assertEquals(3, p.getOpciones().size());
+        assertEquals("No se vende", p.getOpciones().get(Parametro.LoteVencido.BLOQUEAR));
+        assertEquals("AVISAR", p.normalizar(" AVISAR "));
+        assertThrows(IllegalArgumentException.class, () -> p.normalizar("PERMITIR"));
+
+        ParametroSistema fila = new ParametroSistema(p.name());
+        fila.setValor("OTRA");
+        assertEquals(Parametro.LoteVencido.SUPERVISOR, ConfiguracionServiceImpl.vigente(p, fila));
+    }
 }

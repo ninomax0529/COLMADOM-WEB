@@ -523,4 +523,16 @@ public class FacturaDeVenta implements Serializable {
     public void setAutorizadoLoteVencidoPor(String autorizadoLoteVencidoPor) {
         this.autorizadoLoteVencidoPor = autorizadoLoteVencidoPor;
     }
+
+    /** Se vendió de lotes vencidos sin clave (Configuración «con aviso»): una línea por artículo, para el cajero. */
+    @jakarta.persistence.Transient
+    private java.util.List<String> avisoLoteVencido;
+
+    public java.util.List<String> getAvisoLoteVencido() {
+        return avisoLoteVencido;
+    }
+
+    public void setAvisoLoteVencido(java.util.List<String> avisoLoteVencido) {
+        this.avisoLoteVencido = avisoLoteVencido;
+    }
 }
