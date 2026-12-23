@@ -57,6 +57,168 @@ public class ComprobanteReciboService {
         return htmlEgreso(empresaRepo.findFirstByOrderByCodigoAsc().orElse(null), r, new Date());
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.repo.ClienteRepo clienteRepo;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.repo.CuentaPorCobrarRepo cuentaPorCobrarRepo;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
+    /** Ticket del estado de cuenta del cliente para entregárselo (lo que debe y cómo se formó). */
+    @Transactional(readOnly = true)
+    public String estadoCuentaHtml(Integer cliente) {
+        com.maxsoft.application.modelo.Cliente c = clienteRepo.findById(cliente)
+                .orElseThrow(() -> new IllegalArgumentException("El cliente " + cliente + " no existe."));
+        return htmlEstadoCuenta(empresaRepo.findFirstByOrderByCodigoAsc().orElse(null), c,
+                cuentaPorCobrarRepo.findEstadoDeCuenta(cliente), cuentaPorCobrarRepo.deudaPendienteDesde(cliente),
+                usuarioActual.nombre(null), new Date());
+    }
+
+    /** Máximo de líneas de movimientos en el ticket (las más recientes). */
+    static final int MAX_LINEAS_ESTADO = 40;
+
+    /** Una línea del ticket: un movimiento, o un recibo con todas sus facturas juntas. */
+    record LineaEstado(Date fecha, String documento, String tipo, BigDecimal cargo, BigDecimal abono,
+            BigDecimal balance) {
+    }
+
+    /**
+     * Junta los movimientos para el ticket: un recibo que pagó varias
+     * facturas sale en una sola línea. Devuelve solo los movimientos desde la
+     * última vez que el balance quedó en cero (lo que forma la deuda de hoy);
+     * si está al día, los últimos 5.
+     */
+    static List<LineaEstado> lineasEstado(List<com.maxsoft.application.modelo.CuentaPorCobrar> movimientos) {
+        List<LineaEstado> todas = new ArrayList<>();
+        for (com.maxsoft.application.modelo.CuentaPorCobrar m : movimientos) {
+            BigDecimal cargo = nz(m.getDebito());
+            BigDecimal abono = nz(m.getCredito());
+            LineaEstado ultima = todas.isEmpty() ? null : todas.get(todas.size() - 1);
+            boolean mismoRecibo = ultima != null && m.getNumeroDocumento() != null
+                    && m.getNumeroDocumento().equals(ultima.documento())
+                    && String.valueOf(m.getTipoMovimiento()).equals(ultima.tipo())
+                    && !com.maxsoft.application.modelo.CuentaPorCobrar.FACTURA.equals(m.getTipoMovimiento());
+            if (mismoRecibo) {
+                todas.set(todas.size() - 1, new LineaEstado(ultima.fecha(), ultima.documento(), ultima.tipo(),
+                        ultima.cargo().add(cargo), ultima.abono().add(abono), m.getBalanceNuevo()));
+            } else {
+                todas.add(new LineaEstado(m.getFecha(), m.getNumeroDocumento(),
+                        String.valueOf(m.getTipoMovimiento()), cargo, abono, m.getBalanceNuevo()));
+            }
+        }
+        int desde = 0;
+        for (int i = 0; i < todas.size(); i++) {
+            if (nz(todas.get(i).balance()).compareTo(new BigDecimal("0.005")) < 0) {
+                desde = i + 1; // quedó en cero: la deuda de hoy empieza después
+            }
+        }
+        if (desde >= todas.size()) {
+            desde = Math.max(0, todas.size() - 5); // al día: lo último que hizo
+        }
+        desde = Math.max(desde, todas.size() - MAX_LINEAS_ESTADO);
+        return todas.subList(desde, todas.size());
+    }
+
+    static String htmlEstadoCuenta(Empresa empresa, com.maxsoft.application.modelo.Cliente c,
+            List<com.maxsoft.application.modelo.CuentaPorCobrar> movimientos, Date deudaDesde, String usuario,
+            Date ahora) {
+        BigDecimal balance = nz(c.getBalance());
+        StringBuilder h = inicio("Estado de cuenta - " + c.getNombre(), empresa);
+        h.append("<style>.m td{font-size:11px}.m td.r{white-space:nowrap}</style>");
+        h.append("<hr><div class='c b'>ESTADO DE CUENTA</div><div class='c'>").append(fecha(ahora)).append("</div>");
+        h.append("<hr><table>");
+        fila(h, "Cliente:", "<span class='b'>" + esc(c.getNombre()) + "</span>");
+        if (!vacio(c.getApodo())) {
+            fila(h, "Apodo:", esc(c.getApodo()));
+        }
+        fila(h, "Código:", String.valueOf(c.getCodigo()));
+        if (!vacio(c.getCedula())) {
+            fila(h, "Cédula:", esc(c.getCedula()));
+        }
+        if (!vacio(c.getCelular())) {
+            fila(h, "Celular:", esc(c.getCelular()));
+        }
+        h.append("</table><hr><table>");
+        fila(h, "Límite de crédito:", c.getLimiteCredito() != null ? "RD$ " + monto(c.getLimiteCredito()) : "Sin límite");
+        if (c.getLimiteCredito() != null) {
+            BigDecimal disponible = c.getLimiteCredito().subtract(balance);
+            fila(h, disponible.signum() < 0 ? "Pasado del límite:" : "Disponible:",
+                    "RD$ " + monto(disponible.abs()));
+        }
+        if (deudaDesde != null && balance.signum() > 0) {
+            long dias = java.time.temporal.ChronoUnit.DAYS.between(
+                    deudaDesde.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                    ahora.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate());
+            fila(h, "Debe desde:", new SimpleDateFormat("dd/MM/yyyy").format(deudaDesde)
+                    + " (" + dias + (dias == 1 ? " día)" : " días)"));
+        }
+        h.append("</table>");
+
+        List<LineaEstado> lineas = lineasEstado(movimientos);
+        if (!lineas.isEmpty()) {
+            LineaEstado primera = lineas.get(0);
+            BigDecimal anterior = nz(primera.balance()).subtract(primera.cargo()).add(primera.abono());
+            h.append("<hr><div class='b'>").append(balance.signum() > 0 ? "MOVIMIENTOS DE LA DEUDA" : "ÚLTIMOS MOVIMIENTOS")
+                    .append("</div><table class='m'>")
+                    .append("<tr class='b'><td>Fecha / Doc.</td><td class='r'>Monto</td><td class='r'>Balance</td></tr>");
+            if (anterior.abs().compareTo(new BigDecimal("0.005")) >= 0) {
+                h.append("<tr><td>Balance anterior</td><td></td><td class='r'>").append(monto(anterior)).append("</td></tr>");
+            }
+            SimpleDateFormat dm = new SimpleDateFormat("dd/MM");
+            for (LineaEstado l : lineas) {
+                BigDecimal neto = l.cargo().subtract(l.abono());
+                h.append("<tr><td>").append(l.fecha() != null ? dm.format(l.fecha()) : "").append(' ')
+                        .append(esc(vacio(l.documento()) ? tipoCorto(l.tipo()) : l.documento() + sufijo(l.tipo())))
+                        .append("</td><td class='r'>").append(neto.signum() < 0 ? "-" : "+").append(monto(neto.abs()))
+                        .append("</td><td class='r'>").append(monto(l.balance())).append("</td></tr>");
+            }
+            h.append("</table>");
+        }
+        total(h, "DEBE:", balance);
+        if (balance.signum() <= 0) {
+            h.append("<div class='c b'>*** ESTÁ AL DÍA ***</div>");
+        }
+        h.append("<div class='p'>Impreso: ").append(fecha(ahora))
+                .append(vacio(usuario) ? "" : " por " + esc(usuario))
+                .append("<br>Gracias por su preferencia</div></body></html>");
+        return h.toString();
+    }
+
+    private static String tipoCorto(String tipo) {
+        if (tipo == null) {
+            return "";
+        }
+        return switch (tipo) {
+            case com.maxsoft.application.modelo.CuentaPorCobrar.AJUSTE_DEBITO -> "Ajuste (+)";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.AJUSTE_CREDITO -> "Ajuste (-)";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.DEVOLUCION -> "Devolución";
+            default -> tipo;
+        };
+    }
+
+    /** Qué fue el movimiento, al lado del documento (la factura a crédito no lleva nada). */
+    private static String sufijo(String tipo) {
+        if (tipo == null) {
+            return "";
+        }
+        return switch (tipo) {
+            case com.maxsoft.application.modelo.CuentaPorCobrar.RECIBO -> " Pago";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.ANULACION_FACTURA -> " Anulada";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.ANULACION_RECIBO -> " Pago anulado";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.DEVOLUCION -> " Devolución";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.REVERSO_CREDITO -> " A contado";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.AJUSTE_DEBITO -> " Ajuste (+)";
+            case com.maxsoft.application.modelo.CuentaPorCobrar.AJUSTE_CREDITO -> " Ajuste (-)";
+            default -> "";
+        };
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v != null ? v : BigDecimal.ZERO;
+    }
+
     // ============================================================
     // HTML (estático: se prueba sin base de datos)
     // ============================================================

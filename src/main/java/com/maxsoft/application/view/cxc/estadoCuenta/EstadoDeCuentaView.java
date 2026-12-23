@@ -48,6 +48,7 @@ public class EstadoDeCuentaView extends VerticalLayout
 
     private final ComboBox<Cliente> cbCliente = new ComboBox<>("Cliente");
     private final Div tarjetas = new Div();
+    private final Button btnImprimir = new Button("Imprimir estado de cuenta", VaadinIcon.PRINT.create());
 
     private final Grid<CuentaPorCobrar> gridMovimientos = new Grid<>(CuentaPorCobrar.class, false);
     private final Grid<HistorialLimiteCredito> gridHistorial = new Grid<>(HistorialLimiteCredito.class, false);
@@ -99,7 +100,13 @@ public class EstadoDeCuentaView extends VerticalLayout
         H2 titulo = new H2("Estado de cuenta del cliente");
         titulo.addClassName("fv-titulo");
 
-        HorizontalLayout barra = new HorizontalLayout(cbCliente,
+        btnImprimir.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        btnImprimir.setEnabled(false);
+        btnImprimir.setTooltipText("Ticket para entregarle al cliente: lo que debe y cómo se formó la deuda");
+        btnImprimir.addClickListener(e -> imprimirEstado());
+        cbCliente.addValueChangeListener(e -> btnImprimir.setEnabled(e.getValue() != null));
+
+        HorizontalLayout barra = new HorizontalLayout(cbCliente, btnImprimir,
                 EstiloConsulta.ayuda("Débito = lo que el cliente pasa a deber · Crédito = lo que paga o se le rebaja"));
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
@@ -163,6 +170,21 @@ public class EstadoDeCuentaView extends VerticalLayout
             b.addClickListener(e -> impresora.imprimir(factura));
         }
         return b;
+    }
+
+    /** Ticket del estado de cuenta del cliente elegido. */
+    private void imprimirEstado() {
+        Cliente c = cbCliente.getValue();
+        if (c == null) {
+            return;
+        }
+        try {
+            com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(getUI().orElse(null),
+                    comprobanteRecibo.estadoCuentaHtml(c.getCodigo()));
+        } catch (Exception ex) {
+            Notification.show("No se pudo imprimir el estado de cuenta: " + ex.getMessage(), 5000,
+                    Notification.Position.TOP_CENTER).addThemeVariants(NotificationVariant.LUMO_ERROR);
+        }
     }
 
     /** Ticket del recibo (los anulados salen marcados ANULADO). */
