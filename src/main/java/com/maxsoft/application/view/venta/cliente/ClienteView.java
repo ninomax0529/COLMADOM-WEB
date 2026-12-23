@@ -192,8 +192,9 @@ public class ClienteView extends VerticalLayout {
     private Span disponible(Cliente c) {
         BigDecimal disp = ClienteService.disponible(c);
         if (disp == null) {
-            Span s = new Span("Sin límite");
-            s.addClassName("fv-saldado");
+            // Sin límite no es fiado libre: cada fiado pide la clave de un supervisor
+            Span s = new Span("Pide clave");
+            s.addClassName("fv-pendiente");
             return s;
         }
         if (balance(c).compareTo(c.getLimiteCredito()) > 0) {

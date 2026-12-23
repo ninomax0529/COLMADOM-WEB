@@ -39,6 +39,10 @@ public enum Parametro {
     POS_DIAS_DEUDA_VIEJA(GrupoParametro.VENTAS, Tipo.ENTERO, "30", "1", "365",
             "Días para considerar vieja una deuda",
             "Al fiar en el POS, si el cliente debe desde hace más de estos días, «Debe desde» sale en rojo."),
+    CXC_LIMITE_INICIAL(GrupoParametro.VENTAS, Tipo.DECIMAL, "500", "0", "1000000",
+            "Límite de crédito de los clientes nuevos (RD$)",
+            "Con este límite nace todo cliente nuevo, también el que crea el cajero en el POS. A un cliente"
+            + " sin límite solo se le fía con la clave de un supervisor; con límite 0 no se le fía."),
     POS_EXISTENCIA_POCA(GrupoParametro.VENTAS, Tipo.DECIMAL, "5", "0", "1000",
             "Existencia «poca» por defecto",
             "La tarjeta del POS avisa en naranja cuando queda esta cantidad o menos. Solo se usa si ni el"

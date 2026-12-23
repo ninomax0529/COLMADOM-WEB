@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 /**
  * Alta rápida de un cliente desde el fiado del POS: nombre, apodo, celular y
  * dirección. El límite de crédito solo aparece si el conectado puede editar
- * clientes; si no, el cliente queda sin límite y se le pone en Clientes.
+ * clientes; si no, el cliente nace con el límite inicial de Configuración.
  */
 public class DialogoClienteRapido extends Dialog {
 
@@ -46,8 +46,10 @@ public class DialogoClienteRapido extends Dialog {
         TextField direccion = new TextField("Dirección");
         direccion.setMaxLength(200);
         BigDecimalField limite = new BigDecimalField("Límite de crédito (RD$)");
-        limite.setPlaceholder("Vacío = sin límite");
-        limite.setHelperText("Vacío: sin límite. 0: no se le fía.");
+        java.math.BigDecimal inicial = clienteService.limiteInicial();
+        limite.setValue(inicial);
+        limite.setPlaceholder("RD$ " + String.format("%,.2f", inicial));
+        limite.setHelperText("Vacío: el inicial (RD$ " + String.format("%,.2f", inicial) + "). 0: no se le fía.");
 
         boolean puedePonerLimite = AccesoVista.tienePermiso(Permiso.CLIENTE_EDITAR);
         limite.setVisible(puedePonerLimite);
@@ -66,7 +68,8 @@ public class DialogoClienteRapido extends Dialog {
 
         if (!puedePonerLimite) {
             com.vaadin.flow.component.html.Span nota = new com.vaadin.flow.component.html.Span(
-                    "Queda sin límite de crédito: un supervisor se lo pone en Clientes.");
+                    "Queda con el límite inicial de RD$ " + String.format("%,.2f", inicial)
+                    + ": un supervisor lo puede cambiar en Clientes.");
             nota.getStyle().set("font-size", "0.85rem").set("color", "var(--lumo-secondary-text-color)");
             add(nota);
         }

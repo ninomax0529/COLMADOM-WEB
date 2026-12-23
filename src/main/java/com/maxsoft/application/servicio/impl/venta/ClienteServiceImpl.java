@@ -92,6 +92,14 @@ public class ClienteServiceImpl implements ClienteService {
         obj.setFechaActualizacion(ahora);
         obj.setActualizadoPor(quien);
 
+        // Todo cliente nuevo nace con el límite inicial de Configuración
+        if (esNuevo && obj.getLimiteCredito() == null) {
+            obj.setLimiteCredito(limiteInicial());
+            if (motivoCambioLimite == null || motivoCambioLimite.isBlank()) {
+                motivoCambioLimite = "Límite inicial (Configuración)";
+            }
+        }
+
         BigDecimal nuevo = obj.getLimiteCredito();
         // Límite que tenía antes de este cambio (null si el cliente es nuevo)
         BigDecimal anterior = esNuevo ? null : repo.leerLimiteCredito(obj.getCodigo());
@@ -145,12 +153,36 @@ public class ClienteServiceImpl implements ClienteService {
         c.setFechaCreacion(ahora);
         c.setFechaActualizacion(ahora);
 
-        Cliente guardado = repo.save(c);
-        if (limiteCredito != null) {
-            cuentaPorCobrarService.registrarCambioLimite(guardado.getCodigo(), null, limiteCredito,
-                    "Límite inicial (creado en el POS)", quien);
+        // Sin límite escrito (el cajero no puede ponerlo) nace con el de Configuración
+        String motivo = "Límite inicial (creado en el POS)";
+        if (limiteCredito == null) {
+            c.setLimiteCredito(limiteInicial());
+            motivo = "Límite inicial de Configuración (creado en el POS)";
         }
+
+        Cliente guardado = repo.save(c);
+        // Directo al histórico: el cajero no tiene permiso de editar clientes
+        com.maxsoft.application.modelo.HistorialLimiteCredito h = new com.maxsoft.application.modelo.HistorialLimiteCredito();
+        h.setCliente(guardado);
+        h.setLimiteAnterior(null);
+        h.setLimiteNuevo(guardado.getLimiteCredito());
+        h.setMotivo(motivo);
+        h.setUsuario(quien);
+        h.setFecha(ahora);
+        historialLimiteRepo.save(h);
         return guardado;
+    }
+
+    @Autowired
+    com.maxsoft.application.repo.HistorialLimiteCreditoRepo historialLimiteRepo;
+
+    @Autowired
+    com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion;
+
+    /** Límite con el que nace un cliente nuevo (Configuración, Ventas / POS). */
+    @Override
+    public BigDecimal limiteInicial() {
+        return configuracion.decimal(com.maxsoft.application.enums.Parametro.CXC_LIMITE_INICIAL);
     }
 
     private static String vacioANull(String s) {

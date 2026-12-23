@@ -302,7 +302,10 @@ public class DialogoSeleccionCliente extends Dialog {
                 // Se pasa del límite: primero el permiso o la clave de un supervisor
                 BigDecimal debe = clienteSeleccionado.getBalance() != null
                         ? clienteSeleccionado.getBalance() : BigDecimal.ZERO;
-                BigDecimal exceso = debe.add(subtotalProductos).subtract(clienteSeleccionado.getLimiteCredito());
+                // Sin límite: todo lo que quedará debiendo necesita la autorización
+                BigDecimal limiteCliente = clienteSeleccionado.getLimiteCredito();
+                BigDecimal exceso = debe.add(subtotalProductos)
+                        .subtract(limiteCliente != null ? limiteCliente : BigDecimal.ZERO);
                 apoyo.autorizarSobreLimite(clienteSeleccionado, exceso, confirmar);
             } else {
                 confirmar.run();
@@ -364,7 +367,10 @@ public class DialogoSeleccionCliente extends Dialog {
         if (Boolean.FALSE.equals(cliente.getHabilitado())) {
             problema = "⛔ Cliente deshabilitado: no se le puede fiar.";
             estado = EstadoCredito.NO_SE_LE_FIA;
-        } else if (limite != null && quedara.compareTo(limite) > 0) {
+        } else if (limite == null) {
+            problema = "⚠ No tiene límite de crédito: para fiarle hace falta autorización de un supervisor.";
+            estado = EstadoCredito.SOBRE_LIMITE;
+        } else if (quedara.compareTo(limite) > 0) {
             if (limite.signum() == 0) {
                 problema = "⛔ Este cliente no tiene crédito (límite RD$ 0.00).";
                 estado = EstadoCredito.NO_SE_LE_FIA;

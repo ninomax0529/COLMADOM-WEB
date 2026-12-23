@@ -259,10 +259,23 @@ public class CuentaPorCobrarServiceImpl implements CuentaPorCobrarService {
         }
 
         BigDecimal limite = clienteRepo.leerLimiteCredito(clienteId);
-        if (limite == null) {
-            return null; // sin límite definido
-        }
         BigDecimal nuevoBalance = balance.add(monto);
+        if (limite == null) {
+            // Sin límite no es fiado libre: hace falta la clave de un supervisor cada vez
+            if (autorizadoSobreLimitePor != null && !autorizadoSobreLimitePor.isBlank()) {
+                try {
+                    permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.FIAR_SOBRE_LIMITE);
+                } catch (org.springframework.security.access.AccessDeniedException ex) {
+                    throw new IllegalStateException("La autorización para fiar ya no vale"
+                            + " (se usó o pasaron más de 5 minutos). Confirme otra vez el fiado.");
+                }
+                log.info("Fiado a {} (sin límite de crédito): quedará debiendo {}. Autorizó {}.",
+                        cliente.getNombre(), fmt(nuevoBalance), autorizadoSobreLimitePor);
+                return autorizadoSobreLimitePor.trim();
+            }
+            throw new IllegalStateException(cliente.getNombre() + " no tiene límite de crédito: para fiarle"
+                    + " hace falta la autorización de un supervisor, o póngale un límite en Clientes.");
+        }
         if (nuevoBalance.compareTo(limite) <= 0) {
             return null;
         }

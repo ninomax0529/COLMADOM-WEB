@@ -1132,11 +1132,14 @@ public class LiquidacionDeliveryView extends VerticalLayout implements com.vaadi
             }
             ResumenCreditoDTO r = cache.computeIfAbsent(c.getCodigo(), cuentaPorCobrarService::obtenerResumen);
             BigDecimal cargo = cargoPorCliente.getOrDefault(c.getCodigo(), BigDecimal.ZERO);
-            boolean excede = r.tieneLimite() && cargo.compareTo(valor(r.disponible())) > 0;
+            // Sin límite no se fía aquí (no hay clave de supervisor en la liquidación)
+            boolean excede = !r.tieneLimite() || cargo.compareTo(valor(r.disponible())) > 0;
             cb.setHelperText("Debe " + moneda(r.balance())
                     + (r.tieneLimite() ? " · Disponible " + moneda(r.disponible()) : " · Sin límite"));
             cb.setInvalid(excede);
-            cb.setErrorMessage(excede ? "Excede el crédito disponible (" + moneda(r.disponible()) + ")" : null);
+            cb.setErrorMessage(!excede ? null : r.tieneLimite()
+                    ? "Excede el crédito disponible (" + moneda(r.disponible()) + ")"
+                    : "No tiene límite de crédito: póngale uno en Clientes");
             if (excede && !excedidos.contains(c.getNombre())) {
                 excedidos.add(c.getNombre());
             }

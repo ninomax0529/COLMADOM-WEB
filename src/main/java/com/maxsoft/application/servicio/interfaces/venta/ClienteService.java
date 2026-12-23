@@ -40,6 +40,9 @@ public interface ClienteService {
      */
     Cliente getClienteGenerico();
 
+    /** Límite de crédito con el que nace un cliente nuevo (Configuración). */
+    java.math.BigDecimal limiteInicial();
+
     /** El cliente como está en la BD (con su balance al día). */
     java.util.Optional<Cliente> buscarPorCodigo(Integer codigo);
 

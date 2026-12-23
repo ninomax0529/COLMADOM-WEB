@@ -2505,10 +2505,15 @@ public class PuntoDeVentaView17 extends HorizontalLayout
                     continuar.run();
                     return;
                 }
-                java.util.List<String> lineas = java.util.List.of(
-                        "Cliente: " + cliente.getNombre(),
-                        "Límite: RD$ " + String.format("%,.2f", cliente.getLimiteCredito()),
-                        "Se pasa por: RD$ " + String.format("%,.2f", exceso));
+                java.util.List<String> lineas = cliente.getLimiteCredito() == null
+                        ? java.util.List.of(
+                                "Cliente: " + cliente.getNombre(),
+                                "Límite: no tiene",
+                                "Quedará debiendo: RD$ " + String.format("%,.2f", exceso))
+                        : java.util.List.of(
+                                "Cliente: " + cliente.getNombre(),
+                                "Límite: RD$ " + String.format("%,.2f", cliente.getLimiteCredito()),
+                                "Se pasa por: RD$ " + String.format("%,.2f", exceso));
                 conSupervisor(com.maxsoft.application.enums.OperacionSupervisor.FIAR_SOBRE_LIMITE, lineas,
                         quien -> {
                             ticket.setAutorizadoSobreLimitePor(quien);

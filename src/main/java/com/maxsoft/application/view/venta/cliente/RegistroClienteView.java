@@ -118,7 +118,7 @@ public class RegistroClienteView extends VerticalLayout implements HasUrlParamet
         txtReferencia.setHelperText("Quién lo recomienda o responde por él");
 
         txtLimiteCredito.setPlaceholder("Sin límite");
-        txtLimiteCredito.setHelperText("Vacío: sin límite. 0: no se le fía.");
+        txtLimiteCredito.setHelperText("0: no se le fía. Vacío: cada fiado necesita la clave de un supervisor.");
         txtLimiteCredito.setClearButtonVisible(true);
         txtLimiteCredito.addValueChangeListener(e -> {
             txtMotivoCambioLimite.setVisible(cambioElLimite());
@@ -188,7 +188,7 @@ public class RegistroClienteView extends VerticalLayout implements HasUrlParamet
     private void actualizarDisponible() {
         BigDecimal balance = clienteActual.getBalance() != null ? clienteActual.getBalance() : BigDecimal.ZERO;
         BigDecimal limite = txtLimiteCredito.getValue();
-        txtDisponible.setValue(limite == null ? "Sin límite"
+        txtDisponible.setValue(limite == null ? "Solo con clave de supervisor"
                 : EstiloConsulta.moneda(limite.subtract(balance).max(BigDecimal.ZERO)));
     }
 
@@ -220,6 +220,9 @@ public class RegistroClienteView extends VerticalLayout implements HasUrlParamet
         boolean nuevo = cliente.getCodigo() == null;
         if (nuevo && cliente.getHabilitado() == null) {
             cliente.setHabilitado(Boolean.TRUE);
+        }
+        if (nuevo && cliente.getLimiteCredito() == null) {
+            cliente.setLimiteCredito(clienteService.limiteInicial()); // el de Configuración
         }
         binder.readBean(cliente);
         txtMotivoCambioLimite.clear();
