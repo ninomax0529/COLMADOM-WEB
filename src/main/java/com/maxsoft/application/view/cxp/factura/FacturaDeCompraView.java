@@ -311,7 +311,7 @@ public class FacturaDeCompraView extends VerticalLayout {
                 (suplidor != null ? suplidor : "")
                 + (fecha != null ? "  ·  " + fecha.format(FORMATO_FECHA) : "")
                 + (factura.getNcf() != null ? "  ·  NCF " + factura.getNcf() : ""),
-                chipEstado(factura), chipCondicion(factura));
+                chipEstado(factura), chipCondicion(factura), botonImprimir(factura));
 
         tarjetasDetalle.removeAll();
         tarjetasDetalle.add(
@@ -333,6 +333,44 @@ public class FacturaDeCompraView extends VerticalLayout {
         tarjetasDetalle.removeAll();
 
         actualizarTotalesDetalle();
+    }
+
+    // ---------- Impresión ----------
+    private Button botonImprimir(FacturaDeCompra f) {
+        Button b = new Button("Imprimir", VaadinIcon.PRINT.create(), e -> imprimir(f));
+        b.addThemeVariants(ButtonVariant.LUMO_SMALL);
+        return b;
+    }
+
+    /** Muestra la factura en PDF (desde el visor se imprime o se descarga). */
+    private void imprimir(FacturaDeCompra f) {
+        try {
+            byte[] pdf = facturaService.pdf(f.getCodigo());
+            com.vaadin.flow.server.StreamResource recurso = new com.vaadin.flow.server.StreamResource(
+                    "factura-compra-" + f.getCodigo() + ".pdf", () -> new java.io.ByteArrayInputStream(pdf));
+            recurso.setContentType("application/pdf");
+
+            com.vaadin.flow.component.html.IFrame visor = new com.vaadin.flow.component.html.IFrame();
+            visor.getElement().setAttribute("src", recurso);
+            visor.setSizeFull();
+            visor.getStyle().set("border", "none");
+
+            com.vaadin.flow.component.dialog.Dialog dialogo = new com.vaadin.flow.component.dialog.Dialog();
+            dialogo.setHeaderTitle("Factura de compra #" + f.getCodigo()
+                    + (f.getNumeroFactura() != null ? "  (N° " + f.getNumeroFactura() + ")" : ""));
+            dialogo.setWidth("90vw");
+            dialogo.setHeight("90vh");
+            dialogo.add(visor);
+            dialogo.getFooter().add(new Button("Cerrar", e -> dialogo.close()));
+            dialogo.open();
+        } catch (RuntimeException ex) {
+            org.slf4j.LoggerFactory.getLogger(FacturaDeCompraView.class)
+                    .error("No se pudo generar el PDF de la factura de compra {}", f.getCodigo(), ex);
+            com.vaadin.flow.component.notification.Notification.show(
+                    "No se pudo generar la factura en PDF: " + ex.getMessage(), 4000,
+                    com.vaadin.flow.component.notification.Notification.Position.TOP_END)
+                    .addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_ERROR);
+        }
     }
 
     // ---------- Estado ----------
@@ -471,6 +509,14 @@ public class FacturaDeCompraView extends VerticalLayout {
             col.setAutoWidth(true);
             col.setSortable(true);
         });
+
+        grid.addComponentColumn(f -> {
+            Button b = new Button(VaadinIcon.PRINT.create(), e -> imprimir(f));
+            b.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            b.setTooltipText("Imprimir la factura #" + f.getCodigo());
+            return b;
+        }).setHeader("Imprimir").setWidth("90px").setFlexGrow(0)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.CENTER);
 
         dataViewFacturas = grid.setItems(listaFacturas);
         grid.setSizeFull();

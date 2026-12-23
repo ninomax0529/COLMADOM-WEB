@@ -132,6 +132,20 @@ public class FacturaDeCompraServiceImpl implements FacturaDeCompraService {
         return repo.getDetalle(obj);
     }
 
+    @Autowired
+    private com.maxsoft.application.repo.EmpresaRepo empresaRepo;
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public byte[] pdf(Integer codigo) {
+        FacturaDeCompra f = repo.findById(codigo)
+                .orElseThrow(() -> new IllegalArgumentException("La factura de compra #" + codigo + " no existe."));
+        List<com.maxsoft.application.modelo.DetalleReciboDeEgreso> pagos = f.getDetalleReciboDeEgresoCollection() != null
+                ? List.copyOf(f.getDetalleReciboDeEgresoCollection()) : List.of();
+        return com.maxsoft.application.reporte.compra.FacturaCompraPdf.generar(f, repo.getDetalle(codigo), pagos,
+                empresaRepo.findFirstByOrderByCodigoAsc().orElse(null), usuarioActual.nombre(null));
+    }
+
     /**
      * Anula la factura de compra. Debe estar sin pagos vigentes: los recibos de
      * egreso se anulan antes (así se reversa también la caja).

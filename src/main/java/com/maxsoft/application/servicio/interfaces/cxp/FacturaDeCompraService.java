@@ -31,6 +31,9 @@ public interface FacturaDeCompraService {
 
     List<DetalleFacturaDeCompra> getDetalle(int obj);
 
+    /** La factura en PDF (carta) con sus artículos, totales y pagos, para imprimirla. */
+    byte[] pdf(Integer codigo);
+
     FacturaDeCompra anularFactura(Integer idFactura, String motivoAnulacion);
 
     /** Facturas de compra generadas por una recepción de mercancía. */
