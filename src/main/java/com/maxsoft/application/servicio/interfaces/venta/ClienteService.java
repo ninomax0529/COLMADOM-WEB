@@ -39,4 +39,42 @@ public interface ClienteService {
      * @throws IllegalStateException si no existe
      */
     Cliente getClienteGenerico();
+
+    /** El cliente como está en la BD (con su balance al día). */
+    java.util.Optional<Cliente> buscarPorCodigo(Integer codigo);
+
+    /** Nombre en mayúsculas, sin espacios de más; null si está vacío. */
+    static String normalizarNombre(String nombre) {
+        if (nombre == null || nombre.isBlank()) {
+            return null;
+        }
+        return nombre.trim().replaceAll("\\s+", " ").toUpperCase();
+    }
+
+    /**
+     * Cédula/RNC sin guiones ni espacios. Vacío o puros ceros ("00",
+     * "0000", que se ponían de relleno) cuentan como que no tiene: null.
+     */
+    static String normalizarCedula(String cedula) {
+        if (cedula == null) {
+            return null;
+        }
+        String c = cedula.replace("-", "").replace(" ", "").trim();
+        return c.isEmpty() || c.matches("0+") ? null : c;
+    }
+
+    /** Qué tiene mal el cliente para guardarse; null si está bien. */
+    static String problema(Cliente c) {
+        if (normalizarNombre(c.getNombre()) == null) {
+            return "Escriba el nombre del cliente.";
+        }
+        String cedula = normalizarCedula(c.getCedula());
+        if (cedula != null && !cedula.matches("\\d{11}|\\d{9}")) {
+            return "La cédula debe tener 11 dígitos (o un RNC de 9). Déjela vacía si no la tiene.";
+        }
+        if (c.getLimiteCredito() != null && c.getLimiteCredito().signum() < 0) {
+            return "El límite de crédito no puede ser negativo.";
+        }
+        return null;
+    }
 }

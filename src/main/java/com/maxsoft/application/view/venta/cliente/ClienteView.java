@@ -61,9 +61,8 @@ public class ClienteView extends VerticalLayout {
         });
 
         botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR));
+        // Sin volver a cargar con setItems: el filtro trabaja sobre dataView
         configurarGrid();
-
-        actualizarLista();
 
         add(botonera,
                 new H2("Clientes"),
@@ -83,7 +82,7 @@ public class ClienteView extends VerticalLayout {
         grid.addColumn(c -> String.format("%,.2f", c.getBalance() != null ? c.getBalance() : java.math.BigDecimal.ZERO))
                 .setHeader("Balance").setAutoWidth(true);
 
-        grid.addColumn(cliente -> cliente.getHabilitado() ? "Sí" : "No").setHeader("Habilitado").setAutoWidth(true);
+        grid.addColumn(cliente -> Boolean.FALSE.equals(cliente.getHabilitado()) ? "No" : "Sí").setHeader("Habilitado").setAutoWidth(true);
 
         grid.addComponentColumn(cliente -> {
 
@@ -100,10 +99,6 @@ public class ClienteView extends VerticalLayout {
             return new HorizontalLayout(editar);
         }).setHeader("Acciones");
 
-    }
-
-    private void actualizarLista() {
-        grid.setItems(clienteService.getLista());
     }
 
 }

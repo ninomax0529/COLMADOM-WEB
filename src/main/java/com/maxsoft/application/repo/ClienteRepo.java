@@ -31,6 +31,20 @@ public interface ClienteRepo extends JpaRepository<Cliente, Integer>{
     @Query(value = "SELECT limite_credito FROM cliente WHERE codigo = :cliente", nativeQuery = true)
     BigDecimal leerLimiteCredito(@Param("cliente") Integer cliente);
 
+    /** Nombre como está en la BD (para no dejar renombrar a PUBLICO GENERAL). */
+    @Query(value = "SELECT nombre FROM cliente WHERE codigo = :cliente", nativeQuery = true)
+    String leerNombre(@Param("cliente") Integer cliente);
+
+    /** Otro cliente con ese nombre (sin importar mayúsculas ni espacios de los lados). */
+    @Query(value = "SELECT COUNT(*) FROM cliente WHERE UPPER(TRIM(nombre)) = :nombre"
+            + " AND (:codigo IS NULL OR codigo <> :codigo)", nativeQuery = true)
+    long contarOtrosConNombre(@Param("nombre") String nombre, @Param("codigo") Integer codigo);
+
+    /** Otro cliente con esa cédula/RNC, comparando sin guiones ni espacios. */
+    @Query(value = "SELECT COUNT(*) FROM cliente WHERE REPLACE(REPLACE(cedula, '-', ''), ' ', '') = :cedula"
+            + " AND (:codigo IS NULL OR codigo <> :codigo)", nativeQuery = true)
+    long contarOtrosConCedula(@Param("cedula") String cedula, @Param("codigo") Integer codigo);
+
     /** Cliente genérico de contado (PUBLICO GENERAL). */
     java.util.Optional<Cliente> findFirstByNombreIgnoreCaseOrderByCodigoAsc(String nombre);
 }

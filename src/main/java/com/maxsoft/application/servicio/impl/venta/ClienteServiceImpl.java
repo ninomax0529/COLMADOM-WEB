@@ -43,13 +43,58 @@ public class ClienteServiceImpl implements ClienteService {
     public Cliente guardar(Cliente obj, String usuario, String motivoCambioLimite) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.CLIENTE_EDITAR);
 
-        BigDecimal nuevo = obj.getLimiteCredito();
-        if (nuevo != null && nuevo.signum() < 0) {
-            throw new IllegalArgumentException("El límite de crédito no puede ser negativo.");
+        String problema = ClienteService.problema(obj);
+        if (problema != null) {
+            throw new IllegalArgumentException(problema);
+        }
+        boolean esNuevo = obj.getCodigo() == null;
+        obj.setNombre(ClienteService.normalizarNombre(obj.getNombre()));
+        obj.setCedula(ClienteService.normalizarCedula(obj.getCedula()));
+        obj.setApodo(vacioANull(obj.getApodo()));
+        obj.setCelular(vacioANull(obj.getCelular()));
+        obj.setDireccion(vacioANull(obj.getDireccion()));
+        obj.setLugarDeTrabajo(vacioANull(obj.getLugarDeTrabajo()));
+        obj.setReferencia(vacioANull(obj.getReferencia()));
+        if (obj.getHabilitado() == null) {
+            obj.setHabilitado(Boolean.TRUE);
         }
 
+        // PUBLICO GENERAL es el cliente de contado y se busca por su nombre:
+        // si se renombra o deshabilita, el POS no puede vender de contado
+        String nombreAntes = esNuevo ? null : repo.leerNombre(obj.getCodigo());
+        if (nombreAntes != null && NOMBRE_CLIENTE_GENERICO.equalsIgnoreCase(nombreAntes.trim())) {
+            if (!NOMBRE_CLIENTE_GENERICO.equals(obj.getNombre())) {
+                throw new IllegalArgumentException(NOMBRE_CLIENTE_GENERICO
+                        + " es el cliente de las ventas de contado: no se le puede cambiar el nombre.");
+            }
+            if (Boolean.FALSE.equals(obj.getHabilitado())) {
+                throw new IllegalArgumentException(NOMBRE_CLIENTE_GENERICO
+                        + " es el cliente de las ventas de contado: no se puede deshabilitar.");
+            }
+        }
+        if (repo.contarOtrosConNombre(obj.getNombre(), obj.getCodigo()) > 0) {
+            throw new IllegalArgumentException("Ya hay otro cliente llamado " + obj.getNombre()
+                    + ". Póngale el apellido o el apodo para distinguirlos.");
+        }
+        if (obj.getCedula() != null && repo.contarOtrosConCedula(obj.getCedula(), obj.getCodigo()) > 0) {
+            throw new IllegalArgumentException("Ya hay otro cliente con la cédula " + obj.getCedula() + ".");
+        }
+
+        // Fecha de creación y quién lo creó solo la primera vez
+        String quien = usuarioActual.nombre(usuario);
+        java.util.Date ahora = new java.util.Date();
+        if (esNuevo) {
+            obj.setFechaCreacion(ahora);
+            obj.setCreadoPor(quien);
+        } else if (obj.getFechaCreacion() == null) {
+            repo.findById(obj.getCodigo()).map(Cliente::getFechaCreacion).ifPresent(obj::setFechaCreacion);
+        }
+        obj.setFechaActualizacion(ahora);
+        obj.setActualizadoPor(quien);
+
+        BigDecimal nuevo = obj.getLimiteCredito();
         // Límite que tenía antes de este cambio (null si el cliente es nuevo)
-        BigDecimal anterior = obj.getCodigo() != null ? repo.leerLimiteCredito(obj.getCodigo()) : null;
+        BigDecimal anterior = esNuevo ? null : repo.leerLimiteCredito(obj.getCodigo());
 
         Cliente guardado = repo.save(obj);
 
@@ -110,6 +155,11 @@ public class ClienteServiceImpl implements ClienteService {
 
     private static String vacioANull(String s) {
         return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    @Override
+    public java.util.Optional<Cliente> buscarPorCodigo(Integer codigo) {
+        return codigo == null ? java.util.Optional.empty() : repo.findById(codigo);
     }
 
     @Override
