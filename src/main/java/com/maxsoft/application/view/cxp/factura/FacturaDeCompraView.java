@@ -145,7 +145,10 @@ public class FacturaDeCompraView extends VerticalLayout {
         configurarGrid();
         configurarGridDetalle();
 
-        add(botonera, crearBarraFiltros(), tabs);
+        com.vaadin.flow.component.html.H2 titulo = new com.vaadin.flow.component.html.H2("Facturas de Compra");
+        titulo.addClassName("fv-titulo");
+
+        add(botonera, titulo, crearBarraFiltros(), tabs);
         setFlexGrow(1, tabs);
 
         cargarProveedores();
