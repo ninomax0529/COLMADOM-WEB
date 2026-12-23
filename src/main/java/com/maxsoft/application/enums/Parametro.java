@@ -130,6 +130,11 @@ public enum Parametro {
             "A las 2:30 a.m. (o al encender la PC si estaba apagada) se crea una orden PENDIENTE por suplidor"
             + " con los artículos en su mínimo, como el botón «Generar» de Compras → Reposición. Los artículos"
             + " sin suplidor o sin presentación de compra se quedan para hacerlos a mano."),
+    COMPRA_ELEGIR_MAS_BARATO(GrupoParametro.INVENTARIO, Tipo.BOOLEANO, "false", null, null,
+            "Reposición: proponer el suplidor más barato",
+            "En Compras → Reposición, si otro suplidor de la lista del artículo lo vendió más barato la última"
+            + " vez (por unidad y con su descuento), la línea se propone con él en vez del principal. Se puede"
+            + " cambiar en la pantalla. La reposición nocturna sigue el orden de la lista."),
 
     // ---------------------------------------------------------------- Impresión y fotos
     POS_IMPRIMIR_TICKET(GrupoParametro.IMPRESION, Tipo.BOOLEANO, "true", null, null,

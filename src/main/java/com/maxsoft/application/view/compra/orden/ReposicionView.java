@@ -66,6 +66,8 @@ public class ReposicionView extends VerticalLayout {
     private final Grid<Fila> grid = new Grid<>();
     private final Div resumen = new Div();
     private final Button btnGenerar = new Button("Generar órdenes", VaadinIcon.CART.create());
+    private final com.vaadin.flow.component.checkbox.Checkbox chkMasBarato
+            = new com.vaadin.flow.component.checkbox.Checkbox("Proponer el suplidor más barato");
 
     /** Una línea de la lista: lo calculado y lo que el usuario cambió (suplidor, cantidad). */
     static final class Fila {
@@ -79,6 +81,10 @@ public class ReposicionView extends VerticalLayout {
         com.maxsoft.application.modelo.ArticuloEmpaque empaque;
         BigDecimal costo;
         Integer diasEntrega;
+        /** Se propuso este suplidor por ser más barato que el de la lista (no el principal). */
+        boolean porPrecio;
+        /** El usuario eligió el suplidor: «proponer el más barato» ya no la toca. */
+        boolean cambiadoAMano;
         final Span lblTotal = new Span();
 
         Fila(ReposicionDTO dto) {
@@ -115,7 +121,8 @@ public class ReposicionView extends VerticalLayout {
     }
 
     public ReposicionView(ReposicionService reposicionService, OrdenDeCompraService ordenCompraService,
-            ProveedorService proveedorService) {
+            ProveedorService proveedorService,
+            com.maxsoft.application.servicio.interfaces.configuracion.ConfiguracionService configuracion) {
         this.reposicionService = reposicionService;
         this.ordenCompraService = ordenCompraService;
         this.proveedores = proveedorService.getLista().stream()
@@ -137,7 +144,16 @@ public class ReposicionView extends VerticalLayout {
                 e -> UI.getCurrent().navigate(ConsultaOrdenesDeCompraView.class));
         btnConsulta.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
 
-        HorizontalLayout barra = new HorizontalLayout(btnRecalcular, btnGenerar, btnConsulta);
+        // Valor inicial: Configuración → Inventario → Compras
+        chkMasBarato.setValue(configuracion.booleano(com.maxsoft.application.enums.Parametro.COMPRA_ELEGIR_MAS_BARATO));
+        chkMasBarato.setTooltipText("Si otro suplidor de la lista del artículo lo vendió más barato la última vez"
+                + " (por unidad y con su descuento), se le pide a él en vez del principal");
+        chkMasBarato.addValueChangeListener(e -> {
+            aplicarCriterio();
+            actualizarResumen();
+        });
+
+        HorizontalLayout barra = new HorizontalLayout(btnRecalcular, btnGenerar, btnConsulta, chkMasBarato);
         barra.setAlignItems(FlexComponent.Alignment.CENTER);
 
         resumen.getStyle().set("display", "flex").set("flex-wrap", "wrap").set("gap", "var(--lumo-space-s)");
@@ -252,6 +268,8 @@ public class ReposicionView extends VerticalLayout {
                 return;
             }
             if (e.isFromClient()) {
+                f.cambiadoAMano = true;
+                f.porPrecio = false;
                 cambiarSuplidor(f, e.getValue());
             }
         });
@@ -259,6 +277,17 @@ public class ReposicionView extends VerticalLayout {
         VerticalLayout v = new VerticalLayout(cb);
         v.setPadding(false);
         v.setSpacing(false);
+        if (f.porPrecio) {
+            // Propuesto por precio: se dice a quién le tocaba por la lista y cuánto se ahorra
+            String deLista = f.dto.nombreProveedor();
+            String detalle = f.dto.opcion(f.dto.proveedor()).map(ReposicionDTO.Opcion::costoUnidadNeto)
+                    .map(c -> " (" + EstiloConsulta.moneda(c) + " c/u)").orElse("");
+            Span chip = new Span("Más barato que " + deLista + detalle);
+            chip.getElement().getThemeList().add("badge success small");
+            chip.getStyle().set("margin-top", "2px");
+            chip.setTitle("Propuesto por ser el más barato. Por la lista del artículo le tocaba a " + deLista + ".");
+            v.add(chip);
+        }
         f.dto.masBarataQue(f.proveedor).ifPresent(o -> {
             Span chip = new Span("Más barato en " + o.nombre() + ": " + EstiloConsulta.moneda(o.costoUnidadNeto())
                     + " c/u");
@@ -266,7 +295,11 @@ public class ReposicionView extends VerticalLayout {
             chip.getStyle().set("cursor", "pointer").set("margin-top", "2px")
                     .set("background", "#fef3c7").set("color", "#92400e");
             chip.setTitle("Última compra a ese suplidor, por unidad y con su descuento. Toque para pedírselo a él.");
-            chip.getElement().addEventListener("click", ev -> cambiarSuplidor(f, o));
+            chip.getElement().addEventListener("click", ev -> {
+                f.cambiadoAMano = true;
+                f.porPrecio = false;
+                cambiarSuplidor(f, o);
+            });
             v.add(chip);
         });
         return v;
@@ -333,10 +366,37 @@ public class ReposicionView extends VerticalLayout {
             ClaseUtil.mostrarNotificacion("No se pudo calcular la reposición: " + ex.getMessage(),
                     NotificationVariant.LUMO_ERROR);
         }
-        grid.getDataProvider().refreshAll();
+        aplicarCriterio();
         grid.deselectAll();
         filas.stream().filter(Fila::sePuedePedir).forEach(grid::select); // todo lo que se puede pedir, marcado
         actualizarResumen();
+    }
+
+    /**
+     * «Proponer el más barato»: cada línea con varios suplidores pasa al que
+     * lo vendió más barato la última vez; sin marcar, vuelve al de la lista.
+     * Las que el usuario cambió a mano se dejan como están.
+     */
+    private void aplicarCriterio() {
+        boolean masBarato = chkMasBarato.getValue();
+        for (Fila f : filas) {
+            if (f.cambiadoAMano || f.sinSuplidorOriginal || f.dto.opciones().size() < 2) {
+                continue;
+            }
+            ReposicionDTO.Opcion destino = masBarato
+                    ? f.dto.masBarataQue(f.dto.proveedor()).orElse(null) : null;
+            ReposicionDTO.Opcion actual = destino != null ? destino : f.dto.opcion(f.dto.proveedor()).orElse(null);
+            if (actual == null) {
+                continue;
+            }
+            boolean estabaMarcada = grid.getSelectedItems().contains(f);
+            f.usar(actual);
+            f.porPrecio = destino != null;
+            if (estabaMarcada && !f.sePuedePedir()) {
+                grid.deselect(f);
+            }
+        }
+        grid.getDataProvider().refreshAll();
     }
 
     /** Una tarjeta por suplidor con lo marcado, y un aviso con lo que no se puede pedir. */
@@ -354,6 +414,11 @@ public class ReposicionView extends VerticalLayout {
             total = total.add(t);
             resumen.add(tarjeta(g.getKey(), g.getValue().size() + (g.getValue().size() == 1 ? " artículo" : " artículos")
                     + " · " + EstiloConsulta.moneda(t), null));
+        }
+        long porPrecio = filas.stream().filter(f -> f.porPrecio).count();
+        if (porPrecio > 0) {
+            resumen.add(tarjeta("Por precio", porPrecio + (porPrecio == 1 ? " artículo se pide" : " artículos se piden")
+                    + " al suplidor más barato, no al principal", "var(--lumo-success-text-color)"));
         }
         long sinSuplidor = filas.stream().filter(f -> f.proveedor == null).count();
         long sinPresentacion = filas.stream().filter(f -> f.empaque == null).count();
