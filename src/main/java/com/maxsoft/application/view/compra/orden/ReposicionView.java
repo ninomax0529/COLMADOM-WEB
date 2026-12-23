@@ -75,6 +75,10 @@ public class ReposicionView extends VerticalLayout {
         Integer proveedor;
         String nombreProveedor;
         BigDecimal cantidad;
+        /** Presentación y costo del suplidor elegido (cambian al elegir otro de la lista). */
+        com.maxsoft.application.modelo.ArticuloEmpaque empaque;
+        BigDecimal costo;
+        Integer diasEntrega;
         final Span lblTotal = new Span();
 
         Fila(ReposicionDTO dto) {
@@ -83,17 +87,30 @@ public class ReposicionView extends VerticalLayout {
             this.proveedor = dto.proveedor();
             this.nombreProveedor = dto.nombreProveedor();
             this.cantidad = dto.cantidad();
+            this.empaque = dto.empaque();
+            this.costo = dto.costo();
+            this.diasEntrega = dto.opcion(dto.proveedor()).map(ReposicionDTO.Opcion::diasEntrega).orElse(null);
+        }
+
+        /** Pedirle a otro suplidor de la lista: con su presentación, cantidad y costo. */
+        void usar(ReposicionDTO.Opcion o) {
+            proveedor = o.proveedor();
+            nombreProveedor = o.nombre();
+            empaque = o.empaque();
+            cantidad = o.cantidad();
+            costo = o.costo();
+            diasEntrega = o.diasEntrega();
         }
 
         boolean sePuedePedir() {
-            return proveedor != null && dto.sePuedePedir() && cantidad != null && cantidad.signum() > 0;
+            return proveedor != null && empaque != null && cantidad != null && cantidad.signum() > 0;
         }
 
         BigDecimal total() {
-            if (dto.costo() == null || cantidad == null) {
+            if (costo == null || cantidad == null) {
                 return BigDecimal.ZERO;
             }
-            return dto.costo().multiply(cantidad).setScale(2, RoundingMode.HALF_UP);
+            return costo.multiply(cantidad).setScale(2, RoundingMode.HALF_UP);
         }
     }
 
@@ -143,7 +160,7 @@ public class ReposicionView extends VerticalLayout {
         grid.setMinHeight("260px");
         grid.setWidthFull();
 
-        grid.addComponentColumn(this::celdaSuplidor).setHeader("Suplidor").setWidth("230px").setFlexGrow(0);
+        grid.addComponentColumn(this::celdaSuplidor).setHeader("Suplidor").setWidth("290px").setFlexGrow(0);
         grid.addColumn(f -> f.dto.articulo().getDescripcion()).setHeader("Artículo").setFlexGrow(2);
         EstiloConsulta.monto(grid.addColumn(f -> CANTIDAD.format(f.dto.existencia()))).setHeader("Existencia")
                 .setAutoWidth(true).setFlexGrow(0);
@@ -156,9 +173,13 @@ public class ReposicionView extends VerticalLayout {
                 .setTooltipGenerator(f -> "Pendiente por recibir en órdenes abiertas");
         grid.addComponentColumn(this::celdaPresentacion).setHeader("Presentación").setAutoWidth(true).setFlexGrow(0);
         grid.addComponentColumn(this::celdaCantidad).setHeader("Pedir").setWidth("110px").setFlexGrow(0);
-        EstiloConsulta.monto(grid.addColumn(f -> f.dto.costo() != null ? EstiloConsulta.moneda(f.dto.costo()) : "—"))
+        EstiloConsulta.monto(grid.addColumn(f -> f.costo != null ? EstiloConsulta.moneda(f.costo) : "—"))
                 .setHeader("Costo").setAutoWidth(true).setFlexGrow(0)
-                .setTooltipGenerator(f -> f.dto.costo() == null ? "Nunca se compró: va a costo 0, corríjalo en la orden" : null);
+                .setTooltipGenerator(f -> f.costo == null ? "Nunca se compró: va a costo 0, corríjalo en la orden"
+                        : "Lo que costó con este suplidor la última vez (si nunca le compró, el costo actual)");
+        grid.addColumn(f -> f.diasEntrega == null ? "—" : f.diasEntrega + (f.diasEntrega == 1 ? " día" : " días"))
+                .setHeader("Entrega").setAutoWidth(true).setFlexGrow(0)
+                .setTooltipGenerator(f -> "Días que tarda el suplidor en entregar");
         EstiloConsulta.monto(grid.addComponentColumn(f -> {
             f.lblTotal.setText(EstiloConsulta.moneda(f.total()));
             return f.lblTotal;
@@ -169,6 +190,9 @@ public class ReposicionView extends VerticalLayout {
     }
 
     private Component celdaSuplidor(Fila f) {
+        if (!f.sinSuplidorOriginal && f.dto.opciones().size() > 1) {
+            return celdaVariosSuplidores(f);
+        }
         if (!f.sinSuplidorOriginal) {
             Span nombre = new Span(f.nombreProveedor);
             if (f.dto.porPrincipal()) {
@@ -205,20 +229,74 @@ public class ReposicionView extends VerticalLayout {
         return cb;
     }
 
+    /**
+     * El artículo tiene varios suplidores: se puede cambiar a otro de su lista
+     * (con su presentación, cantidad y costo). Si otro lo vendió más barato la
+     * última vez, se avisa debajo.
+     */
+    private Component celdaVariosSuplidores(Fila f) {
+        ComboBox<ReposicionDTO.Opcion> cb = new ComboBox<>();
+        cb.setItems(f.dto.opciones().stream().filter(ReposicionDTO.Opcion::habilitado).toList());
+        cb.setItemLabelGenerator(o -> o.nombre() + (o.prioridad() == 1 ? " (principal)"
+                : o.prioridad() > 1 ? " (alterno " + (o.prioridad() - 1) + ")" : ""));
+        cb.setWidthFull();
+        cb.getElement().getThemeList().add("small");
+        cb.setAllowCustomValue(false);
+        f.dto.opcion(f.proveedor).ifPresent(cb::setValue);
+        cb.setTooltipText("Suplidores del artículo en orden de prioridad (pestaña Datos de compra)");
+        cb.addValueChangeListener(e -> {
+            if (e.getValue() == null) {
+                if (e.getOldValue() != null) {
+                    cb.setValue(e.getOldValue()); // no se deja vacío: siempre se le pide a alguien
+                }
+                return;
+            }
+            if (e.isFromClient()) {
+                cambiarSuplidor(f, e.getValue());
+            }
+        });
+
+        VerticalLayout v = new VerticalLayout(cb);
+        v.setPadding(false);
+        v.setSpacing(false);
+        f.dto.masBarataQue(f.proveedor).ifPresent(o -> {
+            Span chip = new Span("Más barato en " + o.nombre() + ": " + EstiloConsulta.moneda(o.costoUnidadNeto())
+                    + " c/u");
+            chip.getElement().getThemeList().add("badge contrast small");
+            chip.getStyle().set("cursor", "pointer").set("margin-top", "2px")
+                    .set("background", "#fef3c7").set("color", "#92400e");
+            chip.setTitle("Última compra a ese suplidor, por unidad y con su descuento. Toque para pedírselo a él.");
+            chip.getElement().addEventListener("click", ev -> cambiarSuplidor(f, o));
+            v.add(chip);
+        });
+        return v;
+    }
+
+    private void cambiarSuplidor(Fila f, ReposicionDTO.Opcion o) {
+        f.usar(o);
+        grid.getDataProvider().refreshItem(f); // presentación, cantidad, costo y chip del nuevo suplidor
+        if (f.sePuedePedir()) {
+            grid.select(f);
+        } else {
+            grid.deselect(f);
+        }
+        actualizarResumen();
+    }
+
     private Component celdaPresentacion(Fila f) {
-        if (!f.dto.sePuedePedir()) {
+        if (f.empaque == null) {
             Span s = new Span("Sin presentación de compra");
             s.getStyle().set("color", "var(--lumo-error-text-color)");
             s.setTitle("Marque «Se compra en» en alguna presentación del artículo (pestaña Empaques)");
             return s;
         }
-        var e = f.dto.empaque();
+        var e = f.empaque;
         return new Span((e.getUnidadEmpaque() != null ? e.getUnidadEmpaque().getDescripcion() : "Unidad")
                 + " ×" + CANTIDAD.format(CompraUi.factor(e)));
     }
 
     private Component celdaCantidad(Fila f) {
-        if (!f.dto.sePuedePedir()) {
+        if (f.empaque == null) {
             return new Span("—");
         }
         BigDecimalField campo = new BigDecimalField();
@@ -278,7 +356,7 @@ public class ReposicionView extends VerticalLayout {
                     + " · " + EstiloConsulta.moneda(t), null));
         }
         long sinSuplidor = filas.stream().filter(f -> f.proveedor == null).count();
-        long sinPresentacion = filas.stream().filter(f -> !f.dto.sePuedePedir()).count();
+        long sinPresentacion = filas.stream().filter(f -> f.empaque == null).count();
         if (sinSuplidor > 0) {
             resumen.add(tarjeta("Sin suplidor", sinSuplidor + (sinSuplidor == 1 ? " artículo" : " artículos")
                     + ": elija uno en la lista o póngale suplidor principal", "var(--lumo-error-text-color)"));
@@ -324,7 +402,7 @@ public class ReposicionView extends VerticalLayout {
             return;
         }
         long suplidores = marcadas.stream().map(f -> f.proveedor).distinct().count();
-        long sinCosto = marcadas.stream().filter(f -> f.dto.costo() == null).count();
+        long sinCosto = marcadas.stream().filter(f -> f.costo == null).count();
 
         Dialog dlg = new Dialog();
         dlg.setHeaderTitle("Generar órdenes de compra");
@@ -354,7 +432,7 @@ public class ReposicionView extends VerticalLayout {
         try {
             List<ReposicionService.Linea> lineas = marcadas.stream()
                     .map(f -> new ReposicionService.Linea(f.proveedor, f.dto.articulo().getCodigo(),
-                    f.dto.empaque().getCodigo(), f.cantidad))
+                    f.empaque.getCodigo(), f.cantidad, f.costo))
                     .toList();
             ReposicionService.Resultado r = reposicionService.generar(lineas);
             mostrarResultado(r);

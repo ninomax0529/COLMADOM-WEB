@@ -51,9 +51,12 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
     private final EmpresaRepo empresaRepo;
     private final ArticuloRepo articuloRepo;
     private final ArticuloEmpaqueRepo articuloEmpaqueRepo;
+    private final com.maxsoft.application.repo.ArticuloProveedorRepo articuloProveedorRepo;
 
     public OrdenDeCompraServiceImpl(OrdenDeCompraRepo repo, Permisos permisos, UsuarioActual usuarioActual,
-            EmpresaRepo empresaRepo, ArticuloRepo articuloRepo, ArticuloEmpaqueRepo articuloEmpaqueRepo) {
+            EmpresaRepo empresaRepo, ArticuloRepo articuloRepo, ArticuloEmpaqueRepo articuloEmpaqueRepo,
+            com.maxsoft.application.repo.ArticuloProveedorRepo articuloProveedorRepo) {
+        this.articuloProveedorRepo = articuloProveedorRepo;
         this.repo = repo;
         this.permisos = permisos;
         this.usuarioActual = usuarioActual;
@@ -198,12 +201,20 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
         Map<Integer, List<ArticuloEmpaque>> empaques = articuloEmpaqueRepo
                 .findByArticuloCodigoIn(empaquePorArticulo.keySet()).stream()
                 .collect(Collectors.groupingBy(e -> e.getArticulo().getCodigo()));
+        // Los suplidores (principal + alternos) de cada artículo
+        Map<Integer, List<com.maxsoft.application.modelo.ArticuloProveedor>> listas = articuloProveedorRepo
+                .findByArticuloInOrderByArticuloAscPrioridadAsc(empaquePorArticulo.keySet()).stream()
+                .collect(Collectors.groupingBy(com.maxsoft.application.modelo.ArticuloProveedor::getArticulo));
 
         List<SugeridoCompraDTO> sugeridos = new ArrayList<>();
         for (Articulo a : articuloRepo.findAllById(empaquePorArticulo.keySet())) {
-            if (Boolean.FALSE.equals(a.getHabilitado()) || !leTocaAlSuplidor(a, proveedor)) {
+            List<com.maxsoft.application.modelo.ArticuloProveedor> suya = listas.getOrDefault(a.getCodigo(), List.of());
+            if (Boolean.FALSE.equals(a.getHabilitado()) || !leTocaAlSuplidor(a, proveedor,
+                    suya.stream().map(ap -> ap.getProveedor().getCodigo()).toList())) {
                 continue;
             }
+            BigDecimal minimoPedido = suya.stream().filter(ap -> proveedor.equals(ap.getProveedor().getCodigo()))
+                    .findFirst().map(com.maxsoft.application.modelo.ArticuloProveedor::getCantidadMinima).orElse(null);
             ArticuloEmpaque emp = presentacionDeCompra(empaques.getOrDefault(a.getCodigo(), List.of()),
                     empaquePorArticulo.get(a.getCodigo()));
             if (emp == null) {
@@ -212,7 +223,9 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
             BigDecimal enCamino = transito.getOrDefault(a.getCodigo(), BigDecimal.ZERO);
             BigDecimal factor = emp.getFactorConversion() != null && emp.getFactorConversion().signum() > 0
                     ? emp.getFactorConversion() : BigDecimal.ONE;
-            BigDecimal cantidad = cantidadSugerida(a.getExistencia(), a.getMinimo(), a.getMaximo(), enCamino, factor);
+            BigDecimal cantidad = ReposicionServiceImpl.ajustarAlMinimo(
+                    cantidadSugerida(a.getExistencia(), a.getMinimo(), a.getMaximo(), enCamino, factor),
+                    factor, minimoPedido);
             if (cantidad != null) {
                 sugeridos.add(new SugeridoCompraDTO(a, emp, cero(a.getExistencia()), cero(a.getMinimo()),
                         cero(a.getMaximo()), enCamino, cantidad));
@@ -228,6 +241,17 @@ public class OrdenDeCompraServiceImpl implements OrdenDeCompraService {
      * principal, a cualquiera que lo haya entregado o se le haya pedido.
      */
     static boolean leTocaAlSuplidor(Articulo a, Integer proveedor) {
+        return leTocaAlSuplidor(a, proveedor, List.of());
+    }
+
+    /**
+     * Con lista de suplidores, se le sugiere a cualquiera de la lista (principal
+     * o alterno); sin lista, como antes (el principal, o cualquiera si no tiene).
+     */
+    static boolean leTocaAlSuplidor(Articulo a, Integer proveedor, List<Integer> suplidoresDelArticulo) {
+        if (suplidoresDelArticulo != null && !suplidoresDelArticulo.isEmpty()) {
+            return suplidoresDelArticulo.contains(proveedor);
+        }
         return a.getProveedorPrincipal() == null || a.getProveedorPrincipal().equals(proveedor);
     }
 

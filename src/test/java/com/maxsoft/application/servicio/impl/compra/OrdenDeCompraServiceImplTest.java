@@ -162,6 +162,15 @@ class OrdenDeCompraServiceImplTest {
     }
 
     @Test
+    void conListaDeSuplidoresSeLeSugiereATodosLosDeLaLista() {
+        Articulo a = articulo(10);
+        a.setProveedorPrincipal(2);
+        assertTrue(OrdenDeCompraServiceImpl.leTocaAlSuplidor(a, 2, List.of(2, 5))); // principal
+        assertTrue(OrdenDeCompraServiceImpl.leTocaAlSuplidor(a, 5, List.of(2, 5))); // alterno
+        assertTrue(!OrdenDeCompraServiceImpl.leTocaAlSuplidor(a, 7, List.of(2, 5))); // no está en la lista
+    }
+
+    @Test
     void soloSeEditaLaOrdenPendienteSinNadaRecibido() {
         Articulo a = articulo(10);
         DetalleOrdendeDeCompra l = linea(a, empaque(1, a, "1"), "5", "10", "18");

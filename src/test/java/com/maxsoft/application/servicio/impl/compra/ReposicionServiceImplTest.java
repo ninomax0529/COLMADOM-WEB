@@ -2,6 +2,7 @@ package com.maxsoft.application.servicio.impl.compra;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.maxsoft.application.dto.ReposicionDTO;
 import com.maxsoft.application.modelo.Articulo;
@@ -33,6 +34,54 @@ class ReposicionServiceImplTest {
         assertEquals(2, ReposicionServiceImpl.elegirSuplidor(2, 5));
         assertEquals(5, ReposicionServiceImpl.elegirSuplidor(null, 5)); // sin principal: el último
         assertNull(ReposicionServiceImpl.elegirSuplidor(null, null)); // nunca se compró: sin suplidor
+    }
+
+    private static ReposicionDTO.Opcion opcion(int proveedor, int prioridad, boolean habilitado, String costoUnidad) {
+        return new ReposicionDTO.Opcion(proveedor, "S" + proveedor, prioridad, habilitado, null, BigDecimal.ONE,
+                null, costoUnidad != null ? new BigDecimal(costoUnidad) : null, 3, null);
+    }
+
+    @Test
+    void conElPrincipalDeshabilitadoSePasaAlAlterno() {
+        assertEquals(1, ReposicionServiceImpl.elegirOpcion(List.of(opcion(1, 1, true, null),
+                opcion(2, 2, true, null))).proveedor());
+        assertEquals(2, ReposicionServiceImpl.elegirOpcion(List.of(opcion(1, 1, false, null),
+                opcion(2, 2, true, null), opcion(3, 3, true, null))).proveedor());
+        assertNull(ReposicionServiceImpl.elegirOpcion(List.of(opcion(1, 1, false, null)))); // todos deshabilitados
+        assertNull(ReposicionServiceImpl.elegirOpcion(List.of()));
+    }
+
+    @Test
+    void seRespetaElMinimoPorPedidoDelSuplidor() {
+        // Hacen falta 2 cajas de 12; el suplidor vende mínimo 30 unidades → 3 cajas
+        assertEquals(new BigDecimal("3"), ReposicionServiceImpl.ajustarAlMinimo(new BigDecimal("2"),
+                new BigDecimal("12"), new BigDecimal("30")));
+        // Lo que hace falta ya pasa el mínimo: no cambia
+        assertEquals(new BigDecimal("5"), ReposicionServiceImpl.ajustarAlMinimo(new BigDecimal("5"),
+                new BigDecimal("12"), new BigDecimal("30")));
+        assertEquals(new BigDecimal("5"), ReposicionServiceImpl.ajustarAlMinimo(new BigDecimal("5"),
+                BigDecimal.ONE, null));
+        assertNull(ReposicionServiceImpl.ajustarAlMinimo(null, BigDecimal.ONE, BigDecimal.TEN));
+    }
+
+    @Test
+    void costoNetoConElDescuentoDelSuplidor() {
+        assertEquals(0, new BigDecimal("90").compareTo(
+                ReposicionServiceImpl.costoNeto(new BigDecimal("100"), new BigDecimal("10"))));
+        assertEquals(0, new BigDecimal("100").compareTo(ReposicionServiceImpl.costoNeto(new BigDecimal("100"), null)));
+        assertNull(ReposicionServiceImpl.costoNeto(null, BigDecimal.TEN));
+    }
+
+    @Test
+    void avisaSiOtroSuplidorLoVendioMasBarato() {
+        ReposicionDTO r = new ReposicionDTO(articulo(1, "ARROZ"), null, 1, "S1", true, BigDecimal.ZERO,
+                BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ONE, null,
+                List.of(opcion(1, 1, true, "25"), opcion(2, 2, true, "22"), opcion(3, 3, true, "20"),
+                        opcion(4, 4, false, "10"), opcion(5, 5, true, null)));
+        // El más barato habilitado con compras reales (el 4 está deshabilitado; el 5 nunca vendió)
+        assertEquals(3, r.masBarataQue(1).orElseThrow().proveedor());
+        assertTrue(r.masBarataQue(3).isEmpty()); // ya es el más barato
+        assertTrue(r.masBarataQue(5).isEmpty()); // sin costo propio no se compara
     }
 
     @Test

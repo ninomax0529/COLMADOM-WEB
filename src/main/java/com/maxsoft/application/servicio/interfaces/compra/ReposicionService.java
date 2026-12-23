@@ -32,8 +32,15 @@ public interface ReposicionService {
      */
     Resultado generarAutomatica();
 
-    /** Lo que se quiere pedir: cantidad en la presentación {@code empaque}. */
-    record Linea(Integer proveedor, Integer articulo, Integer empaque, BigDecimal cantidad) {
+    /**
+     * Lo que se quiere pedir: cantidad en la presentación {@code empaque}, al
+     * {@code costo} de ese suplidor (null = el costo actual del artículo).
+     */
+    record Linea(Integer proveedor, Integer articulo, Integer empaque, BigDecimal cantidad, BigDecimal costo) {
+
+        public Linea(Integer proveedor, Integer articulo, Integer empaque, BigDecimal cantidad) {
+            this(proveedor, articulo, empaque, cantidad, null);
+        }
     }
 
     /** Las órdenes creadas y los artículos omitidos porque ya no hacían falta. */

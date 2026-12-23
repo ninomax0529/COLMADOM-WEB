@@ -83,10 +83,17 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
 
     /**
      * [artículo, presentación] que el suplidor ha entregado (recepciones no
-     * anuladas) o se le han pedido (órdenes no anuladas), lo más reciente primero;
-     * al final, sin presentación, los que lo tienen de suplidor principal.
+     * anuladas) o se le han pedido (órdenes no anuladas), lo más reciente primero.
+     * Primero, con la presentación en que se le compra, los artículos que lo
+     * tienen en su lista de suplidores; al final, sin presentación, los que lo
+     * tienen de principal o de alterno.
      */
     @Query(value = "SELECT x.articulo, x.articulo_empaque FROM ("
+            + " SELECT ap.articulo, ap.empaque AS articulo_empaque, NULL AS f, 2 AS origen, ap.codigo AS c"
+            + " FROM articulo_proveedor ap WHERE ap.proveedor = :proveedor AND ap.empaque IS NOT NULL"
+            + " UNION ALL"
+            + " SELECT ap.articulo, NULL, NULL, -1, ap.codigo FROM articulo_proveedor ap WHERE ap.proveedor = :proveedor"
+            + " UNION ALL"
             + " SELECT d.articulo, d.articulo_empaque, r.fecha AS f, 1 AS origen, d.codigo AS c"
             + " FROM detalle_recepcion_mercancia d JOIN recepcion_mercancia r ON r.codigo = d.recepcion_mercancia"
             + " WHERE r.proveedor = :proveedor AND COALESCE(r.estado_documento, 0) <> 4"
@@ -96,7 +103,7 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
             + " WHERE o.proveedor = :proveedor AND COALESCE(o.anulada, 0) = 0"
             + " UNION ALL"
             + " SELECT a.codigo, NULL, NULL, -1, a.codigo FROM articulo a WHERE a.proveedor_principal = :proveedor"
-            + ") x ORDER BY x.f IS NULL, x.f DESC, x.origen DESC, x.c DESC", nativeQuery = true)
+            + ") x ORDER BY x.origen = 2 DESC, x.f IS NULL, x.f DESC, x.origen DESC, x.c DESC", nativeQuery = true)
     List<Object[]> articulosDelProveedor(@org.springframework.data.repository.query.Param("proveedor") Integer proveedor);
 
     /** [artículo, unidades base pendientes por recibir] en órdenes abiertas (de cualquier suplidor). */
@@ -113,16 +120,19 @@ public interface OrdenDeCompraRepo extends JpaRepository<OrdenDeCompra, Integer>
     List<Integer> articulosConMinimo();
 
     /**
-     * [artículo, suplidor, presentación] de las recepciones (no anuladas) y
-     * órdenes (no anuladas) de esos artículos, de cualquier suplidor, lo más
-     * reciente primero (a igual fecha, la recepción antes que la orden).
+     * [artículo, suplidor, presentación, precio unitario, factor] de las
+     * recepciones (no anuladas) y órdenes (no anuladas) de esos artículos, de
+     * cualquier suplidor, lo más reciente primero (a igual fecha, la recepción
+     * antes que la orden).
      */
-    @Query(value = "SELECT x.articulo, x.proveedor, x.articulo_empaque FROM ("
-            + " SELECT d.articulo, r.proveedor, d.articulo_empaque, r.fecha AS f, 1 AS origen, d.codigo AS c"
+    @Query(value = "SELECT x.articulo, x.proveedor, x.articulo_empaque, x.precio, x.factor FROM ("
+            + " SELECT d.articulo, r.proveedor, d.articulo_empaque, d.precio_unitario AS precio,"
+            + " d.factor_conversion AS factor, r.fecha AS f, 1 AS origen, d.codigo AS c"
             + " FROM detalle_recepcion_mercancia d JOIN recepcion_mercancia r ON r.codigo = d.recepcion_mercancia"
             + " WHERE d.articulo IN (:articulos) AND COALESCE(r.estado_documento, 0) <> 4"
             + " UNION ALL"
-            + " SELECT d.articulo, o.proveedor, d.articulo_empaque, o.fecha, 0, d.codigo"
+            + " SELECT d.articulo, o.proveedor, d.articulo_empaque, d.precio_unitario, d.factor_conversion,"
+            + " o.fecha, 0, d.codigo"
             + " FROM detalle_ordende_de_compra d JOIN orden_de_compra o ON o.codigo = d.orden_de_compra"
             + " WHERE d.articulo IN (:articulos) AND COALESCE(o.anulada, 0) = 0"
             + ") x WHERE x.proveedor IS NOT NULL ORDER BY x.f DESC, x.origen DESC, x.c DESC", nativeQuery = true)
