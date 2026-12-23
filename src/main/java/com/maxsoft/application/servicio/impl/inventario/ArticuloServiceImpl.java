@@ -40,6 +40,14 @@ public class ArticuloServiceImpl implements ArticuloService {
     ArticuloRepo repo;
     @Autowired
     ArticuloEmpaqueRepo articuloEmpaqueRepo;
+    @Autowired
+    com.maxsoft.application.repo.ArticuloProveedorRepo articuloProveedorRepo;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.maxsoft.application.modelo.ArticuloProveedor> suplidoresDe(Integer articulo) {
+        return articulo == null ? List.of() : articuloProveedorRepo.findByArticuloOrderByPrioridadAsc(articulo);
+    }
 
     @Autowired
     com.maxsoft.application.repo.ArticuloAlmacenRepo articuloAlmacenRepo;
@@ -117,6 +125,15 @@ public class ArticuloServiceImpl implements ArticuloService {
         com.maxsoft.application.util.PresentacionUtil.errorDelConjunto(dto.getEmpaques()).ifPresent(m -> {
             throw new IllegalArgumentException(m);
         });
+        String problemaSuplidores = ArticuloService.problemaSuplidores(dto.getProveedores());
+        if (problemaSuplidores != null) {
+            throw new IllegalArgumentException(problemaSuplidores);
+        }
+        // El suplidor principal del artículo es siempre el primero de la lista
+        if (dto.getProveedores() != null) {
+            dto.getArticulo().setProveedorPrincipal(dto.getProveedores().isEmpty() ? null
+                    : dto.getProveedores().get(0).getProveedor().getCodigo());
+        }
 
         // 2. Extraer el Empaque Base
         ArticuloEmpaque empaqueBase = dto.getEmpaques().stream()
@@ -265,6 +282,26 @@ public class ArticuloServiceImpl implements ArticuloService {
         Articulo guardado = repo.save(articulo);
 
         historialPrecioService.registrarCambios(guardado, guardado.getArticuloEmpaqueCollection(), preciosAntes, usuarioActual.nombre(null));
+
+        // Suplidores: se reemplaza la lista, numerando la prioridad en el orden de la pantalla
+        if (dto.getProveedores() != null) {
+            articuloProveedorRepo.borrarDelArticulo(guardado.getCodigo());
+            int prioridad = 1;
+            List<com.maxsoft.application.modelo.ArticuloProveedor> nuevos = new ArrayList<>();
+            for (com.maxsoft.application.modelo.ArticuloProveedor ap : dto.getProveedores()) {
+                com.maxsoft.application.modelo.ArticuloProveedor n = new com.maxsoft.application.modelo.ArticuloProveedor(
+                        ap.getProveedor());
+                n.setArticulo(guardado.getCodigo());
+                n.setPrioridad(prioridad++);
+                n.setCodigoEnProveedor(ap.getCodigoEnProveedor() == null || ap.getCodigoEnProveedor().isBlank()
+                        ? null : ap.getCodigoEnProveedor().trim());
+                n.setEmpaque(ap.getEmpaque());
+                n.setCantidadMinima(ap.getCantidadMinima());
+                n.setDescuento(ap.getDescuento());
+                nuevos.add(n);
+            }
+            articuloProveedorRepo.saveAll(nuevos);
+        }
 
         // 6. Control de lotes: lo que haya en existencia y no esté en ningún lote
         //    (al activar el control, o por un descuadre) queda en el lote INICIAL.

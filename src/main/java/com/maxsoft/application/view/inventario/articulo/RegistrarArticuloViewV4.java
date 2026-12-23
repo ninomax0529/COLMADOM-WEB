@@ -120,17 +120,15 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     private final com.maxsoft.application.servicio.interfaces.inventario.EnvaseService envaseService;
     private List<com.maxsoft.application.modelo.Envase> envases = new ArrayList<>();
 
-    // TAB 5: Datos de compra
-    private final Checkbox chkSeCompra = new Checkbox("Artículo de compra (se adquiere a suplidores)", true);
-    private final ComboBox<Proveedor> cbProveedorPrincipal = new ComboBox<>("Suplidor principal");
-    private final TextField txtCodigoProveedor = new TextField("Código del artículo en el suplidor");
+    // TAB 5: Datos de compra — los suplidores del artículo, en orden de prioridad
+    private final Grid<com.maxsoft.application.modelo.ArticuloProveedor> gridSuplidores
+            = new Grid<>(com.maxsoft.application.modelo.ArticuloProveedor.class, false);
+    private final List<com.maxsoft.application.modelo.ArticuloProveedor> listaSuplidores = new ArrayList<>();
+    private List<Proveedor> proveedoresCompra = new ArrayList<>();
     /** URL completa de la foto (articulo.ruta_img); la imagen no se guarda en la base. */
     private final TextField txtUrlImagen = new TextField("URL de la imagen");
     private final Div vistaFoto = new Div();
     private final com.maxsoft.application.servicio.FotoArticuloService fotoArticuloService;
-    private final IntegerField txtDiasEntrega = new IntegerField("Tiempo de entrega (días)");
-    private final BigDecimalField txtCantidadMinimaCompra = new BigDecimalField("Cantidad mínima de compra (unidad base)");
-    private final BigDecimalField txtDescuentoCompra = new BigDecimalField("Descuento habitual del suplidor (%)");
 
     // TAB 2: Grid de Stock por Almacén (ArticuloAlmacen)
     private final Grid<ArticuloAlmacen> gridAlmacenes = new Grid<>(ArticuloAlmacen.class, false);
@@ -723,74 +721,197 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
     // TAB 5: DATOS DE COMPRA
     // ==========================================
     /**
-     * Propiedades de Articulo que usa esta pestaña: seCompra,
-     * proveedorPrincipal, codigoProveedor, diasEntrega, cantidadMinimaCompra y
-     * descuentoCompra.
+     * Los suplidores que venden el artículo, en orden: el primero es el
+     * principal (a quien le pide la reposición); los demás son alternos. Se
+     * guardan con el artículo (articulo_proveedor).
      */
     private void configurarFormularioCompra() {
 
-        List<Proveedor> proveedores = proveedorService.getLista();
-        // Se ofrecen los habilitados; uno deshabilitado ya asignado se sigue viendo
-        cbProveedorPrincipal.setItems(proveedores);
-        cbProveedorPrincipal.setItemLabelGenerator(p -> (p.getRnc() != null
-                ? p.getNombre() + " (" + p.getRnc() + ")" : p.getNombre())
-                + (Boolean.FALSE.equals(p.getHabilitado()) ? " (deshabilitado)" : ""));
-        cbProveedorPrincipal.setClearButtonVisible(true);
-        cbProveedorPrincipal.setAllowCustomValue(false);
-        cbProveedorPrincipal.setPlaceholder("Sin suplidor principal");
-        cbProveedorPrincipal.setHelperText("A quién se le pide en el sugerido y la reposición."
-                + " Vacío = al último que lo entregó");
-        // En el artículo se guarda el código del suplidor
-        binder.bind(cbProveedorPrincipal,
-                a -> a.getProveedorPrincipal() == null ? null
-                        : proveedores.stream().filter(p -> a.getProveedorPrincipal().equals(p.getCodigo()))
-                                .findFirst().orElse(null),
-                (a, p) -> a.setProveedorPrincipal(p == null ? null : p.getCodigo()));
+        proveedoresCompra = proveedorService.getLista();
 
-        txtCodigoProveedor.setHelperText("Referencia con la que el suplidor identifica el artículo");
-        txtCodigoProveedor.setMaxLength(50);
+        Span ayuda = new Span("El primero de la lista es el suplidor principal: a él le pide el sugerido y la"
+                + " reposición. Los demás son alternos, en ese orden (se usan si el principal está deshabilitado)."
+                + " Sin suplidores, se le pide al último que lo entregó. Los días de entrega son los del suplidor.");
+        ayuda.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
 
-        txtDiasEntrega.setMin(0);
-        txtDiasEntrega.setStepButtonsVisible(true);
-        txtDiasEntrega.setHelperText("Días que tarda el suplidor en entregar");
+        Button btnAgregar = new Button("Agregar suplidor", new Icon(VaadinIcon.PLUS),
+                e -> abrirDialogoSuplidor(null));
+        btnAgregar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
-        txtCantidadMinimaCompra.setHelperText("Mínimo que el suplidor vende por pedido");
+        gridSuplidores.addColumn(ap -> listaSuplidores.indexOf(ap) + 1).setHeader("#").setWidth("60px").setFlexGrow(0);
+        gridSuplidores.addComponentColumn(ap -> {
+            Span nombre = new Span(etiquetaProveedor(ap.getProveedor()));
+            HorizontalLayout h = new HorizontalLayout(nombre);
+            h.setSpacing(false);
+            h.getStyle().set("gap", "6px").set("align-items", "center");
+            if (listaSuplidores.indexOf(ap) == 0) {
+                Span chip = new Span("PRINCIPAL");
+                chip.getElement().getThemeList().add("badge success small");
+                h.add(chip);
+            }
+            if (Boolean.FALSE.equals(ap.getProveedor().getHabilitado())) {
+                Span chip = new Span("DESHABILITADO");
+                chip.getElement().getThemeList().add("badge error small");
+                h.add(chip);
+            }
+            return h;
+        }).setHeader("Suplidor").setFlexGrow(1).setAutoWidth(true);
+        gridSuplidores.addColumn(ap -> ap.getCodigoEnProveedor() != null ? ap.getCodigoEnProveedor() : "")
+                .setHeader("Código en el suplidor").setAutoWidth(true);
+        gridSuplidores.addColumn(ap -> nombrePresentacion(ap.getEmpaque())).setHeader("Presentación").setAutoWidth(true);
+        gridSuplidores.addColumn(ap -> ap.getCantidadMinima() != null ? ap.getCantidadMinima().stripTrailingZeros()
+                .toPlainString() : "").setHeader("Mínimo por pedido").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        gridSuplidores.addColumn(ap -> ap.getDescuento() != null ? ap.getDescuento().stripTrailingZeros()
+                .toPlainString() + " %" : "").setHeader("Descuento").setAutoWidth(true)
+                .setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        // Subir / bajar la prioridad, editar y quitar
+        gridSuplidores.addComponentColumn(ap -> {
+            int i = listaSuplidores.indexOf(ap);
+            Button subir = new Button(new Icon(VaadinIcon.ARROW_UP), e -> moverSuplidor(ap, -1));
+            subir.setEnabled(i > 0);
+            subir.setTooltipText(i == 1 ? "Hacerlo el principal" : "Subir prioridad");
+            Button bajar = new Button(new Icon(VaadinIcon.ARROW_DOWN), e -> moverSuplidor(ap, 1));
+            bajar.setEnabled(i < listaSuplidores.size() - 1);
+            bajar.setTooltipText("Bajar prioridad");
+            Button editar = new Button(new Icon(VaadinIcon.EDIT), e -> abrirDialogoSuplidor(ap));
+            editar.setTooltipText("Editar");
+            Button quitar = new Button(new Icon(VaadinIcon.TRASH), e -> {
+                listaSuplidores.remove(ap);
+                gridSuplidores.getDataProvider().refreshAll();
+            });
+            quitar.setTooltipText("Quitar (se aplica al guardar el artículo)");
+            quitar.addThemeVariants(ButtonVariant.LUMO_ERROR);
+            for (Button b : List.of(subir, bajar, editar, quitar)) {
+                b.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
+            }
+            HorizontalLayout h = new HorizontalLayout(subir, bajar, editar, quitar);
+            h.setSpacing(false);
+            return h;
+        }).setHeader("").setAutoWidth(true).setFlexGrow(0);
 
-        txtDescuentoCompra.setHelperText("Entre 0 y 100; se sugiere al registrar facturas de compra");
+        gridSuplidores.addItemDoubleClickListener(e -> abrirDialogoSuplidor(e.getItem()));
+        gridSuplidores.addThemeVariants(com.vaadin.flow.component.grid.GridVariant.LUMO_ROW_STRIPES,
+                com.vaadin.flow.component.grid.GridVariant.LUMO_COMPACT);
+        gridSuplidores.setWidthFull();
+        gridSuplidores.setHeight("300px");
+        gridSuplidores.setItems(listaSuplidores);
 
-        chkSeCompra.addValueChangeListener(e -> actualizarEstadoCamposCompra());
-
-        FormLayout form = new FormLayout();
-        form.add(chkSeCompra, cbProveedorPrincipal, txtCodigoProveedor, txtDiasEntrega,
-                txtCantidadMinimaCompra, txtDescuentoCompra);
-
-        form.setColspan(chkSeCompra, 2);
-        form.setColspan(cbProveedorPrincipal, 2);
-
-        form.setResponsiveSteps(
-                new FormLayout.ResponsiveStep("0", 1),
-                new FormLayout.ResponsiveStep("500px", 2)
-        );
-
-//        binder.bind(chkSeCompra,
-//                a -> !Boolean.FALSE.equals(a.get()), Articulo::setSeCompra);
-        
-        containerTabCompra.add(form);
+        containerTabCompra.add(ayuda, btnAgregar, gridSuplidores);
     }
 
-    /**
-     * Si el artículo no se compra (por ejemplo, un producto elaborado en el
-     * negocio), el resto de los datos de compra no aplican.
-     */
-    private void actualizarEstadoCamposCompra() {
+    private static String etiquetaProveedor(Proveedor p) {
+        if (p == null) {
+            return "";
+        }
+        return p.getRnc() != null && !p.getRnc().isBlank() ? p.getNombre() + " (" + p.getRnc() + ")" : p.getNombre();
+    }
 
-        boolean seCompra = chkSeCompra.getValue();
+    /** Nombre de la presentación de compra (o «La de siempre» si no se indicó). */
+    private String nombrePresentacion(Integer codigoEmpaque) {
+        if (codigoEmpaque == null) {
+            return "La de siempre";
+        }
+        return listaEmpaques.stream().filter(e -> codigoEmpaque.equals(e.getCodigo())).findFirst()
+                .map(ArticuloEmpaque::getDescripcionEmpaque).orElse("#" + codigoEmpaque);
+    }
 
-        cbProveedorPrincipal.setEnabled(seCompra);
-        txtCodigoProveedor.setEnabled(seCompra);
-        txtDiasEntrega.setEnabled(seCompra);
-        txtCantidadMinimaCompra.setEnabled(seCompra);
-        txtDescuentoCompra.setEnabled(seCompra);
+    /** Cambia la prioridad: el primero de la lista es el principal. */
+    private void moverSuplidor(com.maxsoft.application.modelo.ArticuloProveedor ap, int paso) {
+        int i = listaSuplidores.indexOf(ap);
+        int j = i + paso;
+        if (i < 0 || j < 0 || j >= listaSuplidores.size()) {
+            return;
+        }
+        java.util.Collections.swap(listaSuplidores, i, j);
+        gridSuplidores.getDataProvider().refreshAll();
+    }
+
+    /** Agregar (ap == null) o editar un suplidor del artículo. Se guarda con el artículo. */
+    private void abrirDialogoSuplidor(com.maxsoft.application.modelo.ArticuloProveedor ap) {
+        boolean nuevo = ap == null;
+        com.vaadin.flow.component.dialog.Dialog dlg = new com.vaadin.flow.component.dialog.Dialog();
+        dlg.setHeaderTitle(nuevo ? "Agregar suplidor" : "Editar suplidor");
+        dlg.setWidth("min(560px, 95vw)");
+
+        ComboBox<Proveedor> cbProv = new ComboBox<>("Suplidor");
+        // Los habilitados que aún no están en la lista (y el de esta fila al editar)
+        cbProv.setItems(proveedoresCompra.stream()
+                .filter(p -> (!nuevo && p.getCodigo().equals(ap.getProveedor().getCodigo()))
+                || (!Boolean.FALSE.equals(p.getHabilitado()) && listaSuplidores.stream()
+                .noneMatch(x -> x.getProveedor().getCodigo().equals(p.getCodigo()))))
+                .toList());
+        cbProv.setItemLabelGenerator(RegistrarArticuloViewV4::etiquetaProveedor);
+        cbProv.setRequiredIndicatorVisible(true);
+        cbProv.setWidthFull();
+
+        TextField txtCodigo = new TextField("Código del artículo en el suplidor");
+        txtCodigo.setMaxLength(50);
+        txtCodigo.setHelperText("Referencia con que el suplidor lo identifica");
+
+        // Solo las presentaciones ya guardadas en que se compra
+        ComboBox<ArticuloEmpaque> cbEmp = new ComboBox<>("Presentación en que se le compra");
+        List<ArticuloEmpaque> deCompra = listaEmpaques.stream()
+                .filter(e -> e.getCodigo() != null && !Boolean.FALSE.equals(e.getSeCompraEn())
+                && !Boolean.FALSE.equals(e.getEstado()))
+                .toList();
+        cbEmp.setItems(deCompra);
+        cbEmp.setItemLabelGenerator(ArticuloEmpaque::getDescripcionEmpaque);
+        cbEmp.setClearButtonVisible(true);
+        cbEmp.setPlaceholder("La de siempre");
+        cbEmp.setHelperText("Vacío = la última en que se le compró (presentaciones nuevas: guarde primero)");
+
+        BigDecimalField txtMinimo = new BigDecimalField("Mínimo por pedido (unidad base)");
+        BigDecimalField txtDescuento = new BigDecimalField("Descuento habitual (%)");
+        txtDescuento.setHelperText("Entre 0 y 100");
+
+        if (!nuevo) {
+            cbProv.setValue(ap.getProveedor());
+            txtCodigo.setValue(ap.getCodigoEnProveedor() != null ? ap.getCodigoEnProveedor() : "");
+            deCompra.stream().filter(e -> e.getCodigo().equals(ap.getEmpaque())).findFirst().ifPresent(cbEmp::setValue);
+            txtMinimo.setValue(ap.getCantidadMinima());
+            txtDescuento.setValue(ap.getDescuento());
+        }
+
+        FormLayout form = new FormLayout(cbProv, txtCodigo, cbEmp, txtMinimo, txtDescuento);
+        form.setColspan(cbProv, 2);
+        form.setResponsiveSteps(new FormLayout.ResponsiveStep("0", 1), new FormLayout.ResponsiveStep("420px", 2));
+        dlg.add(form);
+
+        Button aceptar = new Button(nuevo ? "Agregar" : "Aceptar", e -> {
+            if (cbProv.getValue() == null) {
+                cbProv.setInvalid(true);
+                cbProv.setErrorMessage("Elija el suplidor");
+                return;
+            }
+            com.maxsoft.application.modelo.ArticuloProveedor fila = new com.maxsoft.application.modelo.ArticuloProveedor();
+            fila.setProveedor(cbProv.getValue());
+            fila.setCodigoEnProveedor(txtCodigo.getValue());
+            fila.setEmpaque(cbEmp.getValue() != null ? cbEmp.getValue().getCodigo() : null);
+            fila.setCantidadMinima(txtMinimo.getValue());
+            fila.setDescuento(txtDescuento.getValue());
+            // Se valida la lista como quedaría, sin tocar la actual
+            List<com.maxsoft.application.modelo.ArticuloProveedor> prueba = new ArrayList<>(listaSuplidores);
+            if (nuevo) {
+                prueba.add(fila);
+            } else {
+                prueba.set(prueba.indexOf(ap), fila);
+            }
+            String problema = com.maxsoft.application.servicio.interfaces.inventario.ArticuloService
+                    .problemaSuplidores(prueba);
+            if (problema != null) {
+                ClaseUtil.mostrarNotificacion(problema, NotificationVariant.LUMO_WARNING);
+                return;
+            }
+            listaSuplidores.clear();
+            listaSuplidores.addAll(prueba);
+            gridSuplidores.getDataProvider().refreshAll();
+            dlg.close();
+        });
+        aceptar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        dlg.getFooter().add(new Button("Cancelar", e -> dlg.close()), aceptar);
+        dlg.open();
+        cbProv.focus();
     }
 
     /**
@@ -1414,7 +1535,6 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
             txtTasaItbis.setValue(com.maxsoft.application.util.CalculoFacturaUtil.itbisPorDefecto());
         }
         actualizarEstadoCamposInventario();
-        actualizarEstadoCamposCompra();
         mostrarClasificacionAbc();
 
         listaEmpaques.clear();
@@ -1427,6 +1547,10 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
 
             listaArticuloAlmacen.addAll(articuloAlmacenService.buscarPorArticulo(articuloActual.getCodigo()).get());
         }
+        // Suplidores del artículo, el principal primero
+        listaSuplidores.clear();
+        listaSuplidores.addAll(articuloService.suplidoresDe(articulo.getCodigo()));
+        gridSuplidores.getDataProvider().refreshAll();
         if (dataProvider != null) {
             dataProvider.refreshAll();
         }
@@ -1523,6 +1647,7 @@ public class RegistrarArticuloViewV4 extends VerticalLayout implements HasUrlPar
                         listaEmpaques
                 );
                 dto.setEmpaquesABorrar(new ArrayList<>(empaquesABorrar));
+                dto.setProveedores(new ArrayList<>(listaSuplidores));
 
                 // Ejecución transaccional atómica desde la capa de servicios
                 boolean eraEdicion = articuloActual.getCodigo() != null;
