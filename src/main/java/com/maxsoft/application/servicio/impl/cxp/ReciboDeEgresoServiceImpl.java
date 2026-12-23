@@ -45,6 +45,34 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     @Autowired
     private com.maxsoft.application.repo.FacturaDeCompraRepo facturaDeCompraRepo;
 
+    @Autowired
+    private com.maxsoft.application.repo.AplicacionCreditoProveedorRepo aplicacionCreditoRepo;
+
+    @Autowired
+    private com.maxsoft.application.repo.DevolucionProveedorRepo devolucionRepo;
+
+    /**
+     * El recibo de una nota de crédito se anuló: la aplicación queda anulada y
+     * su monto vuelve a estar disponible en la nota (si la nota sigue vigente).
+     * Devuelve true si cambió la nota.
+     */
+    static boolean devolverCredito(com.maxsoft.application.modelo.AplicacionCreditoProveedor ap) {
+        if (ap == null || ap.isAnulada()) {
+            return false;
+        }
+        ap.setAnulada(true);
+        com.maxsoft.application.modelo.DevolucionProveedor dev = ap.getDevolucion();
+        BigDecimal monto = ap.getMonto() != null ? ap.getMonto() : BigDecimal.ZERO;
+        if (dev == null || dev.isAnulada() || monto.signum() <= 0) {
+            return false;
+        }
+        BigDecimal aplicado = dev.getCreditoAplicado() != null ? dev.getCreditoAplicado() : BigDecimal.ZERO;
+        BigDecimal disponible = dev.getCreditoDisponible() != null ? dev.getCreditoDisponible() : BigDecimal.ZERO;
+        dev.setCreditoAplicado(aplicado.subtract(monto).max(BigDecimal.ZERO));
+        dev.setCreditoDisponible(disponible.add(monto));
+        return true;
+    }
+
 
     @Override
     public ReciboDeEgreso guardar(ReciboDeEgreso obj) {
@@ -241,6 +269,15 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
         String nota = "ANULADO" + (motivo != null && !motivo.isBlank() ? ": " + motivo.trim() : "");
         recibo.setConcepto(recibo.getConcepto() != null ? recibo.getConcepto() + " | " + nota : nota);
         ReciboDeEgreso anulado = repo.save(recibo);
+
+        // Si era la aplicación de una nota de crédito, el crédito vuelve a la nota
+        for (com.maxsoft.application.modelo.AplicacionCreditoProveedor ap : aplicacionCreditoRepo.findPorRecibo(id)) {
+            boolean cambioNota = devolverCredito(ap);
+            aplicacionCreditoRepo.save(ap);
+            if (cambioNota) {
+                devolucionRepo.save(ap.getDevolucion());
+            }
+        }
 
         if (turno != null && recibo.getTotalPagado() != null && recibo.getTotalPagado().signum() > 0) {
             cajaService.registrarMovimientoPos(

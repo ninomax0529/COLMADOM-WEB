@@ -15,4 +15,9 @@ public interface DevolucionProveedorRepo extends JpaRepository<DevolucionProveed
     @Query("select d from DevolucionProveedor d where d.proveedor.codigo = :proveedor and d.anulada = false"
             + " and d.tipoLiquidacion = 'NOTA_CREDITO' and d.creditoDisponible > 0 order by d.codigo")
     List<DevolucionProveedor> findConCreditoDisponible(@Param("proveedor") Integer proveedor);
+
+    /** Devoluciones vigentes que tienen esta factura de compra como referencia. */
+    @Query("select d from DevolucionProveedor d where d.facturaCompra.codigo = :factura and d.anulada = false"
+            + " order by d.codigo")
+    List<DevolucionProveedor> findVigentesPorFactura(@Param("factura") Integer factura);
 }

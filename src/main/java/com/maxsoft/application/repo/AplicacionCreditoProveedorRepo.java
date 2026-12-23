@@ -10,4 +10,8 @@ public interface AplicacionCreditoProveedorRepo extends JpaRepository<Aplicacion
 
     @Query("select a from AplicacionCreditoProveedor a where a.devolucion.codigo = :devolucion order by a.codigo")
     List<AplicacionCreditoProveedor> findPorDevolucion(@Param("devolucion") Integer devolucion);
+
+    /** Aplicaciones de nota de crédito hechas con este recibo de egreso. */
+    @Query("select a from AplicacionCreditoProveedor a join fetch a.devolucion where a.reciboEgreso.codigo = :recibo")
+    List<AplicacionCreditoProveedor> findPorRecibo(@Param("recibo") Integer recibo);
 }
