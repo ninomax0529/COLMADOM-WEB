@@ -45,7 +45,45 @@ public class ProveedorServiceImpl implements ProveedorService {
     @Override
     public Proveedor guardar(Proveedor proveedor) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES);
-       return repo.save(proveedor);
+
+        String problema = ProveedorService.problema(proveedor);
+        if (problema != null) {
+            throw new IllegalArgumentException(problema);
+        }
+        proveedor.setNombre(proveedor.getNombre().trim());
+        proveedor.setRnc(ProveedorService.normalizarRnc(proveedor.getRnc()));
+        if (proveedor.getRnc() != null && repo.contarOtrosConRnc(proveedor.getRnc(), proveedor.getCodigo()) > 0) {
+            throw new IllegalArgumentException("Ya hay otro suplidor con el RNC/cédula " + proveedor.getRnc() + ".");
+        }
+        if (proveedor.getEmail() != null) {
+            proveedor.setEmail(proveedor.getEmail().isBlank() ? null : proveedor.getEmail().trim());
+        }
+        if (proveedor.getHabilitado() == null) {
+            proveedor.setHabilitado(Boolean.TRUE);
+        }
+
+        // La fecha de creación y quién lo creó solo se ponen la primera vez
+        java.util.Date ahora = new java.util.Date();
+        if (proveedor.getCodigo() == null) {
+            proveedor.setFechaCracion(ahora);
+            proveedor.setCreadoPor(usuarioActual.nombre(null));
+        } else if (proveedor.getFechaCracion() == null) {
+            // Guardado antes sin fecha: se conserva la de la BD si la tiene
+            repo.findById(proveedor.getCodigo()).map(Proveedor::getFechaCracion).ifPresent(proveedor::setFechaCracion);
+        }
+        proveedor.setFechaActualizacion(ahora);
+        return repo.save(proveedor);
+    }
+
+    @Autowired
+    private com.maxsoft.application.seguridad.UsuarioActual usuarioActual;
+
+    @Autowired
+    com.maxsoft.application.repo.TipoSuplidorRepo tipoSuplidorRepo;
+
+    @Override
+    public List<com.maxsoft.application.modelo.TipoSuplidor> tiposSuplidor() {
+        return tipoSuplidorRepo.findAllByOrderByCodigoAsc();
     }
 
     @Autowired

@@ -18,6 +18,14 @@ public interface ProveedorRepo extends JpaRepository<Proveedor, Integer> {
 
     Optional<Proveedor> findByRnc(String rnc);
 
+    /**
+     * Otro suplidor con ese RNC/cédula, comparando sin guiones ni espacios
+     * ({@code codigo} = el que se está guardando, null si es nuevo).
+     */
+    @Query(value = "SELECT COUNT(*) FROM proveedor WHERE REPLACE(REPLACE(rnc, '-', ''), ' ', '') = :rnc"
+            + " AND (:codigo IS NULL OR codigo <> :codigo)", nativeQuery = true)
+    long contarOtrosConRnc(@Param("rnc") String rnc, @Param("codigo") Integer codigo);
+
     List<Proveedor> findByNombre(String nombre);
 
     @Query("SELECT s FROM Proveedor s " +

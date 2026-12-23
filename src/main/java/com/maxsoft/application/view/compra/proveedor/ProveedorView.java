@@ -50,7 +50,7 @@ public class ProveedorView extends VerticalLayout {
 
 // Agregar filtros por nombre y cédula
         filtro.addFiltro("Nombre", Proveedor::getNombre);
-        filtro.addFiltro("Cédula", Proveedor::getRnc);
+        filtro.addFiltro("RNC / Cédula", Proveedor::getRnc);
 
 //        add(new H3("Gestión de Clientes"));
         botonera.getNuevo().setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_PROVEEDORES));
@@ -62,9 +62,8 @@ public class ProveedorView extends VerticalLayout {
 
         });
 
+        // Sin volver a cargar con setItems: el filtro trabaja sobre dataView
         configurarGrid();
-
-        actualizarLista();
 
         add(botonera,
                 new H2("Proveedores"),
@@ -75,7 +74,7 @@ public class ProveedorView extends VerticalLayout {
 
         grid.addColumn(Proveedor::getCodigo).setHeader("Código").setAutoWidth(true);
         grid.addColumn(Proveedor::getNombre).setHeader("Nombre").setAutoWidth(true);
-        grid.addColumn(Proveedor::getRnc).setHeader("Cédula").setAutoWidth(true);
+        grid.addColumn(Proveedor::getRnc).setHeader("RNC / Cédula").setAutoWidth(true);
         grid.addColumn(Proveedor::getCelular).setHeader("Celular").setAutoWidth(true);
         grid.addColumn(Proveedor::getDireccion).setHeader("Dirección").setAutoWidth(true);
         grid.addColumn(p -> p.getPlazo() != null ? p.getPlazo().getDescripcion() : "Contado")
@@ -84,7 +83,8 @@ public class ProveedorView extends VerticalLayout {
                 : "General").setHeader("Entrega").setAutoWidth(true);
         grid.addColumn(Proveedor::getFechaCracion).setHeader("Fecha Creacion").setAutoWidth(true);
 
-        grid.addColumn(proveedor -> proveedor.getHabilitado() ? "Sí" : "No").setHeader("Habilitado").setAutoWidth(true);
+        grid.addColumn(proveedor -> Boolean.FALSE.equals(proveedor.getHabilitado()) ? "No" : "Sí")
+                .setHeader("Habilitado").setAutoWidth(true);
 
         grid.addComponentColumn(proveedor -> {
 
@@ -100,10 +100,6 @@ public class ProveedorView extends VerticalLayout {
             return new HorizontalLayout(editar);
         }).setHeader("Acciones");
 
-    }
-
-    private void actualizarLista() {
-        grid.setItems(proveedorService.getLista());
     }
 
 }
