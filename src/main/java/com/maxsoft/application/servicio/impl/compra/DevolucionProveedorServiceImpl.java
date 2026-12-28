@@ -546,6 +546,14 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
 
     @Override
     @Transactional(readOnly = true)
+    public List<DevolucionProveedor> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta) {
+        LocalDateTime inicio = desde != null ? desde.atStartOfDay() : LocalDateTime.of(1900, 1, 1, 0, 0);
+        LocalDateTime fin = hasta != null ? hasta.plusDays(1).atStartOfDay() : LocalDateTime.of(9999, 1, 1, 0, 0);
+        return repo.findEntre(inicio, fin);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public DevolucionProveedor getDevolucion(Integer codigo) {
         return repo.findById(codigo).orElse(null);
     }

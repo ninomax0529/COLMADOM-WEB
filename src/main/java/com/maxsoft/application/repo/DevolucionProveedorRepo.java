@@ -11,6 +11,12 @@ public interface DevolucionProveedorRepo extends JpaRepository<DevolucionProveed
     @Query("select d from DevolucionProveedor d join fetch d.proveedor join fetch d.almacen order by d.codigo desc")
     List<DevolucionProveedor> findTodas();
 
+    /** Devoluciones con fecha en [desde, hasta). */
+    @Query("select d from DevolucionProveedor d join fetch d.proveedor join fetch d.almacen"
+            + " where d.fecha >= :desde and d.fecha < :hasta order by d.codigo desc")
+    List<DevolucionProveedor> findEntre(@Param("desde") java.time.LocalDateTime desde,
+            @Param("hasta") java.time.LocalDateTime hasta);
+
     /** Notas de crédito vigentes del proveedor que todavía tienen saldo por aplicar. */
     @Query("select d from DevolucionProveedor d where d.proveedor.codigo = :proveedor and d.anulada = false"
             + " and d.tipoLiquidacion = 'NOTA_CREDITO' and d.creditoDisponible > 0 order by d.codigo")

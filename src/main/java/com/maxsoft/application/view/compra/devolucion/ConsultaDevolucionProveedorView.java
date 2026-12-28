@@ -76,6 +76,10 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout
 
     private final DevolucionProveedorService devolucionService;
 
+    private final com.vaadin.flow.component.datepicker.DatePicker dpDesde =
+            new com.vaadin.flow.component.datepicker.DatePicker("Desde");
+    private final com.vaadin.flow.component.datepicker.DatePicker dpHasta =
+            new com.vaadin.flow.component.datepicker.DatePicker("Hasta");
     private final ComboBox<String> cbTipo = new ComboBox<>();
     private final TextField txtBuscar = new TextField();
     private final Div resumen = new Div();
@@ -101,6 +105,16 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout
     }
 
     private HorizontalLayout crearFiltros() {
+        // Últimos 30 días, como en las facturas de compra; vacío = sin límite
+        dpDesde.setValue(java.time.LocalDate.now().minusDays(30));
+        dpHasta.setValue(java.time.LocalDate.now());
+        dpDesde.setClearButtonVisible(true);
+        dpHasta.setClearButtonVisible(true);
+        dpDesde.setWidth("150px");
+        dpHasta.setWidth("150px");
+        dpDesde.addValueChangeListener(e -> cargar());
+        dpHasta.addValueChangeListener(e -> cargar());
+
         cbTipo.setItems(DevolucionProveedor.NOTA_CREDITO, DevolucionProveedor.CAMBIO, DevolucionProveedor.EFECTIVO);
         cbTipo.setItemLabelGenerator(DevolucionProveedor::nombreLiquidacion);
         cbTipo.setPlaceholder("Todas las liquidaciones");
@@ -119,9 +133,11 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout
                 e -> UI.getCurrent().navigate(RegistroDevolucionProveedorView.class));
         btnNueva.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         btnNueva.setVisible(com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION));
-        Button btnRefrescar = new Button("Refrescar", VaadinIcon.REFRESH.create(), e -> cargar());
+        // Las fechas ya recargan solas: este botón vuelve los filtros a como abren y recarga
+        Button btnLimpiar = new Button("Limpiar", VaadinIcon.REFRESH.create(), e -> limpiarFiltros());
+        btnLimpiar.setTooltipText("Últimos 30 días, todas las liquidaciones, sin búsqueda");
 
-        HorizontalLayout barra = new HorizontalLayout(btnNueva, cbTipo, txtBuscar, btnRefrescar,
+        HorizontalLayout barra = new HorizontalLayout(btnNueva, dpDesde, dpHasta, cbTipo, txtBuscar, btnLimpiar,
                 EstiloConsulta.ayuda("Doble clic para ver el detalle"));
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
@@ -189,9 +205,28 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout
         };
     }
 
+    private void limpiarFiltros() {
+        cbTipo.clear();
+        txtBuscar.clear();
+        java.time.LocalDate desde = java.time.LocalDate.now().minusDays(30);
+        java.time.LocalDate hasta = java.time.LocalDate.now();
+        boolean cambian = !desde.equals(dpDesde.getValue()) || !hasta.equals(dpHasta.getValue());
+        dpDesde.setValue(desde);
+        dpHasta.setValue(hasta);
+        if (!cambian) {
+            cargar(); // si las fechas no cambiaron, su listener no recarga
+        }
+    }
+
     private void cargar() {
+        if (dpDesde.getValue() != null && dpHasta.getValue() != null
+                && dpDesde.getValue().isAfter(dpHasta.getValue())) {
+            ClaseUtil.mostrarNotificacion("La fecha 'Desde' no puede ser mayor que 'Hasta'.",
+                    NotificationVariant.LUMO_WARNING);
+            return;
+        }
         lista.clear();
-        lista.addAll(devolucionService.getLista());
+        lista.addAll(devolucionService.getEntre(dpDesde.getValue(), dpHasta.getValue()));
         dataView.refreshAll();
         aplicarFiltros();
         actualizarResumen();

@@ -64,6 +64,9 @@ public interface DevolucionProveedorService {
 
     List<DevolucionProveedor> getLista();
 
+    /** Devoluciones con fecha entre {@code desde} y {@code hasta} (inclusive; null = sin límite). */
+    List<DevolucionProveedor> getEntre(java.time.LocalDate desde, java.time.LocalDate hasta);
+
     DevolucionProveedor getDevolucion(Integer codigo);
 
     List<DetalleDevolucionProveedor> getDetalle(Integer devolucion);
