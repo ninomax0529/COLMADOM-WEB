@@ -443,6 +443,57 @@ public class ClaseUtil {
         cancelar.focus(); // Enter por error no confirma
     }
 
+    /**
+     * Como {@link #confirmar}, pero con una fila por línea (lo que se va a
+     * hacer) y un pie resaltado. Foco en Cancelar.
+     */
+    public static void confirmarLineas(String titulo, String explicacion, java.util.List<String> lineas,
+            String pie, String textoBoton, boolean peligro, Runnable alConfirmar) {
+        com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog();
+        dialog.addClassName("dc-dialogo");
+        dialog.setHeaderTitle(titulo);
+        dialog.setWidth("620px");
+        dialog.setMaxWidth("95vw");
+        dialog.setCloseOnOutsideClick(false);
+
+        Div cuerpo = new Div();
+        cuerpo.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "6px");
+        if (explicacion != null && !explicacion.isBlank()) {
+            com.vaadin.flow.component.html.Span e = new com.vaadin.flow.component.html.Span(explicacion);
+            e.getStyle().set("font-size", "1rem").set("line-height", "1.45");
+            cuerpo.add(e);
+        }
+        for (String l : lineas) {
+            com.vaadin.flow.component.html.Span s = new com.vaadin.flow.component.html.Span(l);
+            s.getStyle().set("display", "block").set("padding", "6px 12px").set("border-radius", "10px")
+                    .set("background", "var(--lumo-contrast-5pct)").set("border", "1px solid var(--lumo-contrast-10pct)");
+            cuerpo.add(s);
+        }
+        if (pie != null && !pie.isBlank()) {
+            com.vaadin.flow.component.html.Span p = new com.vaadin.flow.component.html.Span(pie);
+            p.getStyle().set("display", "block").set("padding", "8px 12px").set("border-radius", "10px")
+                    .set("background", "#fff6dc").set("border", "1px solid #ecd9a0").set("color", "#7a5d00")
+                    .set("font-weight", "600");
+            cuerpo.add(p);
+        }
+        dialog.add(cuerpo);
+
+        com.vaadin.flow.component.button.Button cancelar = new com.vaadin.flow.component.button.Button(
+                "Cancelar", e -> dialog.close());
+        com.vaadin.flow.component.button.Button ok = new com.vaadin.flow.component.button.Button(
+                textoBoton, e -> {
+                    dialog.close();
+                    alConfirmar.run();
+                });
+        ok.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_PRIMARY);
+        if (peligro) {
+            ok.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_ERROR);
+        }
+        dialog.getFooter().add(cancelar, ok);
+        dialog.open();
+        cancelar.focus();
+    }
+
     public static void mostrarNotificacion(String mensaje, NotificationVariant variante) {
         if (MensajeDetallado.esMensaje(mensaje)) {
             mostrarMensajeDetallado(mensaje);

@@ -474,6 +474,49 @@ public class RegistroDevolucionProveedorView extends VerticalLayout implements B
             }
         }
 
+        // Resumen antes de guardar: mueve inventario y, en efectivo, la caja
+        BigDecimal total = lineas.stream().map(DetalleDevolucionProveedor::getTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<String> resumen = new ArrayList<>();
+        for (DetalleDevolucionProveedor d : lineas) {
+            resumen.add("Sale " + CANTIDAD.format(d.getCantidad())
+                    + (d.getArticuloEmpaque().getUnidadEmpaque() != null
+                    ? " " + d.getArticuloEmpaque().getUnidadEmpaque().getDescripcion() : "")
+                    + " de " + d.getDescripcionArticulo()
+                    + (d.getLote() != null ? " (lote " + d.getLote().getNumeroLote() + ")" : "")
+                    + " · " + EstiloConsulta.moneda(d.getTotal()));
+        }
+        String explicacion = cbProveedor.getValue().getNombre() + " · " + cbAlmacen.getValue().getNombre()
+                + " · Motivo: " + DevolucionProveedor.nombreMotivo(cbMotivo.getValue())
+                + " · Total " + EstiloConsulta.moneda(total);
+        ClaseUtil.confirmarLineas("¿Guardar la devolución?", explicacion, resumen, efectoLiquidacion(total),
+                "Guardar devolución", false, this::guardarConfirmado);
+    }
+
+    /** Qué pasa con el dinero según cómo lo liquida el proveedor. */
+    private String efectoLiquidacion(BigDecimal total) {
+        return switch (rbTipo.getValue()) {
+            case DevolucionProveedor.NOTA_CREDITO -> {
+                FacturaDeCompra f = cbFactura.getValue();
+                if (f == null) {
+                    yield "Nota de crédito: quedan " + EstiloConsulta.moneda(total) + " a favor con "
+                            + cbProveedor.getValue().getNombre() + ".";
+                }
+                BigDecimal aplica = devolucionService.getPendienteFactura(f.getCodigo()).min(total);
+                BigDecimal sobra = total.subtract(aplica);
+                yield "Nota de crédito: se aplican " + EstiloConsulta.moneda(aplica) + " a la factura #"
+                        + f.getCodigo() + (sobra.signum() > 0 ? " y quedan " + EstiloConsulta.moneda(sobra)
+                        + " a favor" : "") + ".";
+            }
+            case DevolucionProveedor.CAMBIO ->
+                "Cambio: el proveedor repone la misma cantidad, que entra en el lote nuevo de cada línea.";
+            default -> total.signum() > 0
+                    ? "Efectivo: entran " + EstiloConsulta.moneda(total) + " a la caja abierta."
+                    : "Efectivo: el total es RD$ 0.00, no entra dinero a la caja.";
+        };
+    }
+
+    private void guardarConfirmado() {
         DevolucionProveedor dev = new DevolucionProveedor();
         dev.setProveedor(cbProveedor.getValue());
         dev.setAlmacen(cbAlmacen.getValue());
@@ -496,12 +539,11 @@ public class RegistroDevolucionProveedorView extends VerticalLayout implements B
             ClaseUtil.mostrarNotificacion("Devolución " + guardada.getNumero() + " registrada. " + detalle,
                     NotificationVariant.LUMO_SUCCESS);
             UI.getCurrent().navigate(ConsultaDevolucionProveedorView.class);
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            ClaseUtil.mostrarNotificacion(ex.getMessage(), NotificationVariant.LUMO_ERROR);
-            btnGuardar.setEnabled(true);
         } catch (RuntimeException ex) {
-            ClaseUtil.mostrarNotificacion("No se pudo guardar la devolución: " + ex.getMessage(),
-                    NotificationVariant.LUMO_ERROR);
+            // En un diálogo: los mensajes de existencia o de caja son largos
+            ClaseUtil.mostrarAvisoLineas("No se pudo guardar la devolución", "No se cambió nada.",
+                    List.of(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()),
+                    null, true, null);
             btnGuardar.setEnabled(true);
         }
     }

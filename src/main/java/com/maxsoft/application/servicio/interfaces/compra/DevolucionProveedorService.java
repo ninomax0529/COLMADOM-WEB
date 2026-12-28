@@ -48,6 +48,17 @@ public interface DevolucionProveedorService {
      */
     DevolucionProveedor anular(Integer devolucion, String motivo, String usuario);
 
+    /** Lo que pasaría al anular y lo que lo impide. No cambia nada. */
+    PreviaAnulacion previaAnulacion(Integer devolucion);
+
+    /** Vista previa de la anulación: una línea por efecto y por bloqueo. */
+    record PreviaAnulacion(List<String> efectos, List<String> bloqueos) {
+
+        public boolean puedeAnular() {
+            return bloqueos.isEmpty();
+        }
+    }
+
     List<DevolucionProveedor> getLista();
 
     DevolucionProveedor getDevolucion(Integer codigo);

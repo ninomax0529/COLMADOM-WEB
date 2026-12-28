@@ -233,7 +233,24 @@ public class ReciboDeEgresoServiceImpl implements ReciboDeEgresoService {
     @Override
     public ReciboDeEgreso anularReciboDeEgreso(Integer id, String motivo, String usuario) {
         permisos.exigir(com.maxsoft.application.enums.Permiso.CXP_ANULAR);
+        return anular(id, motivo, usuario);
+    }
 
+    /**
+     * Anula el recibo con que se aplicó una nota de crédito, al anular la
+     * devolución: basta el permiso de devoluciones (no mueve efectivo).
+     */
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public ReciboDeEgreso anularReciboDeNotaCredito(Integer id, String motivo, String usuario) {
+        permisos.exigir(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION);
+        if (aplicacionCreditoRepo.findPorRecibo(id).isEmpty()) {
+            throw new IllegalStateException("El recibo de egreso #" + id + " no es de una nota de crédito.");
+        }
+        return anular(id, motivo, usuario);
+    }
+
+    private ReciboDeEgreso anular(Integer id, String motivo, String usuario) {
         ReciboDeEgreso recibo = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("El recibo de egreso #" + id + " no existe."));
         if (Boolean.TRUE.equals(recibo.getAnulado())) {

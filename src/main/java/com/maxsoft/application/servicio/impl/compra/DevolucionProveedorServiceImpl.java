@@ -200,11 +200,12 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
                 dev.setEntradaInventario(entrada.getCodigo());
             }
             case DevolucionProveedor.EFECTIVO -> {
-                CajaTurno turno = cajaService.obtenerCajaAbierta().orElseThrow(() -> new IllegalStateException(
-                        "Debe abrir una caja: el reembolso en efectivo entra a la gaveta."));
-                cajaService.exigirVigente(turno);
-                dev.setCajaTurno(turno.getId().intValue());
+                // Sin monto no entra nada a la gaveta: no hace falta caja
                 if (dev.getTotal().signum() > 0) {
+                    CajaTurno turno = cajaService.obtenerCajaAbierta().orElseThrow(() -> new IllegalStateException(
+                            "Debe abrir una caja: el reembolso en efectivo entra a la gaveta."));
+                    cajaService.exigirVigente(turno);
+                    dev.setCajaTurno(turno.getId().intValue());
                     cajaService.registrarMovimientoPos(turno.getId().intValue(), CajaService.TIPO_REEMBOLSO_PROVEEDOR,
                             dev.getTotal(), "Reembolso de " + dev.getProveedor().getNombre()
                             + " por devolución " + dev.getNumero(), user);
@@ -359,15 +360,23 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
         if (dev.isAnulada()) {
             throw new IllegalStateException("La devolución " + dev.getNumero() + " ya está anulada.");
         }
+        if (motivo == null || motivo.isBlank()) {
+            throw new IllegalArgumentException("Indique el motivo de la anulación.");
+        }
         List<DetalleDevolucionProveedor> detalles = detalleRepo.findPorDevolucion(devolucion);
-        String nota = "Anulación de la devolución " + dev.getNumero()
-                + (motivo != null && !motivo.isBlank() ? ": " + motivo.trim() : "");
+        // Lo que impide anular (reposición ya vendida, caja cerrada o sin efectivo): no se cambia nada
+        List<String> bloqueos = bloqueosAnulacion(dev, detalles);
+        if (!bloqueos.isEmpty()) {
+            throw new IllegalStateException(String.join(" ", bloqueos));
+        }
+        String nota = "Anulación de la devolución " + dev.getNumero() + ": " + motivo.trim();
 
         switch (dev.getTipoLiquidacion()) {
             case DevolucionProveedor.NOTA_CREDITO -> {
                 for (AplicacionCreditoProveedor ap : aplicacionRepo.findPorDevolucion(devolucion)) {
                     if (!ap.isAnulada()) {
-                        reciboEgresoService.anularReciboDeEgreso(ap.getReciboEgreso().getCodigo(), nota, user);
+                        // Basta el permiso de devoluciones: el recibo es de esta nota y no mueve efectivo
+                        reciboEgresoService.anularReciboDeNotaCredito(ap.getReciboEgreso().getCodigo(), nota, user);
                         ap.setAnulada(true);
                         aplicacionRepo.save(ap);
                     }
@@ -375,24 +384,7 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
                 dev.setCreditoAplicado(BigDecimal.ZERO);
                 dev.setCreditoDisponible(BigDecimal.ZERO);
             }
-            case DevolucionProveedor.CAMBIO -> {
-                // La reposición tiene que estar todavía: si ya se vendió, no se puede anular
-                for (DetalleDevolucionProveedor d : detalles) {
-                    BigDecimal hay = d.getLoteNuevo() != null
-                            ? loteAlmacenRepo.findByLoteCodigoAndAlmacenCodigo(d.getLoteNuevo().getCodigo(),
-                                    dev.getAlmacen().getCodigo()).map(la -> la.getExistencia()).orElse(BigDecimal.ZERO)
-                            : articuloAlmacenService.buscarPorArticuloYAlmacen(d.getArticulo().getCodigo(),
-                                    dev.getAlmacen().getCodigo()).map(aa -> aa.getExistencia() != null
-                                    ? aa.getExistencia() : BigDecimal.ZERO).orElse(BigDecimal.ZERO);
-                    if (d.getCantidadBase().compareTo(hay) > 0) {
-                        throw new IllegalStateException("No se puede anular: de la reposición de "
-                                + d.getArticulo().getDescripcion()
-                                + (d.getLoteNuevo() != null ? " (lote " + d.getLoteNuevo().getNumeroLote() + ")" : "")
-                                + " solo quedan " + hay.stripTrailingZeros().toPlainString() + ".");
-                    }
-                }
-                salidaService.crearSalidaPorDevolucionProveedor(dev, detalles, true, user);
-            }
+            case DevolucionProveedor.CAMBIO -> salidaService.crearSalidaPorDevolucionProveedor(dev, detalles, true, user);
             case DevolucionProveedor.EFECTIVO -> {
                 if (dev.getTotal().signum() > 0) {
                     CajaTurno turno = cajaService.obtenerCajaAbierta().orElseThrow(() -> new IllegalStateException(
@@ -415,6 +407,119 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
         dev.setFechaAnulada(LocalDateTime.now());
         dev.setMotivoAnulacion(motivo != null && !motivo.isBlank() ? motivo.trim() : null);
         return repo.saveAndFlush(dev);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PreviaAnulacion previaAnulacion(Integer devolucion) {
+        DevolucionProveedor dev = repo.findById(devolucion)
+                .orElseThrow(() -> new IllegalArgumentException("La devolución #" + devolucion + " no existe."));
+        List<DetalleDevolucionProveedor> detalles = detalleRepo.findPorDevolucion(devolucion);
+        List<String> bloqueos = bloqueosAnulacion(dev, detalles);
+        List<String> efectos = new ArrayList<>();
+        if (dev.isAnulada()) {
+            return new PreviaAnulacion(efectos, bloqueos);
+        }
+
+        for (DetalleDevolucionProveedor d : detalles) {
+            efectos.add("Vuelven " + cantidad(d.getCantidadBase()) + " de " + d.getDescripcionArticulo()
+                    + (d.getLote() != null ? " al lote " + d.getLote().getNumeroLote() : " al inventario")
+                    + " (" + dev.getAlmacen().getNombre() + ").");
+        }
+        switch (dev.getTipoLiquidacion()) {
+            case DevolucionProveedor.NOTA_CREDITO -> {
+                for (AplicacionCreditoProveedor ap : aplicacionRepo.findPorDevolucion(devolucion)) {
+                    if (!ap.isAnulada()) {
+                        efectos.add("Se anula el recibo de egreso #" + ap.getReciboEgreso().getCodigo()
+                                + ": la factura de compra #" + ap.getFacturaCompra().getCodigo()
+                                + " vuelve a deber " + dinero(ap.getMonto()) + ".");
+                    }
+                }
+                if (dev.getCreditoDisponible().signum() > 0) {
+                    efectos.add("La nota pierde el crédito que le quedaba: " + dinero(dev.getCreditoDisponible()) + ".");
+                }
+            }
+            case DevolucionProveedor.CAMBIO -> {
+                for (DetalleDevolucionProveedor d : detalles) {
+                    efectos.add("Sale la reposición: " + cantidad(d.getCantidadBase()) + " de "
+                            + d.getDescripcionArticulo()
+                            + (d.getLoteNuevo() != null ? " del lote " + d.getLoteNuevo().getNumeroLote() : "") + ".");
+                }
+            }
+            case DevolucionProveedor.EFECTIVO -> {
+                if (dev.getTotal().signum() > 0) {
+                    efectos.add("Salen " + dinero(dev.getTotal()) + " de la caja abierta (el reembolso se le devuelve al proveedor).");
+                }
+            }
+            default -> {
+            }
+        }
+        efectos.add("La devolución queda ANULADA con el motivo, la fecha y el usuario.");
+        return new PreviaAnulacion(efectos, bloqueos);
+    }
+
+    /** Lo que impide anular. Misma revisión en la vista previa y al anular. */
+    private List<String> bloqueosAnulacion(DevolucionProveedor dev, List<DetalleDevolucionProveedor> detalles) {
+        List<String> bloqueos = new ArrayList<>();
+        if (dev.isAnulada()) {
+            bloqueos.add("La devolución " + dev.getNumero() + " ya está anulada.");
+            return bloqueos;
+        }
+        switch (dev.getTipoLiquidacion()) {
+            case DevolucionProveedor.CAMBIO -> {
+                // La reposición tiene que estar todavía: si ya se vendió, no se puede anular
+                Map<String, BigDecimal> pedido = new LinkedHashMap<>();
+                Map<String, DetalleDevolucionProveedor> linea = new LinkedHashMap<>();
+                for (DetalleDevolucionProveedor d : detalles) {
+                    String clave = d.getLoteNuevo() != null ? "L" + d.getLoteNuevo().getCodigo()
+                            : "A" + d.getArticulo().getCodigo();
+                    pedido.merge(clave, d.getCantidadBase(), BigDecimal::add);
+                    linea.putIfAbsent(clave, d);
+                }
+                for (Map.Entry<String, BigDecimal> e : pedido.entrySet()) {
+                    DetalleDevolucionProveedor d = linea.get(e.getKey());
+                    BigDecimal hay = d.getLoteNuevo() != null
+                            ? loteAlmacenRepo.findByLoteCodigoAndAlmacenCodigo(d.getLoteNuevo().getCodigo(),
+                                    dev.getAlmacen().getCodigo()).map(la -> la.getExistencia()).orElse(BigDecimal.ZERO)
+                            : articuloAlmacenService.buscarPorArticuloYAlmacen(d.getArticulo().getCodigo(),
+                                    dev.getAlmacen().getCodigo()).map(aa -> aa.getExistencia() != null
+                                    ? aa.getExistencia() : BigDecimal.ZERO).orElse(BigDecimal.ZERO);
+                    if (e.getValue().compareTo(hay) > 0) {
+                        bloqueos.add("Ya se vendió parte de la reposición de " + d.getDescripcionArticulo()
+                                + (d.getLoteNuevo() != null ? " (lote " + d.getLoteNuevo().getNumeroLote() + ")" : "")
+                                + ": entraron " + cantidad(e.getValue()) + " y quedan " + cantidad(hay) + ".");
+                    }
+                }
+            }
+            case DevolucionProveedor.EFECTIVO -> {
+                if (dev.getTotal().signum() > 0) {
+                    CajaTurno turno = cajaService.obtenerCajaAbierta().orElse(null);
+                    if (turno == null) {
+                        bloqueos.add("Abra una caja: el reembolso de " + dinero(dev.getTotal())
+                                + " que entró a la gaveta tiene que salir.");
+                    } else {
+                        try {
+                            cajaService.exigirVigente(turno);
+                            cajaService.validarEfectivoDisponible(turno.getId().intValue(), dev.getTotal(),
+                                    "reversar el reembolso del proveedor");
+                        } catch (IllegalStateException ex) {
+                            bloqueos.add(ex.getMessage());
+                        }
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+        return bloqueos;
+    }
+
+    private static String dinero(BigDecimal v) {
+        return "RD$ " + String.format("%,.2f", v != null ? v : BigDecimal.ZERO);
+    }
+
+    private static String cantidad(BigDecimal v) {
+        return v != null ? v.stripTrailingZeros().toPlainString() : "0";
     }
 
     // ============================================================

@@ -325,8 +325,8 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
                 ClaseUtil.mostrarNotificacion("Crédito aplicado a la factura #" + cbFactura.getValue().getCodigo(),
                         NotificationVariant.LUMO_SUCCESS);
                 cargar();
-            } catch (IllegalArgumentException | IllegalStateException ex) {
-                ClaseUtil.mostrarNotificacion(ex.getMessage(), NotificationVariant.LUMO_ERROR);
+            } catch (RuntimeException ex) {
+                error("No se pudo aplicar el crédito", ex);
             }
         });
         aplicar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -337,38 +337,93 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
     // ============================================================
     // ANULAR
     // ============================================================
+    /**
+     * Muestra lo que va a pasar (mercancía, recibos, caja) y lo que impide
+     * anular; si se puede, pide el motivo. El foco queda en Cancelar.
+     */
     private void dialogoAnular(DevolucionProveedor d) {
+        DevolucionProveedorService.PreviaAnulacion previa;
+        try {
+            previa = devolucionService.previaAnulacion(d.getCodigo());
+        } catch (RuntimeException ex) {
+            error("No se pudo revisar la devolución", ex);
+            return;
+        }
+
         Dialog dlg = new Dialog();
+        dlg.addClassName("dc-dialogo");
         dlg.setHeaderTitle("Anular devolución " + d.getNumero());
-        String efecto = switch (d.getTipoLiquidacion()) {
-            case DevolucionProveedor.NOTA_CREDITO ->
-                "La mercancía vuelve a sus lotes y se anulan las aplicaciones del crédito (las facturas vuelven a deber).";
-            case DevolucionProveedor.CAMBIO ->
-                "La mercancía devuelta vuelve a sus lotes y se retira la reposición (si ya se vendió, no se puede).";
-            default -> "La mercancía vuelve a sus lotes y salen " + EstiloConsulta.moneda(d.getTotal())
-                    + " de la caja abierta.";
-        };
-        TextField motivo = new TextField("Motivo");
-        motivo.setWidth("100%");
-        motivo.setRequired(true);
-        dlg.add(new VerticalLayout(new Span(efecto), motivo));
-        Button anular = new Button("Anular", e -> {
-            if (motivo.getValue() == null || motivo.getValue().isBlank()) {
-                motivo.setInvalid(true);
-                motivo.setErrorMessage("Indique el motivo");
-                return;
-            }
-            try {
-                devolucionService.anular(d.getCodigo(), motivo.getValue(), sesion.nombre());
-                dlg.close();
-                ClaseUtil.mostrarNotificacion("Devolución " + d.getNumero() + " anulada", NotificationVariant.LUMO_SUCCESS);
-                cargar();
-            } catch (IllegalArgumentException | IllegalStateException ex) {
-                ClaseUtil.mostrarNotificacion(ex.getMessage(), NotificationVariant.LUMO_ERROR);
-            }
-        });
-        anular.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
-        dlg.getFooter().add(new Button("Cancelar", e -> dlg.close()), anular);
+        dlg.setWidth("640px");
+        dlg.setMaxWidth("95vw");
+        dlg.setCloseOnOutsideClick(false);
+
+        Div cuerpo = new Div();
+        cuerpo.getStyle().set("display", "flex").set("flex-direction", "column").set("gap", "6px");
+        Span titulo = new Span(d.getProveedor().getNombre() + " · "
+                + DevolucionProveedor.nombreLiquidacion(d.getTipoLiquidacion()) + " · "
+                + EstiloConsulta.moneda(d.getTotal()));
+        titulo.getStyle().set("font-weight", "600").set("font-size", "1.05rem");
+        cuerpo.add(titulo);
+        if (!previa.puedeAnular()) {
+            cuerpo.add(subtitulo("No se puede anular todavía:"));
+            previa.bloqueos().forEach(l -> cuerpo.add(fila(l, "#fdecea", "#f3c4c4", "#b3261e")));
+        }
+        if (!previa.efectos().isEmpty()) {
+            cuerpo.add(subtitulo(previa.puedeAnular() ? "Al anular pasa esto:" : "Lo que haría al anular:"));
+            previa.efectos().forEach(l -> cuerpo.add(fila(l, "#fff6dc", "#ecd9a0", "#7a5d00")));
+        }
+
+        Button cancelar = new Button(previa.puedeAnular() ? "Cancelar" : "Cerrar", e -> dlg.close());
+        if (previa.puedeAnular()) {
+            TextField motivo = new TextField("Motivo de la anulación");
+            motivo.setWidthFull();
+            motivo.setMaxLength(200);
+            motivo.setRequired(true);
+            motivo.setValueChangeMode(ValueChangeMode.EAGER);
+            cuerpo.add(motivo);
+
+            Button anular = new Button("Anular devolución", VaadinIcon.BAN.create());
+            anular.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_ERROR);
+            anular.setEnabled(false);
+            motivo.addValueChangeListener(e -> anular.setEnabled(e.getValue() != null && !e.getValue().isBlank()));
+            anular.addClickListener(e -> {
+                anular.setEnabled(false);
+                try {
+                    devolucionService.anular(d.getCodigo(), motivo.getValue(), sesion.nombre());
+                    dlg.close();
+                    ClaseUtil.mostrarNotificacion("Devolución " + d.getNumero() + " anulada",
+                            NotificationVariant.LUMO_SUCCESS);
+                    cargar();
+                } catch (RuntimeException ex) {
+                    anular.setEnabled(true);
+                    error("No se pudo anular", ex);
+                }
+            });
+            dlg.getFooter().add(cancelar, anular);
+        } else {
+            dlg.getFooter().add(cancelar);
+        }
+        dlg.add(cuerpo);
         dlg.open();
+        cancelar.focus();
+    }
+
+    private static Span subtitulo(String texto) {
+        Span s = new Span(texto);
+        s.getStyle().set("margin-top", "6px").set("color", "var(--lumo-secondary-text-color)");
+        return s;
+    }
+
+    private static Span fila(String texto, String fondo, String borde, String color) {
+        Span s = new Span(texto);
+        s.getStyle().set("display", "block").set("padding", "6px 12px").set("border-radius", "10px")
+                .set("background", fondo).set("border", "1px solid " + borde).set("color", color);
+        return s;
+    }
+
+    /** Error en un diálogo: los mensajes de caja o de existencia son largos para una notificación. */
+    private static void error(String titulo, RuntimeException ex) {
+        ClaseUtil.mostrarAvisoLineas(titulo, "No se cambió nada.",
+                List.of(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()), null, true, null);
     }
 }

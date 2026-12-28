@@ -36,6 +36,9 @@ public interface ReciboDeEgresoService {
     /** Anula el recibo, devuelve el saldo a sus facturas y, si salió de caja, reingresa el efectivo. */
     ReciboDeEgreso anularReciboDeEgreso(Integer id, String motivo, String usuario);
 
+    /** Anula el recibo de una aplicación de nota de crédito (al anular la devolución): pide el permiso de devoluciones. */
+    ReciboDeEgreso anularReciboDeNotaCredito(Integer id, String motivo, String usuario);
+
     List<ReciboDeEgreso> getRecibosVigentesDeFactura(Integer factura);
 
     /** true si el recibo también paga facturas distintas a la indicada. */
