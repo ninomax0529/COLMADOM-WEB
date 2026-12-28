@@ -538,7 +538,10 @@ public class RegistroDevolucionProveedorView extends VerticalLayout implements B
             };
             ClaseUtil.mostrarNotificacion("Devolución " + guardada.getNumero() + " registrada. " + detalle,
                     NotificationVariant.LUMO_SUCCESS);
-            UI.getCurrent().navigate(ConsultaDevolucionProveedorView.class);
+            // La consulta abre el comprobante para que lo firme quien se lleva la mercancía
+            UI.getCurrent().navigate(ConsultaDevolucionProveedorView.class,
+                    com.vaadin.flow.router.QueryParameters.of(ConsultaDevolucionProveedorView.PARAM_IMPRIMIR,
+                            String.valueOf(guardada.getCodigo())));
         } catch (RuntimeException ex) {
             // En un diálogo: los mensajes de existencia o de caja son largos
             ClaseUtil.mostrarAvisoLineas("No se pudo guardar la devolución", "No se cambió nada.",

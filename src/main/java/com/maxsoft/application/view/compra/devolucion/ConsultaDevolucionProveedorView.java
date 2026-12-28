@@ -46,7 +46,25 @@ import java.util.Map;
 @jakarta.annotation.security.PermitAll
 @PageTitle("Devoluciones a Proveedor | MaxSoft ERP")
 @Route(value = "compra/devolucionProveedor")
-public class ConsultaDevolucionProveedorView extends VerticalLayout {
+public class ConsultaDevolucionProveedorView extends VerticalLayout
+        implements com.vaadin.flow.router.BeforeEnterObserver {
+
+    /** ?imprimir=&lt;codigo&gt;: al entrar abre el comprobante (después de registrar). */
+    public static final String PARAM_IMPRIMIR = "imprimir";
+
+    @Override
+    public void beforeEnter(com.vaadin.flow.router.BeforeEnterEvent event) {
+        List<String> valor = event.getLocation().getQueryParameters().getParameters().get(PARAM_IMPRIMIR);
+        if (valor == null || valor.isEmpty()) {
+            return;
+        }
+        try {
+            Integer codigo = Integer.valueOf(valor.get(0));
+            lista.stream().filter(d -> codigo.equals(d.getCodigo())).findFirst().ifPresent(this::imprimir);
+        } catch (NumberFormatException ignorado) {
+            // parámetro inválido: solo la consulta
+        }
+    }
 
     /** Quien está conectado: queda en lo que se registra. */
     @org.springframework.beans.factory.annotation.Autowired
@@ -137,6 +155,9 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
             Button ver = new Button(VaadinIcon.EYE.create(), e -> verDetalle(d));
             ver.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
             ver.setTooltipText("Ver detalle");
+            Button imprimir = new Button(VaadinIcon.PRINT.create(), e -> imprimir(d));
+            imprimir.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            imprimir.setTooltipText("Imprimir el comprobante");
             Button aplicar = new Button("Aplicar", VaadinIcon.FILE_TEXT_O.create(), e -> dialogoAplicar(d));
             aplicar.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_SUCCESS);
             aplicar.setTooltipText("Aplicar el crédito a una factura de compra pendiente");
@@ -147,7 +168,7 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
             anular.setTooltipText("Anular");
             anular.setVisible(!d.isAnulada());
             if (!com.maxsoft.application.seguridad.AccesoVista.tienePermiso(com.maxsoft.application.enums.Permiso.COMPRA_DEVOLUCION)) { aplicar.setVisible(false); anular.setVisible(false); }
-            HorizontalLayout h = new HorizontalLayout(ver, aplicar, anular);
+            HorizontalLayout h = new HorizontalLayout(ver, imprimir, aplicar, anular);
             h.setAlignItems(Alignment.CENTER);
             return h;
         }).setHeader("Acciones").setAutoWidth(true);
@@ -276,8 +297,37 @@ public class ConsultaDevolucionProveedorView extends VerticalLayout {
                     + EstiloConsulta.moneda(d.getCreditoDisponible())));
         }
         dlg.add(cuerpo);
-        dlg.getFooter().add(new Button("Cerrar", e -> dlg.close()));
+        dlg.getFooter().add(new Button("Imprimir", VaadinIcon.PRINT.create(), e -> imprimir(d)),
+                new Button("Cerrar", e -> dlg.close()));
         dlg.open();
+    }
+
+    // ============================================================
+    // IMPRIMIR
+    // ============================================================
+    /** Muestra el comprobante en PDF (desde el visor se imprime o se descarga). */
+    void imprimir(DevolucionProveedor d) {
+        try {
+            byte[] pdf = devolucionService.pdf(d.getCodigo());
+            com.vaadin.flow.server.StreamResource recurso = new com.vaadin.flow.server.StreamResource(
+                    "devolucion-" + d.getNumero() + ".pdf", () -> new java.io.ByteArrayInputStream(pdf));
+            recurso.setContentType("application/pdf");
+
+            com.vaadin.flow.component.html.IFrame visor = new com.vaadin.flow.component.html.IFrame();
+            visor.getElement().setAttribute("src", recurso);
+            visor.setSizeFull();
+            visor.getStyle().set("border", "none");
+
+            Dialog dlg = new Dialog();
+            dlg.setHeaderTitle("Devolución " + d.getNumero() + " — " + d.getProveedor().getNombre());
+            dlg.setWidth("90vw");
+            dlg.setHeight("90vh");
+            dlg.add(visor);
+            dlg.getFooter().add(new Button("Cerrar", e -> dlg.close()));
+            dlg.open();
+        } catch (RuntimeException ex) {
+            error("No se pudo generar el comprobante", ex);
+        }
     }
 
     // ============================================================

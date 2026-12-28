@@ -409,6 +409,19 @@ public class DevolucionProveedorServiceImpl implements DevolucionProveedorServic
         return repo.saveAndFlush(dev);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.maxsoft.application.repo.EmpresaRepo empresaRepo;
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] pdf(Integer devolucion) {
+        DevolucionProveedor dev = repo.findById(devolucion)
+                .orElseThrow(() -> new IllegalArgumentException("La devolución #" + devolucion + " no existe."));
+        return com.maxsoft.application.reporte.compra.DevolucionProveedorPdf.generar(dev,
+                detalleRepo.findPorDevolucion(devolucion), aplicacionRepo.findPorDevolucion(devolucion),
+                empresaRepo.findFirstByOrderByCodigoAsc().orElse(null), usuarioActual.nombre(null));
+    }
+
     @Override
     @Transactional(readOnly = true)
     public PreviaAnulacion previaAnulacion(Integer devolucion) {

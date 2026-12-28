@@ -48,6 +48,9 @@ public interface DevolucionProveedorService {
      */
     DevolucionProveedor anular(Integer devolucion, String motivo, String usuario);
 
+    /** Comprobante de la devolución en PDF (carta), para que firme quien recibe la mercancía. */
+    byte[] pdf(Integer devolucion);
+
     /** Lo que pasaría al anular y lo que lo impide. No cambia nada. */
     PreviaAnulacion previaAnulacion(Integer devolucion);
 
