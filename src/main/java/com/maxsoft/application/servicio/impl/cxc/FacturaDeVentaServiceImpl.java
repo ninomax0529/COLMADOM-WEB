@@ -92,6 +92,10 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     com.maxsoft.application.repo.FormaPagoDevolucionVentaRepo formaPagoDevolucionRepo;
     @Autowired
     com.maxsoft.application.repo.EmpresaRepo empresaRepo;
+    @Autowired
+    com.maxsoft.application.repo.DevolucionVentaRepo devolucionVentaRepo;
+    @Autowired
+    com.maxsoft.application.repo.DetalleDevolucionVentaRepo detalleDevolucionVentaRepo;
 
     @Transactional(rollbackFor = Exception.class)
     @Override
@@ -495,6 +499,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         List<DetalleFacturaDeVenta> listaDetFactura = facttRepo.getDetalle(factura.getCodigo());
         java.util.Set<Integer> depositos = envaseService.articulosDeposito();
         List<TicketDevolucionVenta.Linea> lineasTicket = new ArrayList<>();
+        List<Integer> lineasFactura = new ArrayList<>(); // detalle de factura de cada línea del ticket
 
         for (SolicitudDevolucionDto.ItemDevolucionDto itemDev : solicitud.getItems()) {
 
@@ -531,6 +536,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             lineasTicket.add(new TicketDevolucionVenta.Linea(detalle.getDescripcionArticulo() != null
                     ? detalle.getDescripcionArticulo() : detalle.getArticulo().getDescripcion(),
                     cantidadDev, montoLinea.setScale(2, java.math.RoundingMode.HALF_UP)));
+            lineasFactura.add(detalle.getCodigo());
         }
 
         // 2.1 Devolución total: toda la mercancía (el depósito de envase no cuenta) quedó
@@ -601,6 +607,33 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                 facturaGuardada.getCodigo(), entradaCreada != null ? entradaCreada.getCodigo() : null,
                 montoDevuelto, aplicadoAPendiente, PagoReciboUtil.detalle(reembolsos));
 
+        // 6.1 La devolución queda registrada (consulta y reimpresión del comprobante)
+        java.time.LocalDateTime cuando = java.time.LocalDateTime.now();
+        com.maxsoft.application.modelo.DevolucionVenta devolucion = new com.maxsoft.application.modelo.DevolucionVenta();
+        devolucion.setFactura(facturaGuardada);
+        devolucion.setFecha(cuando);
+        devolucion.setUsuario(usuario);
+        devolucion.setMotivo(solicitud.getMotivo());
+        devolucion.setTotal(montoDevuelto);
+        devolucion.setDeposito(depositoDevuelto);
+        devolucion.setAPendiente(aplicadoAPendiente);
+        devolucion.setReembolso(reembolso);
+        devolucion.setDevolucionTotal(esDevolucionTotal);
+        devolucion.setCajaTurno(turnoActual != null ? turnoActual.getId() : null);
+        devolucion.setEntradaInventario(entradaCreada != null ? entradaCreada.getCodigo() : null);
+        devolucion = devolucionVentaRepo.save(devolucion);
+        for (int i = 0; i < lineasTicket.size(); i++) {
+            TicketDevolucionVenta.Linea l = lineasTicket.get(i);
+            com.maxsoft.application.modelo.DetalleDevolucionVenta det = new com.maxsoft.application.modelo.DetalleDevolucionVenta();
+            det.setDevolucion(devolucion);
+            det.setDetalleFactura(lineasFactura.get(i));
+            det.setDescripcion(l.descripcion() != null && l.descripcion().length() > 255
+                    ? l.descripcion().substring(0, 255) : (l.descripcion() != null ? l.descripcion() : ""));
+            det.setCantidad(l.cantidad());
+            det.setMonto(l.monto());
+            detalleDevolucionVentaRepo.save(det);
+        }
+
         // 7. Reembolso por forma: queda guardado (tope de las próximas devoluciones) y en la caja.
         // El efectivo sale de la gaveta; datáfono y transferencia quedan como referencia.
         String texto = (esDevolucionTotal ? "Devolución Total" : "Devolución Parcial")
@@ -616,6 +649,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
             fila.setReferencia(p.referencia());
             fila.setUsuario(usuario);
             fila.setFechaCreacion(ahora);
+            fila.setDevolucion(devolucion.getCodigo());
             formaPagoDevolucionRepo.save(fila);
 
             String tipo = switch (p.forma()) {
@@ -632,13 +666,50 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         }
 
         // 8. Comprobante para el cliente (ticket de 80 mm)
-        String cliente = facturaGuardada.getNombreCliente() != null ? facturaGuardada.getNombreCliente()
-                : facturaGuardada.getCliente() != null ? facturaGuardada.getCliente().getNombre() : null;
         String ticket = TicketDevolucionVenta.html(empresaRepo.findFirstByOrderByCodigoAsc().orElse(null),
-                new TicketDevolucionVenta.Datos(facturaGuardada.getCodigo(), cliente,
-                        java.time.LocalDateTime.now(), usuario, solicitud.getMotivo(), lineasTicket, montoDevuelto,
-                        depositoDevuelto, aplicadoAPendiente, reembolsos, esDevolucionTotal));
+                new TicketDevolucionVenta.Datos(facturaGuardada.getCodigo(), devolucion.getNombreCliente(),
+                        cuando, usuario, solicitud.getMotivo(), lineasTicket, montoDevuelto,
+                        depositoDevuelto, aplicadoAPendiente, reembolsos, esDevolucionTotal),
+                devolucion.getCodigo(), false);
         return new DevolucionProcesada(facturaGuardada, ticket);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<com.maxsoft.application.modelo.DevolucionVenta> devolucionesEntre(java.time.LocalDate desde,
+            java.time.LocalDate hasta) {
+        java.time.LocalDateTime d = desde != null ? desde.atStartOfDay() : java.time.LocalDateTime.of(2000, 1, 1, 0, 0);
+        java.time.LocalDateTime h = hasta != null ? hasta.plusDays(1).atStartOfDay() : java.time.LocalDateTime.of(9999, 1, 1, 0, 0);
+        return devolucionVentaRepo.findEntre(d, h);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<com.maxsoft.application.modelo.DetalleDevolucionVenta> detalleDevolucion(Integer devolucion) {
+        return detalleDevolucionVentaRepo.findByDevolucion(devolucion);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<com.maxsoft.application.modelo.FormaPagoDevolucionVenta> reembolsosDevolucion(Integer devolucion) {
+        return formaPagoDevolucionRepo.findByDevolucion(devolucion);
+    }
+
+    /** Copia del comprobante, armada con lo que quedó guardado (sale marcada "REIMPRESIÓN"). */
+    @Transactional(readOnly = true)
+    @Override
+    public String comprobanteDevolucion(Integer codigo) {
+        com.maxsoft.application.modelo.DevolucionVenta d = devolucionVentaRepo.findConFactura(codigo)
+                .orElseThrow(() -> new IllegalArgumentException("La devolución #" + codigo + " no existe."));
+        List<TicketDevolucionVenta.Linea> lineas = detalleDevolucionVentaRepo.findByDevolucion(codigo).stream()
+                .map(l -> new TicketDevolucionVenta.Linea(l.getDescripcion(), l.getCantidad(), l.getMonto())).toList();
+        List<PagoVentaUtil.Pago> reembolsos = formaPagoDevolucionRepo.findByDevolucion(codigo).stream()
+                .map(f -> new PagoVentaUtil.Pago(f.getForma(), f.getMonto(), f.getReferencia())).toList();
+        return TicketDevolucionVenta.html(empresaRepo.findFirstByOrderByCodigoAsc().orElse(null),
+                new TicketDevolucionVenta.Datos(d.getFactura().getCodigo(), d.getNombreCliente(), d.getFecha(),
+                        d.getUsuario(), d.getMotivo(), lineas, d.getTotal(), d.getDeposito(), d.getAPendiente(),
+                        reembolsos, d.isDevolucionTotal()),
+                d.getCodigo(), true);
     }
 
     /**

@@ -45,5 +45,13 @@ class TicketDevolucionVentaTest {
         assertTrue(h.contains("0.00"));
         assertFalse(h.contains("DEVOLUCIÓN TOTAL"));
         assertFalse(h.contains("Depósito de envases"));
+        assertFalse(h.contains("REIMPRESIÓN"));
+    }
+
+    @Test
+    void laReimpresionLlevaNumeroYMarca() {
+        String h = TicketDevolucionVenta.html(null, datos(List.of(), BigDecimal.ZERO, BigDecimal.ZERO, false), 7, true);
+        assertTrue(h.contains("Devolución #7"));
+        assertTrue(h.contains("*** REIMPRESIÓN ***"));
     }
 }

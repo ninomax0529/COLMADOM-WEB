@@ -56,6 +56,18 @@ public class FormaPagoDevolucionVenta implements Serializable {
     @Temporal(TemporalType.TIMESTAMP)
     private Date fechaCreacion;
 
+    /** Devolución a la que pertenece (devolucion_venta.codigo); null en las anteriores a la consulta. */
+    @Column(name = "devolucion")
+    private Integer devolucion;
+
+    public Integer getDevolucion() {
+        return devolucion;
+    }
+
+    public void setDevolucion(Integer devolucion) {
+        this.devolucion = devolucion;
+    }
+
     public Integer getCodigo() {
         return codigo;
     }

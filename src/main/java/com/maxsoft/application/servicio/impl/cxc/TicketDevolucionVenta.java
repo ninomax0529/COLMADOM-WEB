@@ -37,6 +37,14 @@ final class TicketDevolucionVenta {
     }
 
     static String html(Empresa empresa, Datos d) {
+        return html(empresa, d, null, false);
+    }
+
+    /**
+     * @param numero      número de la devolución (null = no se muestra)
+     * @param reimpresion true si es una copia (sale marcado "REIMPRESIÓN")
+     */
+    static String html(Empresa empresa, Datos d, Integer numero, boolean reimpresion) {
         StringBuilder h = new StringBuilder();
         h.append("<!doctype html><html><head><meta charset='utf-8'><title>Devolución factura #")
                 .append(d.factura()).append("</title><style>")
@@ -50,6 +58,7 @@ final class TicketDevolucionVenta {
                 .append(".t td{border-top:1px solid #000;font-weight:bold;padding-top:2px}")
                 .append(".caja{border:2px solid #000;padding:4px;margin:4px 0}")
                 .append(".f{margin-top:34px;border-top:1px solid #000;text-align:center;padding-top:2px}")
+                .append(".rei{border:1px solid #000;margin:3px 0;padding:1px 0}")
                 .append("</style></head><body>");
 
         // ---- Empresa ----
@@ -59,8 +68,14 @@ final class TicketDevolucionVenta {
                     .append("<div class='c'>Tel: ").append(esc(empresa.getTelefono()))
                     .append(" &nbsp;RNC: ").append(esc(empresa.getRnc())).append("</div>");
         }
-        h.append("<hr class='d'><div class='c b g'>COMPROBANTE DE DEVOLUCIÓN</div>")
-                .append("<div class='c b'>Factura #").append(d.factura()).append("</div>");
+        h.append("<hr class='d'><div class='c b g'>COMPROBANTE DE DEVOLUCIÓN</div>");
+        if (numero != null) {
+            h.append("<div class='c b'>Devolución #").append(numero).append("</div>");
+        }
+        h.append("<div class='c b'>Factura #").append(d.factura()).append("</div>");
+        if (reimpresion) {
+            h.append("<div class='c b rei'>*** REIMPRESIÓN ***</div>");
+        }
         if (d.devolucionTotal()) {
             h.append("<div class='c b'>DEVOLUCIÓN TOTAL (factura anulada)</div>");
         }

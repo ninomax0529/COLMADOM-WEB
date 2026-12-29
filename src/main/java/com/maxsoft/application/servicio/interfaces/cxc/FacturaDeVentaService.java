@@ -43,6 +43,19 @@ public interface FacturaDeVentaService {
     record DevolucionProcesada(FacturaDeVenta factura, String ticketHtml) {
     }
 
+    /** Devoluciones de venta con fecha entre desde y hasta (incluidos; null = sin límite). */
+    java.util.List<com.maxsoft.application.modelo.DevolucionVenta> devolucionesEntre(java.time.LocalDate desde,
+            java.time.LocalDate hasta);
+
+    /** Artículos devueltos en una devolución. */
+    java.util.List<com.maxsoft.application.modelo.DetalleDevolucionVenta> detalleDevolucion(Integer devolucion);
+
+    /** Cómo se le reembolsó al cliente en una devolución (vacío si todo rebajó lo pendiente). */
+    java.util.List<com.maxsoft.application.modelo.FormaPagoDevolucionVenta> reembolsosDevolucion(Integer devolucion);
+
+    /** Comprobante de 80 mm de una devolución ya hecha, marcado como reimpresión. */
+    String comprobanteDevolucion(Integer codigo);
+
     /** Pendiente de la factura y lo que se puede reembolsar por tarjeta o transferencia. */
     com.maxsoft.application.dto.InfoReembolsoDTO infoReembolso(Integer factura);
 
