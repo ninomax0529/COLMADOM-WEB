@@ -11,6 +11,7 @@ import com.maxsoft.application.dto.InfoReembolsoDTO;
 import com.maxsoft.application.enums.FormaPago;
 import com.maxsoft.application.util.PagoVentaUtil;
 import com.maxsoft.application.util.ReembolsoUtil;
+import com.maxsoft.application.util.ClaseUtil;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.textfield.TextField;
@@ -21,7 +22,6 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
-import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
@@ -248,77 +248,130 @@ public class DialogoDevolucionVenta extends Dialog {
         return campo.getValue() != null ? campo.getValue() : BigDecimal.ZERO;
     }
 
+    /** Error de datos en un diálogo (no en un aviso que se cierra solo). */
+    private static void error(String mensaje) {
+        ClaseUtil.mostrarAvisoLineas("Revise la devolución", null, List.of(mensaje), null, true, null);
+    }
+
+    private static String cantidad(BigDecimal c) {
+        return c.stripTrailingZeros().toPlainString();
+    }
+
+    private static String rd(BigDecimal m) {
+        return String.format("RD$ %,.2f", m);
+    }
+
+    /** Valida, muestra el resumen y solo al confirmar procesa. */
     private void ejecutarDevolucion(List<ItemDevolucionModel> items) {
-        if (txtMotivo.isEmpty()) {
-            Notification.show("Debe indicar el motivo de la devolución.", 3000, Notification.Position.MIDDLE)
-                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+        String motivo = txtMotivo.getValue() != null ? txtMotivo.getValue().trim() : "";
+        if (motivo.isEmpty()) {
+            error("Indique el motivo de la devolución.");
+            txtMotivo.focus();
             return;
         }
 
-        // Armar el DTO de Solicitud
+        // Armar el DTO de Solicitud y el resumen de lo que entra al inventario
         SolicitudDevolucionDto solicitud = new SolicitudDevolucionDto();
         solicitud.setIdFactura(factura.getCodigo());
-        solicitud.setMotivo(txtMotivo.getValue());
+        solicitud.setMotivo(motivo);
         solicitud.setUsuario(usuarioActual);
 
         List<SolicitudDevolucionDto.ItemDevolucionDto> itemsDev = new ArrayList<>();
-        
+        List<String> resumen = new ArrayList<>();
+
         for (ItemDevolucionModel model : items) {
-            
-            if(model.getCantidadADevolver()==null){
-                model.setCantidadADevolver(BigDecimal.ZERO);
+            BigDecimal cant = model.getCantidadADevolver() != null ? model.getCantidadADevolver() : BigDecimal.ZERO;
+            if (cant.signum() <= 0) {
+                continue;
             }
-            
-            if (model.getCantidadADevolver().doubleValue() > 0) {
-
-                if (!model.isPermiteDecimales()
-                        && com.maxsoft.application.util.LineaPosUtil.tieneDecimales(model.getCantidadADevolver())) {
-                    Notification.show("'" + model.getDescripcion() + "' se vende por unidad: la cantidad a devolver"
-                            + " debe ser entera.", 4000, Notification.Position.MIDDLE)
-                            .addThemeVariants(NotificationVariant.LUMO_ERROR);
-                    return;
-                }
-
-                SolicitudDevolucionDto.ItemDevolucionDto itemDto = new SolicitudDevolucionDto.ItemDevolucionDto();
-                itemDto.setIdDetalleFactura(model.getIdDetalle());
-                itemDto.setCantidadADevolver(model.getCantidadADevolver() == null ? BigDecimal.ZERO : model.getCantidadADevolver()
-                );
-                itemsDev.add(itemDto);
+            if (!model.isPermiteDecimales() && com.maxsoft.application.util.LineaPosUtil.tieneDecimales(cant)) {
+                error("'" + model.getDescripcion() + "' se vende por unidad: la cantidad a devolver debe ser entera.");
+                return;
             }
+            if (cant.doubleValue() > model.getDisponibleDevolver()) {
+                error("'" + model.getDescripcion() + "': solo quedan "
+                        + cantidad(BigDecimal.valueOf(model.getDisponibleDevolver())) + " por devolver.");
+                return;
+            }
+
+            SolicitudDevolucionDto.ItemDevolucionDto itemDto = new SolicitudDevolucionDto.ItemDevolucionDto();
+            itemDto.setIdDetalleFactura(model.getIdDetalle());
+            itemDto.setCantidadADevolver(cant);
+            itemsDev.add(itemDto);
+            resumen.add("Entra al inventario: " + cantidad(cant) + " × " + model.getDescripcion() + " — "
+                    + rd(BigDecimal.valueOf(cant.doubleValue() * model.getPrecioUnitario())
+                            .setScale(2, java.math.RoundingMode.HALF_UP)));
         }
 
         if (itemsDev.isEmpty()) {
-            Notification.show("Seleccione al menos una cantidad a devolver.", 3000, Notification.Position.MIDDLE)
-                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            error("Indique la cantidad a devolver de al menos un artículo.");
             return;
         }
 
+        // Dinero: lo devuelto rebaja primero lo pendiente; el resto se reembolsa por forma
+        BigDecimal total = totalDevuelto();
+        BigDecimal reembolso = info.reembolso(total);
+        BigDecimal tarjeta = reembolso.signum() > 0 ? valor(txtTarjeta) : BigDecimal.ZERO;
+        BigDecimal transferencia = reembolso.signum() > 0 ? valor(txtTransferencia) : BigDecimal.ZERO;
+        BigDecimal efectivo = reembolso.subtract(tarjeta).subtract(transferencia);
+        if (efectivo.signum() < 0) {
+            error(String.format("Tarjeta y transferencia (RD$ %,.2f) pasan del reembolso (RD$ %,.2f).",
+                    tarjeta.add(transferencia), reembolso));
+            return;
+        }
+
+        boolean todo = devuelveTodo();
+        if (todo) {
+            resumen.add("Devolución total: la factura #" + factura.getCodigo() + " queda anulada.");
+            if (info.deposito().signum() > 0) {
+                resumen.add("Depósito de envases que se devuelve: " + rd(info.deposito()));
+            }
+            resumen.add("Se le devuelven los vacíos que trajo y deja de deber los envases fiados (si los hubo).");
+        }
+        BigDecimal aPendiente = total.subtract(reembolso);
+        if (aPendiente.signum() > 0) {
+            resumen.add("Rebaja lo que la factura debía: " + rd(aPendiente));
+        }
+        if (tarjeta.signum() > 0) {
+            resumen.add("Por el datáfono (tarjeta): " + rd(tarjeta));
+        }
+        if (transferencia.signum() > 0) {
+            resumen.add("Por transferencia: " + rd(transferencia));
+        }
+        if (efectivo.signum() > 0) {
+            resumen.add("Efectivo que sale de la caja: " + rd(efectivo));
+        }
+
         solicitud.setItems(itemsDev);
-        if (seccionReembolso.isVisible()) {
+        if (reembolso.signum() > 0) {
             solicitud.setReembolsoTarjeta(txtTarjeta.getValue());
             solicitud.setReferenciaTarjeta(txtRefTarjeta.getValue());
             solicitud.setReembolsoTransferencia(txtTransferencia.getValue());
             solicitud.setReferenciaTransferencia(txtRefTransferencia.getValue());
         }
 
+        String pie = reembolso.signum() > 0
+                ? "Se le entrega al cliente " + rd(reembolso) + "."
+                : "No se le entrega dinero al cliente.";
+        ClaseUtil.confirmarLineas("¿Procesar la devolución?",
+                "Factura #" + factura.getCodigo() + " · total devuelto " + rd(total) + ". Motivo: " + motivo,
+                resumen, pie, "Procesar devolución", false, () -> procesar(solicitud));
+    }
+
+    private void procesar(SolicitudDevolucionDto solicitud) {
         try {
-            // 1. Lógica backend: Actualiza Factura, Caja, crea EntradaInventario y registra Kardex
+            // Actualiza factura, caja e inventario en una sola transacción
             FacturaDeVenta facturaProcesada = facturaService.procesarDevolucion(solicitud);
-
-            // 2. Generar e Imprimir Comprobante/Ticket con Jasper
             imprimirComprobanteJasper(facturaProcesada, solicitud);
-
-            Notification.show("Devolución procesada con éxito.", 3000, Notification.Position.TOP_CENTER)
-                    .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
 
             close();
             if (onSuccessCallback != null) {
-                onSuccessCallback.run();
+                onSuccessCallback.run(); // avisa "Devolución completada con éxito"
             }
-
         } catch (Exception ex) {
-            Notification.show("Error: " + ex.getMessage(), 5000, Notification.Position.MIDDLE)
-                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            ClaseUtil.mostrarAvisoLineas("No se pudo procesar la devolución", "No se cambió nada.",
+                    List.of(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()),
+                    null, true, null);
         }
     }
 
