@@ -159,11 +159,27 @@ public class ResumenCajaDTO {
         return this;
     }
 
+    /**
+     * Efectivo devuelto al anular ventas (valor negativo). Va aparte de las
+     * ventas para que la venta y su anulación se vean en el cierre.
+     */
+    private BigDecimal anulacionesVentas = BigDecimal.ZERO;
+
+    public BigDecimal getAnulacionesVentas() {
+        return anulacionesVentas;
+    }
+
+    public ResumenCajaDTO conAnulacionesVentas(BigDecimal monto) {
+        this.anulacionesVentas = monto != null ? monto : BigDecimal.ZERO;
+        return this;
+    }
+
     /** Efectivo que debería haber físicamente en la gaveta. */
     public BigDecimal getEfectivoEsperado() {
         return fondoInicial
                 .add(fondoExtra)
                 .add(ventasEfectivo)
+                .add(anulacionesVentas)
                 .add(devolucionesVentas)
                 .add(depositosDevueltos)
                 .add(cobrosDelivery)

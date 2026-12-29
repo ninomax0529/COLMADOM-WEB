@@ -584,6 +584,7 @@ public class CajaServiceImpl implements CajaService {
         BigDecimal reembolsosProveedores = BigDecimal.ZERO;
         BigDecimal anulacionesPagos = BigDecimal.ZERO;
         BigDecimal devolucionesVentas = BigDecimal.ZERO;
+        BigDecimal anulacionesVentas = BigDecimal.ZERO;
         BigDecimal otros = BigDecimal.ZERO;
         BigDecimal avances = BigDecimal.ZERO;
         BigDecimal tarjeta = BigDecimal.ZERO;
@@ -622,8 +623,11 @@ public class CajaServiceImpl implements CajaService {
                 // --- Efectivo (monto con signo) ---
                 case "POS_" + TIPO_DEVOLUCION_DEPOSITO ->
                     depositosDevueltos = depositosDevueltos.subtract(monto.abs());
-                case "POS_" + TIPO_VENTA, "POS_" + TIPO_ANULACION_VENTA ->
+                case "POS_" + TIPO_VENTA ->
                     ventasEfectivo = ventasEfectivo.add(monto);
+                // Línea propia: restada de las ventas, la venta y su anulación no se veían
+                case "POS_" + TIPO_ANULACION_VENTA ->
+                    anulacionesVentas = anulacionesVentas.subtract(monto.abs());
                 // Línea propia: restada de las ventas no se veía en el cierre
                 case "POS_" + TIPO_DEVOLUCION ->
                     devolucionesVentas = devolucionesVentas.subtract(monto.abs());
@@ -674,6 +678,7 @@ public class CajaServiceImpl implements CajaService {
         BigDecimal fondo = turno.getMontoApertura() != null ? turno.getMontoApertura() : BigDecimal.ZERO;
         return new ResumenCajaDTO(fondo, fondoExtra, ventasEfectivo, cobrosDelivery, cobrosCxc, pagosProveedores, otros, avances, tarjeta,
                 depositosDevueltos, transferencia, cheque).conReembolsosProveedores(reembolsosProveedores)
-                .conAnulacionesPagosProveedores(anulacionesPagos).conDevolucionesVentas(devolucionesVentas);
+                .conAnulacionesPagosProveedores(anulacionesPagos).conDevolucionesVentas(devolucionesVentas)
+                .conAnulacionesVentas(anulacionesVentas);
     }
 }

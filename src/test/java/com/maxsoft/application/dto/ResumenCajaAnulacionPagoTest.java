@@ -30,4 +30,15 @@ class ResumenCajaAnulacionPagoTest {
         assertEquals(0, new BigDecimal("-120").compareTo(r.getDevolucionesVentas()));
         assertEquals(0, new BigDecimal("1180").compareTo(r.getEfectivoEsperado()));
     }
+
+    @Test
+    void laVentaAnuladaSeVeAparteYSaleDelEsperado() {
+        BigDecimal z = BigDecimal.ZERO;
+        ResumenCajaDTO r = new ResumenCajaDTO(new BigDecimal("1000"), z, new BigDecimal("500"), z, z, z, z, z, z, z, z, z)
+                .conAnulacionesVentas(new BigDecimal("-200"));
+
+        assertEquals(0, new BigDecimal("500").compareTo(r.getVentasEfectivo()));
+        assertEquals(0, new BigDecimal("-200").compareTo(r.getAnulacionesVentas()));
+        assertEquals(0, new BigDecimal("1300").compareTo(r.getEfectivoEsperado()));
+    }
 }
