@@ -525,6 +525,13 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
             montoDevuelto = montoDevuelto.add(precioUnitarioCobrado(detalle).multiply(cantidadDev));
         }
+
+        // 2.1 Devolución total: toda la mercancía (el depósito de envase no cuenta) quedó
+        // devuelta. Las botellas vuelven con el producto: el depósito cobrado entra al reembolso.
+        boolean esDevolucionTotal = esDevolucionTotal(listaDetFactura, depositos);
+        if (esDevolucionTotal) {
+            montoDevuelto = montoDevuelto.add(devolverDepositos(listaDetFactura, depositos));
+        }
         montoDevuelto = montoDevuelto.setScale(2, java.math.RoundingMode.HALF_UP);
 
         // 3. Repartir: primero rebaja lo pendiente, el resto se reembolsa en efectivo
@@ -555,12 +562,6 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                     "reembolsar la devolución de la factura #" + factura.getCodigo());
         }
 
-        boolean esDevolucionTotal = listaDetFactura.stream()
-                .allMatch(d -> {
-                    BigDecimal dev = d.getCantidadDevuelta() != null ? d.getCantidadDevuelta() : BigDecimal.ZERO;
-                    return dev.compareTo(d.getCantidad()) >= 0;
-                });
-
         // 4. Estado de cuenta del cliente (fiado): el crédito por lo devuelto
         if (aplicadoAPendiente.signum() > 0 && cuentaPorCobrarService.facturaEnEstadoDeCuenta(factura)) {
             cuentaPorCobrarService.registrarDevolucion(factura, aplicadoAPendiente, solicitud.getMotivo(), usuario);
@@ -577,6 +578,13 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         }
         factura.setFechaActualizacion(new Date());
         FacturaDeVenta facturaGuardada = facttRepo.save(factura);
+
+        // 5.1 Devolución total = la venta queda anulada: como en la anulación, se le devuelven
+        // al cliente los vacíos que trajo y deja de deber los envases que se le fiaron.
+        if (esDevolucionTotal) {
+            envaseService.revertirVaciosDeVenta(facturaGuardada.getCodigo(), usuario);
+            envaseService.revertirFiadoDeVenta(facturaGuardada.getCodigo(), usuario);
+        }
 
         // 6. Inventario: entra lo devuelto
         EntradaInventario entradaCreada = entradaInventarioService.crearEntradaPorDevolucion(facturaGuardada, solicitud);
@@ -637,7 +645,17 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         BigDecimal total = factura.getTotal() != null ? factura.getTotal() : BigDecimal.ZERO;
         BigDecimal pagado = factura.getTotalPagado() != null ? factura.getTotalPagado() : BigDecimal.ZERO;
         BigDecimal pendiente = total.subtract(factura.getTotalDevuelto()).subtract(pagado).max(BigDecimal.ZERO);
-        return new com.maxsoft.application.dto.InfoReembolsoDTO(pendiente, disponiblesReembolso(codigoFactura));
+        java.util.Set<Integer> depositos = envaseService.articulosDeposito();
+        java.util.Set<Integer> lineasDeposito = new java.util.HashSet<>();
+        BigDecimal deposito = BigDecimal.ZERO;
+        for (DetalleFacturaDeVenta d : facttRepo.getDetalle(codigoFactura)) {
+            if (esDeposito(d, depositos)) {
+                lineasDeposito.add(d.getCodigo());
+                deposito = deposito.add(precioUnitarioCobrado(d).multiply(d.getCantidad().subtract(devuelta(d))));
+            }
+        }
+        return new com.maxsoft.application.dto.InfoReembolsoDTO(pendiente, disponiblesReembolso(codigoFactura),
+                lineasDeposito, deposito.setScale(2, java.math.RoundingMode.HALF_UP));
     }
 
     /** " (ref. 12345)" si la forma de pago trae referencia; si no, vacío. */
@@ -659,8 +677,41 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                 .toList();
     }
 
+    private static boolean esDeposito(DetalleFacturaDeVenta d, java.util.Set<Integer> depositos) {
+        return d.getArticulo() != null && depositos.contains(d.getArticulo().getCodigo());
+    }
+
+    private static BigDecimal devuelta(DetalleFacturaDeVenta d) {
+        return d.getCantidadDevuelta() != null ? d.getCantidadDevuelta() : BigDecimal.ZERO;
+    }
+
+    /**
+     * true si toda la mercancía de la factura quedó devuelta. Las líneas de
+     * depósito de envase no cuentan: no se devuelven desde la devolución.
+     */
+    static boolean esDevolucionTotal(List<DetalleFacturaDeVenta> lineas, java.util.Set<Integer> depositos) {
+        List<DetalleFacturaDeVenta> mercancia = lineas.stream().filter(d -> !esDeposito(d, depositos)).toList();
+        return !mercancia.isEmpty() && mercancia.stream().allMatch(d -> devuelta(d).compareTo(d.getCantidad()) >= 0);
+    }
+
+    /**
+     * Marca como devueltas las líneas de depósito de envase y devuelve lo
+     * cobrado por ellas (sin redondear).
+     */
+    static BigDecimal devolverDepositos(List<DetalleFacturaDeVenta> lineas, java.util.Set<Integer> depositos) {
+        BigDecimal monto = BigDecimal.ZERO;
+        for (DetalleFacturaDeVenta d : lineas) {
+            BigDecimal resto = d.getCantidad().subtract(devuelta(d));
+            if (esDeposito(d, depositos) && resto.signum() > 0) {
+                d.setCantidadDevuelta(d.getCantidad());
+                monto = monto.add(precioUnitarioCobrado(d).multiply(resto));
+            }
+        }
+        return monto;
+    }
+
     /** Precio por unidad realmente cobrado en la línea (incluye descuentos si los hubo). */
-    private BigDecimal precioUnitarioCobrado(DetalleFacturaDeVenta detalle) {
+    static BigDecimal precioUnitarioCobrado(DetalleFacturaDeVenta detalle) {
 
         BigDecimal cantidad = detalle.getCantidad();
         if (detalle.getTotal() != null && cantidad != null && cantidad.signum() > 0) {

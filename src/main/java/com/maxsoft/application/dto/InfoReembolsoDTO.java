@@ -13,8 +13,17 @@ import java.util.Map;
  * @param disponibles lo que todavía se puede devolver por tarjeta y por
  * transferencia; null si la factura no tiene formas de pago guardadas (sin
  * tope por forma)
+ * @param lineasDeposito líneas de la factura que son depósito de envase (no
+ * se devuelven a mano)
+ * @param deposito lo cobrado de depósito que todavía no se ha devuelto: entra
+ * al reembolso solo si se devuelve toda la mercancía
  */
-public record InfoReembolsoDTO(BigDecimal pendiente, Map<FormaPago, BigDecimal> disponibles) implements Serializable {
+public record InfoReembolsoDTO(BigDecimal pendiente, Map<FormaPago, BigDecimal> disponibles,
+        java.util.Set<Integer> lineasDeposito, BigDecimal deposito) implements Serializable {
+
+    public InfoReembolsoDTO(BigDecimal pendiente, Map<FormaPago, BigDecimal> disponibles) {
+        this(pendiente, disponibles, java.util.Set.of(), BigDecimal.ZERO);
+    }
 
     /** Lo que se reembolsa al devolver por {@code montoDevuelto}. */
     public BigDecimal reembolso(BigDecimal montoDevuelto) {

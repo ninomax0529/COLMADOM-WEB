@@ -104,6 +104,9 @@ public class DialogoDevolucionVenta extends Dialog {
             return numField;
         }).setHeader("A Devolver");
 
+        // Cómo se reembolsa (y qué líneas son depósito de envase)
+        info = facturaService.infoReembolso(factura.getCodigo());
+
         // Cargar Ítems disponibles de la factura
         List<ItemDevolucionModel> itemsModel = new ArrayList<>();
         // El detalle se consulta al servicio: la colección de la factura es perezosa y
@@ -113,7 +116,8 @@ public class DialogoDevolucionVenta extends Dialog {
             BigDecimal devuelto = det.getCantidadDevuelta() != null ? det.getCantidadDevuelta() : BigDecimal.ZERO;
             BigDecimal disponible = det.getCantidad().subtract(devuelto);
 
-            if (disponible.signum() > 0) {
+            // El depósito de envase no se elige: se devuelve solo si se devuelve todo
+            if (disponible.signum() > 0 && !info.lineasDeposito().contains(det.getCodigo())) {
 
                 // Mismo precio que usa el servicio: lo realmente cobrado por unidad (con descuentos)
                 BigDecimal precio = det.getTotal() != null && det.getCantidad().signum() > 0
@@ -138,7 +142,6 @@ public class DialogoDevolucionVenta extends Dialog {
         lblTotalReembolso.getStyle().set("font-weight", "bold").set("font-size", "16px").set("color", "var(--lumo-primary-color)");
 
         // Cómo se reembolsa: datáfono y transferencia hasta lo cobrado así; el resto en efectivo
-        info = facturaService.infoReembolso(factura.getCodigo());
         txtTarjeta = campoReembolso("Por el datáfono (tarjeta)", FormaPago.TARJETA);
         txtRefTarjeta = new TextField("Aprobación del reverso");
         txtRefTarjeta.setMaxLength(60);
@@ -187,16 +190,27 @@ public class DialogoDevolucionVenta extends Dialog {
     }
 
     private BigDecimal totalDevuelto() {
-        return BigDecimal.valueOf(gridItems.getGenericDataView().getItems()
+        BigDecimal mercancia = BigDecimal.valueOf(gridItems.getGenericDataView().getItems()
                 .mapToDouble(item -> item.getCantidadADevolver() == null ? 0.00
                         : item.getCantidadADevolver().doubleValue() * item.getPrecioUnitario())
                 .sum()).setScale(2, java.math.RoundingMode.HALF_UP);
+        return devuelveTodo() ? mercancia.add(info.deposito()) : mercancia;
+    }
+
+    /** Se devuelve todo lo que queda de la factura (devolución total). */
+    private boolean devuelveTodo() {
+        List<ItemDevolucionModel> items = gridItems.getGenericDataView().getItems().toList();
+        return !items.isEmpty() && items.stream().allMatch(i -> i.getCantidadADevolver() != null
+                && i.getCantidadADevolver().doubleValue() >= i.getDisponibleDevolver());
     }
 
     private void calcularTotalReembolso() {
         BigDecimal total = totalDevuelto();
         BigDecimal reembolso = info.reembolso(total);
         String texto = String.format("Total devuelto: RD$ %,.2f", total);
+        if (devuelveTodo() && info.deposito().signum() > 0) {
+            texto += String.format(" (incluye RD$ %,.2f de depósito de envases)", info.deposito());
+        }
         if (reembolso.compareTo(total) != 0) {
             texto += String.format(" — rebaja lo pendiente RD$ %,.2f; se reembolsa RD$ %,.2f",
                     total.subtract(reembolso), reembolso);
