@@ -361,8 +361,8 @@ public class DialogoDevolucionVenta extends Dialog {
     private void procesar(SolicitudDevolucionDto solicitud) {
         try {
             // Actualiza factura, caja e inventario en una sola transacción
-            FacturaDeVenta facturaProcesada = facturaService.procesarDevolucion(solicitud);
-            imprimirComprobanteJasper(facturaProcesada, solicitud);
+            FacturaDeVentaService.DevolucionProcesada hecha = facturaService.procesarDevolucion(solicitud);
+            imprimirComprobante(hecha.ticketHtml());
 
             close();
             if (onSuccessCallback != null) {
@@ -375,10 +375,13 @@ public class DialogoDevolucionVenta extends Dialog {
         }
     }
 
-    private void imprimirComprobanteJasper(FacturaDeVenta facturaProcesada, SolicitudDevolucionDto solicitud) {
+    /** Ticket del comprobante en la impresora de caja, para que el cliente firme. */
+    private void imprimirComprobante(String html) {
         try {
+            com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(getUI().orElse(null), html);
         } catch (Exception e) {
-            Notification.show("La devolución se registró, pero ocurrió un error al generar el ticket PDF.", 4000, Notification.Position.MIDDLE);
+            Notification.show("La devolución se registró, pero no se pudo imprimir el comprobante.", 4000,
+                    Notification.Position.MIDDLE);
         }
     }
 

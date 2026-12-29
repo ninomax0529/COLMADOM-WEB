@@ -115,6 +115,7 @@ final class TicketCierreCaja {
         h.append("<div class='s'>SALIDAS DE EFECTIVO</div><table>");
         BigDecimal salidas = BigDecimal.ZERO;
         salidas = salidas.add(linea(h, "Pagos a proveedores", r.getPagosProveedores(), false));
+        salidas = salidas.add(linea(h, "Devoluciones a clientes", r.getDevolucionesVentas(), false));
         salidas = salidas.add(linea(h, "Depósitos envases", r.getDepositosDevueltos(), false));
         salidas = salidas.add(linea(h, "Avances con tarjeta", r.getAvancesEfectivo(), false));
         salidas = salidas.add(linea(h, "Otros movimientos", r.getOtrosMovimientos(), false));

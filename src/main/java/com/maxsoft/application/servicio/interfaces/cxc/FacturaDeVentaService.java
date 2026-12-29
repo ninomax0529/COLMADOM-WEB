@@ -36,7 +36,12 @@ public interface FacturaDeVentaService {
 
     FacturaDeVenta anularVenta(Integer idFactura, String motivoAnulacion, String nombreUsuario);
 
-    FacturaDeVenta procesarDevolucion(SolicitudDevolucionDto solicitud);
+    /** Procesa la devolución y devuelve la factura con el ticket del comprobante (HTML de 80 mm). */
+    DevolucionProcesada procesarDevolucion(SolicitudDevolucionDto solicitud);
+
+    /** Resultado de una devolución: la factura actualizada y el comprobante para imprimir. */
+    record DevolucionProcesada(FacturaDeVenta factura, String ticketHtml) {
+    }
 
     /** Pendiente de la factura y lo que se puede reembolsar por tarjeta o transferencia. */
     com.maxsoft.application.dto.InfoReembolsoDTO infoReembolso(Integer factura);

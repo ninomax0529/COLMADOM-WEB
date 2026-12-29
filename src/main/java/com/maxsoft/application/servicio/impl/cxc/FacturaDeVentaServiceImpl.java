@@ -90,6 +90,8 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
     FormaPagoFacturaVentaRepo formaPagoRepo;
     @Autowired
     com.maxsoft.application.repo.FormaPagoDevolucionVentaRepo formaPagoDevolucionRepo;
+    @Autowired
+    com.maxsoft.application.repo.EmpresaRepo empresaRepo;
 
     @Transactional(rollbackFor = Exception.class)
     @Override
@@ -469,7 +471,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
      */
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public FacturaDeVenta procesarDevolucion(SolicitudDevolucionDto solicitud) {
+    public DevolucionProcesada procesarDevolucion(SolicitudDevolucionDto solicitud) {
         permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.DEVOLUCION_VENTA);
 
         if (solicitud == null || solicitud.getIdFactura() == null) {
@@ -492,6 +494,7 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
         BigDecimal montoDevuelto = BigDecimal.ZERO;
         List<DetalleFacturaDeVenta> listaDetFactura = facttRepo.getDetalle(factura.getCodigo());
         java.util.Set<Integer> depositos = envaseService.articulosDeposito();
+        List<TicketDevolucionVenta.Linea> lineasTicket = new ArrayList<>();
 
         for (SolicitudDevolucionDto.ItemDevolucionDto itemDev : solicitud.getItems()) {
 
@@ -523,14 +526,20 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
 
             detalle.setCantidadDevuelta(devueltoPrevio.add(cantidadDev));
 
-            montoDevuelto = montoDevuelto.add(precioUnitarioCobrado(detalle).multiply(cantidadDev));
+            BigDecimal montoLinea = precioUnitarioCobrado(detalle).multiply(cantidadDev);
+            montoDevuelto = montoDevuelto.add(montoLinea);
+            lineasTicket.add(new TicketDevolucionVenta.Linea(detalle.getDescripcionArticulo() != null
+                    ? detalle.getDescripcionArticulo() : detalle.getArticulo().getDescripcion(),
+                    cantidadDev, montoLinea.setScale(2, java.math.RoundingMode.HALF_UP)));
         }
 
         // 2.1 Devolución total: toda la mercancía (el depósito de envase no cuenta) quedó
         // devuelta. Las botellas vuelven con el producto: el depósito cobrado entra al reembolso.
         boolean esDevolucionTotal = esDevolucionTotal(listaDetFactura, depositos);
+        BigDecimal depositoDevuelto = BigDecimal.ZERO;
         if (esDevolucionTotal) {
-            montoDevuelto = montoDevuelto.add(devolverDepositos(listaDetFactura, depositos));
+            depositoDevuelto = devolverDepositos(listaDetFactura, depositos).setScale(2, java.math.RoundingMode.HALF_UP);
+            montoDevuelto = montoDevuelto.add(depositoDevuelto);
         }
         montoDevuelto = montoDevuelto.setScale(2, java.math.RoundingMode.HALF_UP);
 
@@ -622,7 +631,14 @@ public class FacturaDeVentaServiceImpl implements FacturaDeVentaService {
                     usuario);
         }
 
-        return facturaGuardada;
+        // 8. Comprobante para el cliente (ticket de 80 mm)
+        String cliente = facturaGuardada.getNombreCliente() != null ? facturaGuardada.getNombreCliente()
+                : facturaGuardada.getCliente() != null ? facturaGuardada.getCliente().getNombre() : null;
+        String ticket = TicketDevolucionVenta.html(empresaRepo.findFirstByOrderByCodigoAsc().orElse(null),
+                new TicketDevolucionVenta.Datos(facturaGuardada.getCodigo(), cliente,
+                        java.time.LocalDateTime.now(), usuario, solicitud.getMotivo(), lineasTicket, montoDevuelto,
+                        depositoDevuelto, aplicadoAPendiente, reembolsos, esDevolucionTotal));
+        return new DevolucionProcesada(facturaGuardada, ticket);
     }
 
     /**

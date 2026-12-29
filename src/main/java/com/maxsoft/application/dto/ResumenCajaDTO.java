@@ -11,7 +11,7 @@ public class ResumenCajaDTO {
     private final BigDecimal fondoInicial;
     /** Efectivo agregado a la gaveta con el turno abierto (fondo extra). */
     private final BigDecimal fondoExtra;
-    /** Ventas de contado en mostrador, netas de anulaciones y devoluciones. */
+    /** Ventas de contado en mostrador, netas de anulaciones (las devoluciones van aparte). */
     private final BigDecimal ventasEfectivo;
     /** Efectivo entregado por los motoristas en las liquidaciones de delivery. */
     private final BigDecimal cobrosDelivery;
@@ -144,11 +144,27 @@ public class ResumenCajaDTO {
         return this;
     }
 
+    /**
+     * Efectivo reembolsado a clientes por devoluciones de venta (valor
+     * negativo). Va aparte de las ventas para que se vea en el cierre.
+     */
+    private BigDecimal devolucionesVentas = BigDecimal.ZERO;
+
+    public BigDecimal getDevolucionesVentas() {
+        return devolucionesVentas;
+    }
+
+    public ResumenCajaDTO conDevolucionesVentas(BigDecimal monto) {
+        this.devolucionesVentas = monto != null ? monto : BigDecimal.ZERO;
+        return this;
+    }
+
     /** Efectivo que debería haber físicamente en la gaveta. */
     public BigDecimal getEfectivoEsperado() {
         return fondoInicial
                 .add(fondoExtra)
                 .add(ventasEfectivo)
+                .add(devolucionesVentas)
                 .add(depositosDevueltos)
                 .add(cobrosDelivery)
                 .add(cobrosCxc)

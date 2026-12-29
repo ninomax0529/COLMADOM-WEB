@@ -84,6 +84,7 @@ public class DialogoCierreCaja extends Dialog {
                 fila(VaadinIcon.BAN, "Pagos a proveedores anulados", r.getAnulacionesPagosProveedores()));
         Div salidas = columna("Salidas de efectivo", "dc-col-salidas", VaadinIcon.ARROW_CIRCLE_UP,
                 fila(VaadinIcon.PACKAGE, "Pagos a proveedores", r.getPagosProveedores()),
+                fila(VaadinIcon.ARROW_BACKWARD, "Devoluciones a clientes", r.getDevolucionesVentas()),
                 fila(VaadinIcon.RECYCLE, "Depósitos de envases devueltos", r.getDepositosDevueltos()),
                 fila(VaadinIcon.EXCHANGE, "Avances con tarjeta", r.getAvancesEfectivo()),
                 fila(VaadinIcon.ELLIPSIS_DOTS_H, "Otros movimientos", r.getOtrosMovimientos()));
