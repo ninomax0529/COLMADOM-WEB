@@ -87,8 +87,6 @@ public class ConsultaDevolucionVentaView extends VerticalLayout {
         dpHasta.setClearButtonVisible(true);
         dpDesde.setWidth("150px");
         dpHasta.setWidth("150px");
-        dpDesde.addValueChangeListener(e -> cargar());
-        dpHasta.addValueChangeListener(e -> cargar());
 
         cbTipo.setItems(TOTAL, PARCIAL);
         cbTipo.setItemLabelGenerator(t -> TOTAL.equals(t) ? "Devolución total" : "Devolución parcial");
@@ -97,17 +95,22 @@ public class ConsultaDevolucionVentaView extends VerticalLayout {
         cbTipo.setWidth("200px");
         cbTipo.addValueChangeListener(e -> aplicarFiltros());
 
-        txtBuscar.setPlaceholder("Buscar factura, cliente o motivo...");
+        txtBuscar.setPlaceholder("Filtrar por número, factura, cliente, usuario o motivo...");
         txtBuscar.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
         txtBuscar.setClearButtonVisible(true);
         txtBuscar.setValueChangeMode(ValueChangeMode.LAZY);
-        txtBuscar.setWidth("280px");
+        txtBuscar.setWidth("320px");
         txtBuscar.addValueChangeListener(e -> aplicarFiltros());
+
+        // Como en las demás consultas: las fechas se aplican con Buscar (o Enter)
+        Button btnBuscar = new Button("Buscar", VaadinIcon.SEARCH.create(), e -> cargar());
+        btnBuscar.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        btnBuscar.addClickShortcut(com.vaadin.flow.component.Key.ENTER);
 
         Button btnLimpiar = new Button("Limpiar", VaadinIcon.REFRESH.create(), e -> limpiarFiltros());
         btnLimpiar.setTooltipText("Últimos 30 días, totales y parciales, sin búsqueda");
 
-        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, cbTipo, txtBuscar, btnLimpiar,
+        HorizontalLayout barra = new HorizontalLayout(dpDesde, dpHasta, cbTipo, txtBuscar, btnBuscar, btnLimpiar,
                 EstiloConsulta.ayuda("Doble clic para ver el detalle. Las devoluciones se hacen desde el POS."));
         barra.setAlignItems(Alignment.BASELINE);
         barra.setWidthFull();
@@ -161,14 +164,9 @@ public class ConsultaDevolucionVentaView extends VerticalLayout {
     private void limpiarFiltros() {
         cbTipo.clear();
         txtBuscar.clear();
-        LocalDate desde = LocalDate.now().minusDays(30);
-        LocalDate hasta = LocalDate.now();
-        boolean cambian = !desde.equals(dpDesde.getValue()) || !hasta.equals(dpHasta.getValue());
-        dpDesde.setValue(desde);
-        dpHasta.setValue(hasta);
-        if (!cambian) {
-            cargar(); // si las fechas no cambiaron, su listener no recarga
-        }
+        dpDesde.setValue(LocalDate.now().minusDays(30));
+        dpHasta.setValue(LocalDate.now());
+        cargar();
     }
 
     private void cargar() {
@@ -193,6 +191,7 @@ public class ConsultaDevolucionVentaView extends VerticalLayout {
                 || String.valueOf(d.getFactura().getCodigo()).equals(numero)
                 || String.valueOf(d.getCodigo()).equals(numero)
                 || texto(d.getNombreCliente()).toUpperCase().contains(texto)
+                || texto(d.getUsuario()).toUpperCase().contains(texto)
                 || texto(d.getMotivo()).toUpperCase().contains(texto)));
         actualizarResumen();
     }
