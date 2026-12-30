@@ -319,6 +319,30 @@ public interface CajaService {
         return n;
     }
 
+    /** Tope del fondo inicial: lo que cabe en la columna (decimal 12,2). */
+    BigDecimal MAX_FONDO_APERTURA = new BigDecimal("9999999999.99");
+
+    /**
+     * Fondo inicial válido para abrir la caja (cero o más, hasta 2 decimales),
+     * con escala 2; si no, error con un mensaje para el cajero.
+     */
+    static BigDecimal validarFondoApertura(BigDecimal fondo) {
+        if (fondo == null) {
+            throw new IllegalArgumentException("Escriba el fondo inicial (puede ser 0).");
+        }
+        if (fondo.signum() < 0) {
+            throw new IllegalArgumentException("El fondo inicial no puede ser negativo.");
+        }
+        if (fondo.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("El fondo inicial lleva como máximo 2 decimales (centavos).");
+        }
+        if (fondo.compareTo(MAX_FONDO_APERTURA) > 0) {
+            throw new IllegalArgumentException("El fondo inicial RD$ " + String.format("%,.2f", fondo)
+                    + " es demasiado grande: revise el monto.");
+        }
+        return fondo.setScale(2, java.math.RoundingMode.UNNECESSARY);
+    }
+
     // ------------------------------------------------------------------
     // Turno vencido: la caja diaria no puede quedar abierta para otro día
     // ------------------------------------------------------------------

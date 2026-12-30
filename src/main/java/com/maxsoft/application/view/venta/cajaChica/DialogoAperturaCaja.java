@@ -92,13 +92,14 @@ public class DialogoAperturaCaja extends Dialog {
             if (confirmando) {
                 return; // ya hay una confirmación abierta (p. ej. Enter repetido)
             }
-            BigDecimal fondo = montoInicialField.getValue();
-            if (fondo != null && fondo.compareTo(BigDecimal.ZERO) >= 0) {
-                confirmarApertura(fondo);
-            } else {
-                Notification.show("Ingresa un monto válido para abrir caja", 2500, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_WARNING);
+            BigDecimal fondo;
+            try {
+                fondo = CajaService.validarFondoApertura(montoInicialField.getValue());
+            } catch (IllegalArgumentException ex) {
+                error("Revise el fondo inicial", ex, montoInicialField::focus);
+                return;
             }
+            confirmarApertura(fondo);
         });
 
         getFooter().add(cancelBtn, processBtn);
@@ -169,12 +170,12 @@ public class DialogoAperturaCaja extends Dialog {
         }
 
         // El servicio abre el turno en la caja de esta computadora
+        // Sin observación: antes se guardaba siempre "Apertura con monto mayor", aunque no lo fuera
         CajaTurno cajaTurno;
         try {
-            cajaTurno = this.cajaService.abrirCaja(fondo, usuario, "Apertura con monto mayor");
-        } catch (IllegalStateException ex) {
-            Notification.show(ex.getMessage(), 4000, Notification.Position.MIDDLE)
-                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            cajaTurno = this.cajaService.abrirCaja(fondo, usuario, null);
+        } catch (RuntimeException ex) {
+            error("No se pudo abrir la caja", ex, null);
             return;
         }
 
@@ -185,6 +186,13 @@ public class DialogoAperturaCaja extends Dialog {
 
         close();
         ejecutarTransicionYCallback(fondo);
+    }
+
+    /** Error en un diálogo (un aviso de pocos segundos se pierde); al cerrarlo corre {@code alCerrar}. */
+    private static void error(String titulo, RuntimeException ex, Runnable alCerrar) {
+        com.maxsoft.application.util.ClaseUtil.mostrarAvisoLineas(titulo, "La caja no se abrió.",
+                java.util.List.of(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()),
+                null, true, alCerrar);
     }
 
     /**

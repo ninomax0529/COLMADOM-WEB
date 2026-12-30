@@ -274,6 +274,8 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional
     public CajaTurno abrirCaja(BigDecimal montoApertura, String cajero, String observaciones) {
+        montoApertura = CajaService.validarFondoApertura(montoApertura);
+        observaciones = observaciones != null && !observaciones.isBlank() ? observaciones.trim() : null;
         Caja caja = cajaDeEstaTerminal().orElseThrow(() -> new IllegalStateException(
                 "Elija primero en qué caja cobra esta computadora."));
         if (cajaTurnoRepo.findFirstByCajaAndEstado(caja, ABIERTA).isPresent()) {
