@@ -326,6 +326,18 @@ public interface CajaService {
      * Fondo inicial válido para abrir la caja (cero o más, hasta 2 decimales),
      * con escala 2; si no, error con un mensaje para el cajero.
      */
+    /**
+     * Valida el efectivo contado al cerrar: cero o más, hasta 2 decimales y que
+     * quepa en la base (mismo límite que el fondo). Lo devuelve con 2 decimales.
+     */
+    static BigDecimal validarEfectivoContado(BigDecimal contado) {
+        if (contado == null) throw new IllegalArgumentException("Escriba el efectivo que contó en la gaveta (puede ser 0).");
+        if (contado.signum() < 0) throw new IllegalArgumentException("El efectivo contado no puede ser negativo.");
+        if (contado.stripTrailingZeros().scale() > 2) throw new IllegalArgumentException("El efectivo contado lleva como máximo 2 decimales (centavos).");
+        if (contado.compareTo(MAX_FONDO_APERTURA) > 0) throw new IllegalArgumentException("El efectivo contado RD$ " + String.format("%,.2f", contado) + " es demasiado grande: revise el monto.");
+        return contado.setScale(2, java.math.RoundingMode.UNNECESSARY);
+    }
+
     static BigDecimal validarFondoApertura(BigDecimal fondo) {
         if (fondo == null) {
             throw new IllegalArgumentException("Escriba el fondo inicial (puede ser 0).");

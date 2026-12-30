@@ -57,9 +57,6 @@ public class DialogoCierreCaja extends Dialog {
         CajaTurno turno = turnoOpt.get();
         Integer turnoId = turno.getId().intValue();
 
-        ResumenCajaDTO r = cajaService.obtenerResumenCaja(turnoId);
-        BigDecimal efectivoEsperado = r.getEfectivoEsperado();
-
         // ---------- Banda superior: datos del turno ----------
         // La caja que se está cerrando, bien visible (con varias cajas, cada una cierra lo suyo)
         if (turno.getCaja() != null) {
@@ -70,8 +67,32 @@ public class DialogoCierreCaja extends Dialog {
                 "Abierto: " + (turno.getFechaApertura() != null ? turno.getFechaApertura().format(F_FECHA) : "")
                 + (turno.getCajeroApertura() != null ? "  ·  Cajero: " + turno.getCajeroApertura() : ""));
 
+        // Turno y efectivo esperado lado a lado; entradas, salidas y referencias
+        // en tres columnas: todo cabe en la ventana sin barra de desplazamiento
+        cabecera.add(banda);
+        cabecera.addClassName("dc-cierre-cabecera");
+        columnas.addClassNames("dc-columnas", "dc-columnas-3");
+        pintarResumen(cajaService.obtenerResumenCaja(turnoId));
+
+        construirConteo(cajaService, turno, turnoId, usuario);
+    }
+
+    /** Efectivo esperado en pantalla (se actualiza si cambia antes de cerrar). */
+    private BigDecimal efectivoEsperado = BigDecimal.ZERO;
+    private final Div cabecera = new Div();
+    private final Div columnas = new Div();
+    private Div billete;
+
+    /** Pinta (o vuelve a pintar) el efectivo esperado y las columnas del resumen. */
+    private void pintarResumen(ResumenCajaDTO r) {
+        efectivoEsperado = r.getEfectivoEsperado();
+
         // ---------- Billete principal: efectivo esperado ----------
-        Div esperado = DialogoCajaEstilo.billeteGrande("Efectivo esperado en gaveta", formatear(efectivoEsperado));
+        if (billete != null) {
+            cabecera.remove(billete);
+        }
+        billete = DialogoCajaEstilo.billeteGrande("Efectivo esperado en gaveta", formatear(efectivoEsperado));
+        cabecera.add(billete);
 
         // ---------- Entradas y salidas ----------
         Div entradas = columna("Entradas de efectivo", "dc-col-entradas", VaadinIcon.ARROW_CIRCLE_DOWN,
@@ -98,14 +119,11 @@ public class DialogoCierreCaja extends Dialog {
         notaRef.addClassName("dc-col-nota");
         referencias.add(notaRef);
 
-        // Turno y efectivo esperado lado a lado; entradas, salidas y referencias
-        // en tres columnas: todo cabe en la ventana sin barra de desplazamiento
-        Div cabecera = new Div(banda, esperado);
-        cabecera.addClassName("dc-cierre-cabecera");
+        columnas.removeAll();
+        columnas.add(entradas, salidas, referencias);
+    }
 
-        Div columnas = new Div(entradas, salidas, referencias);
-        columnas.addClassNames("dc-columnas", "dc-columnas-3");
-
+    private void construirConteo(CajaService cajaService, CajaTurno turno, Integer turnoId, String usuario) {
         // ---------- Conteo ----------
         BigDecimalField efectivoRealField = new BigDecimalField("Efectivo contado en la gaveta");
         efectivoRealField.addClassName("dc-campo-grande");
@@ -135,10 +153,11 @@ public class DialogoCierreCaja extends Dialog {
         observacionField.setVisible(false);
         observacionField.addValueChangeListener(e -> observacionField.setInvalid(false));
 
-        efectivoRealField.addValueChangeListener(e -> {
+        // Diferencia contra el esperado en pantalla (también al actualizarse el esperado)
+        Runnable actualizarDiferencia = () -> {
             panelDif.removeClassNames("dc-dif-cuadre", "dc-dif-sobrante", "dc-dif-faltante");
             observacionField.removeClassNames("dc-obs-sobrante", "dc-obs-faltante");
-            BigDecimal contado = e.getValue();
+            BigDecimal contado = efectivoRealField.getValue();
             if (contado == null) {
                 valDif.setText("—");
                 notaDif.setText("Escriba lo que contó en la gaveta");
@@ -165,7 +184,8 @@ public class DialogoCierreCaja extends Dialog {
                 observacionField.setLabel("¿Por qué hay faltante? (obligatorio)");
                 observacionField.addClassName("dc-obs-faltante");
             }
-        });
+        };
+        efectivoRealField.addValueChangeListener(e -> actualizarDiferencia.run());
 
         Div conteo = new Div(efectivoRealField, panelDif);
         conteo.addClassName("dc-conteo");
@@ -187,13 +207,34 @@ public class DialogoCierreCaja extends Dialog {
             if (confirmando) {
                 return; // ya hay una confirmación abierta (p. ej. Enter repetido)
             }
-            BigDecimal contado = efectivoRealField.getValue();
-            if (contado == null || contado.compareTo(BigDecimal.ZERO) < 0) {
-                Notification.show("Ingresa el monto de efectivo contado", 2500, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_WARNING);
-                efectivoRealField.focus();
+            BigDecimal contado;
+            try {
+                contado = CajaService.validarEfectivoContado(efectivoRealField.getValue());
+            } catch (IllegalArgumentException ex) {
+                error("Revise el efectivo contado", ex, efectivoRealField::focus);
                 return;
             }
+
+            // Mientras contaba pudo entrar o salir efectivo en este turno (p. ej. un
+            // abono desde otra pantalla): se compara con el esperado de ahora mismo
+            BigDecimal antes = efectivoEsperado;
+            ResumenCajaDTO ahora;
+            try {
+                ahora = cajaService.obtenerResumenCaja(turnoId);
+            } catch (RuntimeException ex) {
+                error("No se pudo cerrar la caja", ex, null);
+                return;
+            }
+            if (ahora.getEfectivoEsperado().compareTo(antes) != 0) {
+                pintarResumen(ahora);
+                actualizarDiferencia.run();
+                com.maxsoft.application.util.ClaseUtil.mostrarAvisoLineas("El efectivo esperado cambió",
+                        "Mientras contaba se registró un movimiento en este turno. La pantalla ya está al día.",
+                        java.util.List.of("Antes: " + formatear(antes), "Ahora: " + formatear(efectivoEsperado)),
+                        "Revise la diferencia y vuelva a pulsar Cerrar Caja.", false, efectivoRealField::focus);
+                return;
+            }
+
             String observacion;
             try {
                 observacion = CajaService.validarObservacionCierre(contado.subtract(efectivoEsperado),
@@ -204,8 +245,9 @@ public class DialogoCierreCaja extends Dialog {
                 observacionField.focus();
                 return;
             }
-            confirmarCierre(turno, efectivoEsperado, contado, observacion,
-                    () -> ejecutarCierre(cajaService, turnoId, usuario, contado, observacion));
+            BigDecimal contadoFinal = contado;
+            confirmarCierre(turno, efectivoEsperado, contadoFinal, observacion,
+                    () -> ejecutarCierre(cajaService, turnoId, usuario, contadoFinal, observacion));
         });
 
         getFooter().add(cancelBtn, processBtn);
@@ -312,40 +354,48 @@ public class DialogoCierreCaja extends Dialog {
 
     private void ejecutarCierre(CajaService cajaService, Integer turnoId, String usuario, BigDecimal contado,
             String observacion) {
+            // El servicio recalcula el esperado con los movimientos al momento del cierre
+            CajaTurno cerrada;
             try {
-                // El servicio recalcula el esperado con los movimientos al momento del cierre
-                CajaTurno cerrada = cajaService.cerrarCaja(turnoId, usuario, contado, observacion);
-
-                BigDecimal dif = cerrada.getDiferencia() != null ? cerrada.getDiferencia() : BigDecimal.ZERO;
-                String detalleDif = dif.signum() == 0 ? "cuadre perfecto"
-                        : (dif.signum() > 0 ? "sobrante RD$ " : "faltante RD$ ") + MONEDA_FORMAT.format(dif.abs());
-
-                Notification.show("Caja cerrada exitosamente (" + detalleDif + ").",
-                        3500, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
-
-                // Ticket del cierre (si falla la impresión, la caja ya quedó cerrada;
-                // se puede reimprimir desde Caja Diaria)
-                try {
-                    com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(UI.getCurrent(),
-                            cajaService.generarTicketCierreHtml(cerrada.getId(), false));
-                } catch (Exception exImp) {
-                    Notification.show("La caja se cerró, pero no se pudo imprimir el ticket: " + exImp.getMessage()
-                            + ". Puede reimprimirlo desde Caja Diaria.", 5000, Notification.Position.MIDDLE)
-                            .addThemeVariants(NotificationVariant.LUMO_WARNING);
-                }
-
-                close();
-                if (this.onCierreExitoso != null) {
-                    this.onCierreExitoso.run();
-                }
-                // Se queda en el POS: muestra "Caja cerrada" y el botón "Abrir caja"
-                // (antes iba a la pantalla principal, que salía en blanco)
-
-            } catch (Exception ex) {
-                Notification.show("Error al cerrar la caja: " + ex.getMessage(), 3500, Notification.Position.MIDDLE)
-                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
+                cerrada = cajaService.cerrarCaja(turnoId, usuario, contado, observacion);
+            } catch (RuntimeException ex) {
+                // Si el servidor recalculó otra diferencia, aquí dice qué falta (p. ej. el motivo)
+                error("No se pudo cerrar la caja", ex, null);
+                return;
             }
+
+            BigDecimal dif = cerrada.getDiferencia() != null ? cerrada.getDiferencia() : BigDecimal.ZERO;
+            String detalleDif = dif.signum() == 0 ? "cuadre perfecto"
+                    : (dif.signum() > 0 ? "sobrante RD$ " : "faltante RD$ ") + MONEDA_FORMAT.format(dif.abs());
+
+            Notification.show("Caja cerrada exitosamente (" + detalleDif + ").",
+                    3500, Notification.Position.MIDDLE)
+                    .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+
+            // Ticket del cierre (si falla la impresión, la caja ya quedó cerrada;
+            // se puede reimprimir desde Caja Diaria)
+            try {
+                com.maxsoft.application.util.ImpresionHtmlUtil.imprimir(UI.getCurrent(),
+                        cajaService.generarTicketCierreHtml(cerrada.getId(), false));
+            } catch (Exception exImp) {
+                Notification.show("La caja se cerró, pero no se pudo imprimir el ticket: " + exImp.getMessage()
+                        + ". Puede reimprimirlo desde Caja Diaria.", 5000, Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_WARNING);
+            }
+
+            close();
+            if (this.onCierreExitoso != null) {
+                this.onCierreExitoso.run();
+            }
+            // Se queda en el POS: muestra "Caja cerrada" y el botón "Abrir caja"
+            // (antes iba a la pantalla principal, que salía en blanco)
+    }
+
+    /** Error en un diálogo (un aviso de pocos segundos se pierde); al cerrarlo corre {@code alCerrar}. */
+    private static void error(String titulo, RuntimeException ex, Runnable alCerrar) {
+        com.maxsoft.application.util.ClaseUtil.mostrarAvisoLineas(titulo, "La caja sigue abierta.",
+                java.util.List.of(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()),
+                null, true, alCerrar);
     }
 
     // ============================================================

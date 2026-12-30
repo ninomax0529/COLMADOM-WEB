@@ -557,9 +557,7 @@ public class CajaServiceImpl implements CajaService {
             throw new IllegalStateException("La caja ya se encuentra cerrada.");
         }
         exigirSinDeliveryPendiente(turno);
-        if (montoContado == null || montoContado.signum() < 0) {
-            throw new IllegalArgumentException("Ingrese el efectivo contado en la caja.");
-        }
+        montoContado = CajaService.validarEfectivoContado(montoContado);
 
         ResumenCajaDTO resumen = calcularResumen(turno);
         BigDecimal efectivoEsperado = resumen.getEfectivoEsperado();
