@@ -493,8 +493,17 @@ public interface CajaService {
 
     CajaTurno abrirCaja(BigDecimal montoApertura, String cajero, String observaciones);
 
+    /**
+     * Abre un turno en la caja elegida (activa y sin turno abierto) y deja a
+     * esta computadora cobrando en ella.
+     */
+    CajaTurno abrirCaja(Integer codigoCaja, BigDecimal montoApertura, String cajero, String observaciones);
+
     /** Fondos de apertura de los últimos turnos de la caja de esta computadora (el más reciente primero). */
     List<BigDecimal> fondosRecientes();
+
+    /** Fondos de apertura de los últimos turnos de esa caja (el más reciente primero). */
+    List<BigDecimal> fondosRecientes(Integer codigoCaja);
 
     /** Cuántas veces el fondo de siempre (la mediana de los recientes) se considera inusual. */
     int VECES_FONDO_INUSUAL = 3;

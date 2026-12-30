@@ -33,8 +33,8 @@ public class DialogoAperturaCaja extends Dialog {
         this.onAperturaExitosa = onAperturaExitosa;
 
         addClassName("dc-dialogo");
-        setHeaderTitle("Apertura de Caja" + cajaService.cajaDeEstaTerminal()
-                .map(c -> " · " + c.getNombre()).orElse(""));
+        com.maxsoft.application.modelo.Caja cajaTerminal = cajaService.cajaDeEstaTerminal().orElse(null);
+        setHeaderTitle("Apertura de Caja" + (cajaTerminal != null ? " · " + cajaTerminal.getNombre() : ""));
         setWidth("480px");
         setMaxWidth("96vw");
         setCloseOnEsc(false);
@@ -44,19 +44,47 @@ public class DialogoAperturaCaja extends Dialog {
                 "Efectivo con el que arranca la gaveta hoy, "
                 + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
 
-        BigDecimalField montoInicialField = new BigDecimalField("Monto base / fondo de caja");
         montoInicialField.addClassName("dc-campo-grande");
         montoInicialField.setWidthFull();
-        // Sugerencia: el último fondo de esta caja (sin historia, RD$ 1,500)
-        java.util.List<BigDecimal> recientes = cajaService.fondosRecientes();
-        this.fondoHabitual = CajaService.fondoHabitual(recientes);
-        if (recientes.isEmpty()) {
-            montoInicialField.setValue(new BigDecimal("1500.00"));
-        } else {
-            montoInicialField.setValue(recientes.get(0).setScale(2, java.math.RoundingMode.HALF_UP));
-            montoInicialField.setHelperText("Último fondo de esta caja: RD$ " + String.format("%,.2f", recientes.get(0)));
-        }
         montoInicialField.setPlaceholder("0.00");
+
+        // Con varias cajas se elige cuál abrir (solo las cerradas); con una sola, no se pregunta
+        java.util.List<com.maxsoft.application.modelo.Caja> activas = cajaService.cajasActivas();
+        if (activas.size() > 1) {
+            java.util.Map<Integer, CajaTurno> abiertas = cajaService.turnosAbiertos().stream()
+                    .filter(t -> t.getCaja() != null)
+                    .collect(java.util.stream.Collectors.toMap(t -> t.getCaja().getCodigo(), t -> t, (a, b) -> a));
+            java.util.List<com.maxsoft.application.modelo.Caja> cerradas = activas.stream()
+                    .filter(c -> !abiertas.containsKey(c.getCodigo())).toList();
+
+            cajaCombo = new com.vaadin.flow.component.combobox.ComboBox<>("Caja que va a abrir");
+            cajaCombo.addClassName("dc-combo");
+            cajaCombo.setWidthFull();
+            cajaCombo.setItems(cerradas);
+            cajaCombo.setItemLabelGenerator(com.maxsoft.application.modelo.Caja::getNombre);
+            cajaCombo.setAllowCustomValue(false);
+            cajaCombo.setRequiredIndicatorVisible(true);
+            if (!abiertas.isEmpty()) {
+                // Por qué no salen: ya están abiertas (para usarlas, "Cambiar caja")
+                cajaCombo.setHelperText("Ya abiertas: " + abiertas.values().stream()
+                        .map(t -> t.getCaja().getNombre()
+                                + (t.getCajeroApertura() != null ? " (" + t.getCajeroApertura() + ")" : ""))
+                        .collect(java.util.stream.Collectors.joining(", ")));
+            }
+            cerradas.stream()
+                    .filter(c -> cajaTerminal != null && c.getCodigo().equals(cajaTerminal.getCodigo()))
+                    .findFirst()
+                    .or(() -> cerradas.stream().findFirst())
+                    .ifPresent(cajaCombo::setValue);
+            cajaCombo.addValueChangeListener(e -> {
+                setHeaderTitle("Apertura de Caja" + (e.getValue() != null ? " · " + e.getValue().getNombre() : ""));
+                sugerirFondo(cajaService, e.getValue() != null ? e.getValue().getCodigo() : null);
+            });
+            setHeaderTitle("Apertura de Caja" + (cajaCombo.getValue() != null ? " · " + cajaCombo.getValue().getNombre() : ""));
+        }
+        sugerirFondo(cajaService, cajaCombo != null
+                ? (cajaCombo.getValue() != null ? cajaCombo.getValue().getCodigo() : null)
+                : (cajaTerminal != null ? cajaTerminal.getCodigo() : null));
         montoInicialField.setPrefixComponent(new com.vaadin.flow.component.html.Span("RD$"));
 
         // Montos rápidos: un clic pone el fondo más usado
@@ -76,8 +104,11 @@ public class DialogoAperturaCaja extends Dialog {
         observacionField.setPlaceholder("Opcional, p. ej. fondo con monedas de más");
         observacionField.setClearButtonVisible(true);
 
-        com.vaadin.flow.component.html.Div cuerpo = new com.vaadin.flow.component.html.Div(banda, montoInicialField, rapidos,
-                observacionField);
+        com.vaadin.flow.component.html.Div cuerpo = new com.vaadin.flow.component.html.Div(banda);
+        if (cajaCombo != null) {
+            cuerpo.add(cajaCombo);
+        }
+        cuerpo.add(montoInicialField, rapidos, observacionField);
         cuerpo.addClassName("dc-cuerpo");
         add(cuerpo);
 
@@ -105,6 +136,12 @@ public class DialogoAperturaCaja extends Dialog {
 
             if (confirmando) {
                 return; // ya hay una confirmación abierta (p. ej. Enter repetido)
+            }
+            if (cajaCombo != null && cajaCombo.getValue() == null) {
+                error("Elija la caja", new IllegalArgumentException(cajaCombo.getListDataView().getItemCount() == 0
+                        ? "Todas las cajas ya están abiertas: use «Cambiar caja» para cobrar en una de ellas."
+                        : "Elija qué caja va a abrir."), cajaCombo::focus);
+                return;
             }
             BigDecimal fondo;
             try {
@@ -138,6 +175,25 @@ public class DialogoAperturaCaja extends Dialog {
     private boolean confirmando;
 
     private static final int MAX_OBSERVACION = 200;
+
+    private final BigDecimalField montoInicialField = new BigDecimalField("Monto base / fondo de caja");
+
+    /** Qué caja abrir (solo con varias cajas activas; si no, null). */
+    private com.vaadin.flow.component.combobox.ComboBox<com.maxsoft.application.modelo.Caja> cajaCombo;
+
+    /** Sugiere el último fondo de esa caja (sin historia, RD$ 1,500) y toma su fondo habitual. */
+    private void sugerirFondo(CajaService cajaService, Integer codigoCaja) {
+        java.util.List<BigDecimal> recientes = codigoCaja != null ? cajaService.fondosRecientes(codigoCaja)
+                : java.util.List.of();
+        this.fondoHabitual = CajaService.fondoHabitual(recientes);
+        if (recientes.isEmpty()) {
+            montoInicialField.setValue(new BigDecimal("1500.00"));
+            montoInicialField.setHelperText(null);
+        } else {
+            montoInicialField.setValue(recientes.get(0).setScale(2, java.math.RoundingMode.HALF_UP));
+            montoInicialField.setHelperText("Último fondo de esta caja: RD$ " + String.format("%,.2f", recientes.get(0)));
+        }
+    }
 
     /** Nota opcional del cajero sobre la apertura. */
     private final com.vaadin.flow.component.textfield.TextField observacionField =
@@ -203,8 +259,9 @@ public class DialogoAperturaCaja extends Dialog {
     }
 
     private void abrir(BigDecimal fondo, String observacion) {
-        // Mientras se confirmaba, otra pantalla pudo abrir la caja
-        Optional<CajaTurno> cajaActiva = this.cajaService.obtenerCajaAbierta();
+        // Mientras se confirmaba, otra pantalla pudo abrir la caja (con caja elegida
+        // en el selector lo revisa el servidor: "ya tiene un turno abierto")
+        Optional<CajaTurno> cajaActiva = cajaCombo == null ? this.cajaService.obtenerCajaAbierta() : Optional.empty();
         if (cajaActiva.isPresent()) {
             Notification.show("Ya existe un turno de caja abierto", 3000, Notification.Position.MIDDLE)
                     .addThemeVariants(NotificationVariant.LUMO_WARNING);
@@ -217,7 +274,9 @@ public class DialogoAperturaCaja extends Dialog {
         // Solo la observación que escribió el cajero (antes se guardaba siempre "Apertura con monto mayor")
         CajaTurno cajaTurno;
         try {
-            cajaTurno = this.cajaService.abrirCaja(fondo, usuario, observacion);
+            cajaTurno = cajaCombo != null
+                    ? this.cajaService.abrirCaja(cajaCombo.getValue().getCodigo(), fondo, usuario, observacion)
+                    : this.cajaService.abrirCaja(fondo, usuario, observacion);
         } catch (RuntimeException ex) {
             error("No se pudo abrir la caja", ex, null);
             return;

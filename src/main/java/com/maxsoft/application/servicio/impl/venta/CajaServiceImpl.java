@@ -274,10 +274,30 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional
     public CajaTurno abrirCaja(BigDecimal montoApertura, String cajero, String observaciones) {
-        montoApertura = CajaService.validarFondoApertura(montoApertura);
-        observaciones = observaciones != null && !observaciones.isBlank() ? observaciones.trim() : null;
         Caja caja = cajaDeEstaTerminal().orElseThrow(() -> new IllegalStateException(
                 "Elija primero en qué caja cobra esta computadora."));
+        return abrirEn(caja.getCodigo(), montoApertura, cajero, observaciones);
+    }
+
+    @Override
+    @Transactional
+    public CajaTurno abrirCaja(Integer codigoCaja, BigDecimal montoApertura, String cajero, String observaciones) {
+        if (codigoCaja == null) {
+            throw new IllegalArgumentException("Elija la caja que va a abrir.");
+        }
+        CajaTurno turno = abrirEn(codigoCaja, montoApertura, cajero, observaciones);
+        // Esta computadora cobra desde ahora en la caja que abrió
+        cajaTerminal.fijar(codigoCaja);
+        return turno;
+    }
+
+    /** Abre el turno en esa caja, bloqueándola para que dos aperturas a la vez no la abran dos veces. */
+    private CajaTurno abrirEn(Integer codigoCaja, BigDecimal montoApertura, String cajero, String observaciones) {
+        montoApertura = CajaService.validarFondoApertura(montoApertura);
+        observaciones = observaciones != null && !observaciones.isBlank() ? observaciones.trim() : null;
+        Caja caja = cajaRepo.findParaAbrir(codigoCaja)
+                .filter(c -> Boolean.TRUE.equals(c.getActiva()))
+                .orElseThrow(() -> new IllegalArgumentException("La caja no existe o está desactivada."));
         if (cajaTurnoRepo.findFirstByCajaAndEstado(caja, ABIERTA).isPresent()) {
             throw new IllegalStateException(caja.getNombre() + " ya tiene un turno abierto.");
         }
@@ -299,7 +319,15 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     public List<BigDecimal> fondosRecientes() {
-        return cajaDeEstaTerminal()
+        return cajaDeEstaTerminal().map(c -> fondosRecientes(c.getCodigo())).orElse(List.of());
+    }
+
+    @Override
+    public List<BigDecimal> fondosRecientes(Integer codigoCaja) {
+        if (codigoCaja == null) {
+            return List.of();
+        }
+        return cajaRepo.findById(codigoCaja)
                 .map(c -> cajaTurnoRepo.findTop10ByCajaOrderByIdDesc(c).stream()
                         .map(CajaTurno::getMontoApertura).filter(java.util.Objects::nonNull).toList())
                 .orElse(List.of());
