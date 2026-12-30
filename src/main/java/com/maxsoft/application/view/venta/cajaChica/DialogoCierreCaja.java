@@ -192,10 +192,55 @@ public class DialogoCierreCaja extends Dialog {
         };
         efectivoRealField.addValueChangeListener(e -> actualizarDiferencia.run());
 
-        Div conteo = new Div(efectivoRealField, panelDif);
-        conteo.addClassName("dc-conteo");
+        // ---------- Conteo por billetes y monedas (opcional) ----------
+        // El total del desglose llena el efectivo contado
+        Div desglose = new Div(
+                grupoDesglose("Billetes", CajaService.BILLETES, cantidades),
+                grupoDesglose("Monedas", CajaService.MONEDAS, cantidades));
+        desglose.addClassName("dc-desglose");
+        desglose.setVisible(false);
 
-        Div cuerpo = new Div(cabecera, columnas, conteo, observacionField);
+        Runnable sumarDesglose = () -> {
+            cantidades.forEach((den, campo) -> {
+                Integer c = campo.getValue();
+                boolean valida = c != null && c >= 0 && c <= CajaService.MAX_CANTIDAD_DENOMINACION;
+                campo.getElement().getParent().getChild(2).setText(c == null ? formatear(BigDecimal.ZERO)
+                        : valida ? formatear(BigDecimal.valueOf((long) den * c)) : "—");
+                campo.getParent().ifPresent(celda -> ((Div) celda).setClassName("dc-den-cero", c == null || c == 0));
+            });
+            try {
+                efectivoRealField.setValue(CajaService.totalDesglose(conteoDesglose()));
+            } catch (IllegalArgumentException ex) {
+                efectivoRealField.setValue(null); // una cantidad inválida: sin total hasta corregirla
+            }
+        };
+        java.util.List<com.vaadin.flow.component.textfield.IntegerField> orden = new java.util.ArrayList<>(cantidades.values());
+        for (int i = 0; i < orden.size(); i++) {
+            com.vaadin.flow.component.textfield.IntegerField campo = orden.get(i);
+            campo.addValueChangeListener(e -> sumarDesglose.run());
+            // Enter pasa a la siguiente cantidad (la última, a la observación) en vez de cerrar
+            com.vaadin.flow.component.Focusable<?> siguiente = i + 1 < orden.size() ? orden.get(i + 1) : observacionField;
+            com.vaadin.flow.component.Shortcuts.addShortcutListener(campo, siguiente::focus, Key.ENTER).listenOn(campo);
+        }
+
+        porBilletes.addClassName("dc-por-billetes");
+        porBilletes.addValueChangeListener(e -> {
+            boolean activo = Boolean.TRUE.equals(e.getValue());
+            desglose.setVisible(activo);
+            efectivoRealField.setReadOnly(activo);
+            efectivoRealField.setHelperText(activo ? "Suma del conteo por billetes y monedas" : null);
+            if (activo) {
+                sumarDesglose.run();
+                orden.get(0).focus();
+            } else {
+                efectivoRealField.focus();
+            }
+        });
+
+        Div panelConteo = new Div(efectivoRealField, panelDif);
+        panelConteo.addClassName("dc-conteo");
+
+        Div cuerpo = new Div(cabecera, columnas, porBilletes, desglose, panelConteo, observacionField);
         cuerpo.addClassName("dc-cuerpo");
         add(cuerpo);
 
@@ -213,10 +258,13 @@ public class DialogoCierreCaja extends Dialog {
                 return; // ya hay una confirmación abierta (p. ej. Enter repetido)
             }
             BigDecimal contado;
+            java.util.Map<Integer, Integer> conteo = porBilletes.getValue() ? conteoDesglose() : null;
             try {
-                contado = CajaService.validarEfectivoContado(efectivoRealField.getValue());
+                contado = conteo != null ? CajaService.totalDesglose(conteo)
+                        : CajaService.validarEfectivoContado(efectivoRealField.getValue());
             } catch (IllegalArgumentException ex) {
-                error("Revise el efectivo contado", ex, efectivoRealField::focus);
+                error(conteo != null ? "Revise el conteo por billetes" : "Revise el efectivo contado", ex,
+                        conteo != null ? orden.get(0)::focus : efectivoRealField::focus);
                 return;
             }
 
@@ -251,8 +299,8 @@ public class DialogoCierreCaja extends Dialog {
                 return;
             }
             BigDecimal contadoFinal = contado;
-            confirmarCierre(turno, efectivoEsperado, contadoFinal, observacion,
-                    () -> ejecutarCierre(cajaService, turnoId, usuario, contadoFinal, observacion));
+            confirmarCierre(turno, efectivoEsperado, contadoFinal, observacion, conteo,
+                    () -> ejecutarCierre(cajaService, turnoId, usuario, contadoFinal, observacion, conteo));
         });
 
         getFooter().add(cancelBtn, processBtn);
@@ -303,9 +351,67 @@ public class DialogoCierreCaja extends Dialog {
     /** true mientras se muestra la pregunta "¿Está seguro?". */
     private boolean confirmando;
 
+    /** Contar el efectivo por billetes y monedas en vez de escribir el total. */
+    private final com.vaadin.flow.component.checkbox.Checkbox porBilletes =
+            new com.vaadin.flow.component.checkbox.Checkbox("Contar por billetes y monedas");
+
+    /** Cantidad de cada billete y moneda (de mayor a menor, billetes primero). */
+    private final java.util.Map<Integer, com.vaadin.flow.component.textfield.IntegerField> cantidades =
+            new java.util.LinkedHashMap<>();
+
+    /** El conteo escrito (denominación → cantidad), sin las vacías. */
+    private java.util.Map<Integer, Integer> conteoDesglose() {
+        java.util.Map<Integer, Integer> conteo = new java.util.LinkedHashMap<>();
+        cantidades.forEach((den, campo) -> {
+            if (campo.getValue() != null) {
+                conteo.put(den, campo.getValue());
+            }
+        });
+        return conteo;
+    }
+
+    /** Un grupo (billetes o monedas): por cada valor, su cantidad y su subtotal. */
+    private static Div grupoDesglose(String titulo, java.util.List<Integer> valores,
+            java.util.Map<Integer, com.vaadin.flow.component.textfield.IntegerField> cantidades) {
+        Span t = new Span(titulo);
+        t.addClassName("dc-desglose-titulo");
+        Div celdas = new Div();
+        celdas.addClassName("dc-desglose-celdas");
+        celdas.getStyle().set("grid-template-columns", "repeat(" + valores.size() + ", minmax(0, 1fr))");
+        for (Integer v : valores) {
+            Span den = new Span("RD$ " + String.format("%,d", v));
+            den.addClassName("dc-den-valor");
+            com.vaadin.flow.component.textfield.IntegerField cant = new com.vaadin.flow.component.textfield.IntegerField();
+            cant.setPlaceholder("0");
+            cant.setMin(0);
+            cant.setMax(CajaService.MAX_CANTIDAD_DENOMINACION);
+            cant.setValueChangeMode(ValueChangeMode.EAGER);
+            cant.setWidthFull();
+            cant.addClassName("dc-den-cantidad");
+            cant.setAriaLabel("Cantidad de RD$ " + v);
+            Span sub = new Span(formatear(BigDecimal.ZERO));
+            sub.addClassName("dc-den-subtotal");
+            Div celda = new Div(den, cant, sub);
+            celda.addClassNames("dc-den", "dc-den-cero");
+            celdas.add(celda);
+            cantidades.put(v, cant);
+        }
+        Div g = new Div(t, celdas);
+        g.addClassName("dc-desglose-grupo");
+        return g;
+    }
+
+    /** "1 × 2,000 · 3 × 500 · 4 × 25" (solo las denominaciones contadas). */
+    private static String resumenDesglose(java.util.Map<Integer, Integer> conteo) {
+        return conteo.entrySet().stream()
+                .filter(e -> e.getValue() != null && e.getValue() > 0)
+                .map(e -> e.getValue() + " × " + String.format("%,d", e.getKey()))
+                .collect(java.util.stream.Collectors.joining(" · "));
+    }
+
     /** Pregunta antes de cerrar, mostrando esperado, contado y diferencia. */
     private void confirmarCierre(CajaTurno turno, BigDecimal esperado, BigDecimal contado, String observacion,
-            Runnable alConfirmar) {
+            java.util.Map<Integer, Integer> conteo, Runnable alConfirmar) {
         confirmando = true;
         BigDecimal dif = contado.subtract(esperado);
         String textoDif = dif.signum() == 0 ? "Cuadre perfecto"
@@ -316,8 +422,14 @@ public class DialogoCierreCaja extends Dialog {
                 lineaConfirmacion("Efectivo contado", formatear(contado), null),
                 lineaConfirmacion("Diferencia", textoDif,
                         dif.signum() < 0 ? "dc-dif-faltante" : dif.signum() > 0 ? "dc-dif-sobrante" : "dc-dif-cuadre"));
+        if (conteo != null) {
+            String detalle = resumenDesglose(conteo);
+            Span desglose = new Span("Conteo: " + (detalle.isEmpty() ? "sin billetes ni monedas" : detalle));
+            desglose.addClassName("dc-confirma-desglose");
+            resumen.add(desglose);
+        }
         if (observacion != null) {
-            Span motivo = new Span("Motivo: " + observacion);
+            Span motivo = new Span((dif.signum() == 0 ? "Observación: " : "Motivo: ") + observacion);
             motivo.addClassName("dc-confirma-motivo");
             resumen.add(motivo);
         }
@@ -358,11 +470,13 @@ public class DialogoCierreCaja extends Dialog {
     }
 
     private void ejecutarCierre(CajaService cajaService, Integer turnoId, String usuario, BigDecimal contado,
-            String observacion) {
+            String observacion, java.util.Map<Integer, Integer> conteo) {
             // El servicio recalcula el esperado con los movimientos al momento del cierre
             CajaTurno cerrada;
             try {
-                cerrada = cajaService.cerrarCaja(turnoId, usuario, contado, observacion);
+                cerrada = conteo != null
+                        ? cajaService.cerrarCajaConDesglose(turnoId, usuario, conteo, observacion)
+                        : cajaService.cerrarCaja(turnoId, usuario, contado, observacion);
             } catch (RuntimeException ex) {
                 // Si el servidor recalculó otra diferencia, aquí dice qué falta (p. ej. el motivo)
                 error("No se pudo cerrar la caja", ex, null);

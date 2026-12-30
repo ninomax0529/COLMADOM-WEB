@@ -294,6 +294,66 @@ vaadin-dialog-overlay.dc-dialogo::part(footer) {
 .dc-dif-sobrante { background: #fff9e3; border-color: var(--dc-dorado); color: #7a5d00; }
 .dc-dif-faltante { background: var(--dc-rojo-claro); border-color: var(--dc-rojo); color: var(--dc-rojo); }
 
+/* ---------- Conteo por billetes y monedas ---------- */
+.dc-por-billetes { font-weight: 700; color: var(--dc-verde-oscuro); }
+.dc-desglose {
+    display: grid;
+    grid-template-columns: 7fr 4fr;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid var(--dc-menta);
+}
+.dc-desglose-titulo {
+    display: block;
+    font-weight: 800;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--dc-verde);
+    margin-bottom: 4px;
+}
+.dc-desglose-celdas { display: grid; gap: 6px; }
+.dc-den {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 10px;
+    background: var(--dc-verde-claro);
+    border: 1px solid var(--dc-menta);
+    text-align: center;
+    min-width: 0;
+}
+.dc-den-valor { font-weight: 800; color: var(--dc-verde-oscuro); font-size: 0.95rem; white-space: nowrap; }
+.dc-den-cantidad { padding: 0; }
+.dc-den-cantidad > input { text-align: center; font-weight: 700; font-size: 1.1rem; }
+.dc-den-subtotal {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--dc-verde-oscuro);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.dc-den.dc-den-cero { background: #f6f8f7; border-color: #e3ece6; }
+.dc-den.dc-den-cero .dc-den-subtotal { opacity: 0.5; }
+.dc-confirma-desglose {
+    display: block;
+    padding: 6px 12px;
+    font-size: 0.95rem;
+    color: var(--dc-verde-oscuro);
+}
+@media (max-width: 1000px) {
+    .dc-desglose { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+    .dc-desglose-celdas { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)) !important; }
+}
+
 /* ---------- Motivo del sobrante / faltante ---------- */
 .dc-observacion::part(label) {
     font-size: 1.05rem;
