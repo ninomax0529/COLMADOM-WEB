@@ -6,7 +6,6 @@ package com.maxsoft.application.servicio.interfaces.venta;
 
 import com.maxsoft.application.dto.ResumenCajaDTO;
 import com.maxsoft.application.modelo.CajaTurno;
-import com.maxsoft.application.modelo.DesgloseCaja;
 import com.maxsoft.application.modelo.MovimientosCaja;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -534,9 +533,56 @@ public interface CajaService {
 
     MovimientosCaja registrarMovimiento(Integer cajaTurnoId, String tipo, BigDecimal monto, String descripcion, String usuario);
 
-    CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, List<DesgloseCaja> desglosesEntrada,
-            BigDecimal ventasEfectivoColmado, BigDecimal ventasTarjeta, BigDecimal ventasFiado);
-    
+    /**
+     * Cierra el turno contando el efectivo por billetes y monedas: el contado
+     * es la suma del desglose (denominación → cantidad) y se guarda una fila
+     * por denominación contada. Por lo demás, igual que
+     * {@link #cerrarCaja(Integer, String, BigDecimal, String)}.
+     */
+    CajaTurno cerrarCajaConDesglose(Integer cajaTurnoId, String cajeroCierre,
+            java.util.Map<Integer, Integer> conteo, String observacion);
+
+    /** Billetes dominicanos, de mayor a menor. */
+    List<Integer> BILLETES = List.of(2000, 1000, 500, 200, 100, 50, 20);
+
+    /** Monedas dominicanas, de mayor a menor. */
+    List<Integer> MONEDAS = List.of(25, 10, 5, 1);
+
+    /** Tope de unidades de una denominación (evita un error de tecleo enorme). */
+    int MAX_CANTIDAD_DENOMINACION = 100_000;
+
+    /** Si la denominación es un billete o moneda dominicana. */
+    static boolean esDenominacion(Integer valor) {
+        return valor != null && (BILLETES.contains(valor) || MONEDAS.contains(valor));
+    }
+
+    /**
+     * Valida el desglose (solo denominaciones dominicanas y cantidades de 0 a
+     * {@link #MAX_CANTIDAD_DENOMINACION}; sin cantidad cuenta como 0) y
+     * devuelve el total con 2 decimales.
+     */
+    static BigDecimal totalDesglose(java.util.Map<Integer, Integer> conteo) {
+        if (conteo == null) {
+            throw new IllegalArgumentException("Falta el conteo por billetes y monedas.");
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (java.util.Map.Entry<Integer, Integer> e : conteo.entrySet()) {
+            if (!esDenominacion(e.getKey())) {
+                throw new IllegalArgumentException("RD$ " + e.getKey() + " no es un billete ni una moneda dominicana.");
+            }
+            int cantidad = e.getValue() != null ? e.getValue() : 0;
+            if (cantidad < 0) {
+                throw new IllegalArgumentException("La cantidad de RD$ " + e.getKey() + " no puede ser negativa.");
+            }
+            if (cantidad > MAX_CANTIDAD_DENOMINACION) {
+                throw new IllegalArgumentException("La cantidad de RD$ " + e.getKey() + " (" + cantidad
+                        + ") es demasiado grande: revise el conteo.");
+            }
+            total = total.add(BigDecimal.valueOf((long) e.getKey() * cantidad));
+        }
+        return validarEfectivoContado(total);
+    }
+
       CajaTurno cerrarCaja(CajaTurno caja);
 
 

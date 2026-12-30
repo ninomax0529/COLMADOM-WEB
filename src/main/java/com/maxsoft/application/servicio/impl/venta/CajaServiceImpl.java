@@ -329,57 +329,6 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     @Transactional
-    public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, List<DesgloseCaja> desglosesEntrada,
-            BigDecimal ventasEfectivoColmado, BigDecimal ventasTarjeta, BigDecimal ventasFiado) {
-        permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
-
-        CajaTurno cajaTurnoDb = cajaTurnoRepo.findById(cajaTurnoId)
-                .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
-
-        if (!esAbierto(cajaTurnoDb)) {
-            throw new IllegalStateException("La caja ya se encuentra cerrada.");
-        }
-        exigirSinDeliveryPendiente(cajaTurnoDb);
-
-        BigDecimal montoCierreReal = BigDecimal.ZERO;
-        for (DesgloseCaja d : desglosesEntrada) {
-            d.setCajaTurno(cajaTurnoDb);
-            BigDecimal subtotal = d.getDenominacion().multiply(BigDecimal.valueOf(d.getCantidad()));
-            d.setSubtotal(subtotal);
-            montoCierreReal = montoCierreReal.add(subtotal);
-        }
-
-        // El efectivo esperado sale de los movimientos reales del turno; los
-        // parámetros ventasEfectivoColmado/ventasTarjeta se ignoran para no
-        // contar dos veces las ventas que ya están registradas como movimientos.
-        ResumenCajaDTO resumen = calcularResumen(cajaTurnoDb);
-        BigDecimal efectivoEsperado = resumen.getEfectivoEsperado();
-        ventasTarjeta = resumen.getVentasTarjeta();
-
-        BigDecimal diferencia = montoCierreReal.subtract(efectivoEsperado);
-
-        cajaTurnoDb.setFechaCierre(LocalDateTime.now());
-        cajaTurnoDb.setMontoCierreReal(montoCierreReal);
-        cajaTurnoDb.setVentasEfectivoEsperadas(efectivoEsperado);
-        cajaTurnoDb.setVentasTarjeta(ventasTarjeta);
-        cajaTurnoDb.setVentasTransferencia(resumen.getVentasTransferencia());
-        cajaTurnoDb.setCobrosCheque(resumen.getCobrosCheque());
-        cajaTurnoDb.setVentasFiado(ventasFiado);
-        cajaTurnoDb.setDiferencia(diferencia);
-        cajaTurnoDb.setCajeroCierre(cajeroCierre);
-        cajaTurnoDb.setEstado("CERRADA");
-
-        CajaTurno cajaGuardada = cajaTurnoRepo.save(cajaTurnoDb);
-
-        for (DesgloseCaja d : desglosesEntrada) {
-            desgloseCajaRepository.save(d);
-        }
-
-        return cajaGuardada;
-    }
-
-    @Override
-    @Transactional
     public MovimientosCaja registrarMovimientoPos(Integer cajaTurnoId, String tipoPos, BigDecimal monto, String descripcion, String usuario) {
         
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
@@ -549,6 +498,21 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado, String observacion) {
+        return cerrar(cajaTurnoId, cajeroCierre, montoContado, observacion, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CajaTurno cerrarCajaConDesglose(Integer cajaTurnoId, String cajeroCierre,
+            java.util.Map<Integer, Integer> conteo, String observacion) {
+        // El contado es la suma del desglose (valida denominaciones y cantidades)
+        BigDecimal total = CajaService.totalDesglose(conteo);
+        return cerrar(cajaTurnoId, cajeroCierre, total, observacion, conteo);
+    }
+
+    /** Cierre del turno; con {@code conteo} guarda además el desglose por billetes y monedas. */
+    private CajaTurno cerrar(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado, String observacion,
+            java.util.Map<Integer, Integer> conteo) {
         permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
         // Bloqueado: si otra pantalla está cerrando este mismo turno, espera y lo ve cerrado
         CajaTurno turno = cajaTurnoRepo.findParaCerrar(cajaTurnoId.longValue())
@@ -577,7 +541,24 @@ public class CajaServiceImpl implements CajaService {
         turno.setCajeroCierre(cajeroCierre != null && !cajeroCierre.isBlank() ? cajeroCierre : "SISTEMA");
         turno.setEstado("CERRADA");
 
-        return cajaTurnoRepo.save(turno);
+        CajaTurno cerrado = cajaTurnoRepo.save(turno);
+        if (conteo != null) {
+            // Una fila por denominación contada, de mayor a menor
+            java.util.stream.Stream.concat(CajaService.BILLETES.stream(), CajaService.MONEDAS.stream())
+                    .sorted(java.util.Comparator.reverseOrder())
+                    .forEach(den -> {
+                        Integer c = conteo.get(den);
+                        int cantidad = c != null ? c : 0;
+                        if (cantidad > 0) {
+                            BigDecimal valor = BigDecimal.valueOf(den).setScale(2);
+                            DesgloseCaja fila = new DesgloseCaja(null, valor, cantidad,
+                                    valor.multiply(BigDecimal.valueOf(cantidad)));
+                            fila.setCajaTurno(cerrado);
+                            desgloseCajaRepository.save(fila);
+                        }
+                    });
+        }
+        return cerrado;
     }
 
     /**
