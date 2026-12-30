@@ -550,11 +550,13 @@ public class CajaServiceImpl implements CajaService {
     @Transactional(rollbackFor = Exception.class)
     public CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, BigDecimal montoContado, String observacion) {
         permisos.exigir(com.maxsoft.application.enums.OperacionSupervisor.CIERRE_CAJA);
-        CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
+        // Bloqueado: si otra pantalla está cerrando este mismo turno, espera y lo ve cerrado
+        CajaTurno turno = cajaTurnoRepo.findParaCerrar(cajaTurnoId.longValue())
                 .orElseThrow(() -> new IllegalArgumentException("Turno de caja no encontrado."));
 
         if (!esAbierto(turno)) {
-            throw new IllegalStateException("La caja ya se encuentra cerrada.");
+            throw new IllegalStateException("La caja ya se encuentra cerrada"
+                    + (turno.getCajeroCierre() != null ? " (la cerró " + turno.getCajeroCierre() + ")" : "") + ".");
         }
         exigirSinDeliveryPendiente(turno);
         montoContado = CajaService.validarEfectivoContado(montoContado);

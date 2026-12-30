@@ -65,7 +65,10 @@ public class DialogoCierreCaja extends Dialog {
         Div banda = DialogoCajaEstilo.banda(VaadinIcon.LOCK,
                 (turno.getCaja() != null ? "Cerrando " + turno.getCaja().getEtiqueta() + " · " : "") + "Turno #" + turno.getId(),
                 "Abierto: " + (turno.getFechaApertura() != null ? turno.getFechaApertura().format(F_FECHA) : "")
-                + (turno.getCajeroApertura() != null ? "  ·  Cajero: " + turno.getCajeroApertura() : ""));
+                + (turno.getCajeroApertura() != null ? "  ·  Cajero: " + turno.getCajeroApertura() : "")
+                // La nota que dejó el cajero al abrir (p. ej. fondo con monedas de más)
+                + java.util.Optional.ofNullable(CajaService.observacionApertura(turno))
+                        .map(o -> "  ·  Nota de apertura: " + o).orElse(""));
 
         // Turno y efectivo esperado lado a lado; entradas, salidas y referencias
         // en tres columnas: todo cabe en la ventana sin barra de desplazamiento
@@ -142,7 +145,8 @@ public class DialogoCierreCaja extends Dialog {
         Div panelDif = new Div(icDif, new Div(lblDif, notaDif), valDif);
         panelDif.addClassName("dc-diferencia");
 
-        // Motivo de la diferencia: aparece y es obligatorio si hay sobrante o faltante
+        // Observación: aparece al escribir el conteo; obligatoria (el motivo) si hay
+        // sobrante o faltante, opcional si cuadra
         TextField observacionField = new TextField();
         observacionField.addClassName("dc-observacion");
         observacionField.setWidthFull();
@@ -165,12 +169,13 @@ public class DialogoCierreCaja extends Dialog {
                 return;
             }
             BigDecimal diferencia = contado.subtract(efectivoEsperado);
-            observacionField.setVisible(diferencia.signum() != 0);
+            observacionField.setVisible(true);
             observacionField.setRequiredIndicatorVisible(diferencia.signum() != 0);
             if (diferencia.signum() == 0) {
                 valDif.setText("RD$ 0.00");
                 notaDif.setText("¡Cuadre perfecto!");
                 panelDif.addClassName("dc-dif-cuadre");
+                observacionField.setLabel("Observación (opcional)");
             } else if (diferencia.signum() > 0) {
                 valDif.setText("+RD$ " + MONEDA_FORMAT.format(diferencia));
                 notaDif.setText("Sobrante: hay más efectivo del esperado");

@@ -18,6 +18,14 @@ public interface CajaTurnoRepo extends JpaRepository<CajaTurno, Integer> {
     /** Todos los turnos en ese estado (uno por caja abierta). */
     java.util.List<CajaTurno> findByEstadoOrderByIdAsc(String estado);
 
+    /**
+     * El turno bloqueado hasta terminar la transacción: dos cierres a la vez
+     * del mismo turno esperan uno al otro (el segundo lo ve ya cerrado).
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select t from CajaTurno t where t.id = :id")
+    Optional<CajaTurno> findParaCerrar(@org.springframework.data.repository.query.Param("id") Long id);
+
     /** Los últimos 10 turnos de una caja, del más reciente al más antiguo. */
     java.util.List<CajaTurno> findTop10ByCajaOrderByIdDesc(com.maxsoft.application.modelo.Caja caja);
 

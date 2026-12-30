@@ -143,7 +143,9 @@ final class TicketCierreCaja {
         }
         h.append("</table></div>");
         if (cerrada && t.getObservacionCierre() != null && !t.getObservacionCierre().isBlank()) {
-            h.append("<div>Motivo: <span class='b'>").append(esc(t.getObservacionCierre())).append("</span></div>");
+            // Con diferencia es el motivo; si cuadró, es una nota opcional
+            boolean cuadro = t.getDiferencia() == null || t.getDiferencia().signum() == 0;
+            h.append("<div>").append(cuadro ? "Observación" : "Motivo").append(": <span class='b'>").append(esc(t.getObservacionCierre())).append("</span></div>");
         }
 
         // ---- No es efectivo ----
