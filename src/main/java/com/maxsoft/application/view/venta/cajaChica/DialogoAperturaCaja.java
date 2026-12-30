@@ -47,7 +47,15 @@ public class DialogoAperturaCaja extends Dialog {
         BigDecimalField montoInicialField = new BigDecimalField("Monto base / fondo de caja");
         montoInicialField.addClassName("dc-campo-grande");
         montoInicialField.setWidthFull();
-        montoInicialField.setValue(new BigDecimal("1500.00"));
+        // Sugerencia: el último fondo de esta caja (sin historia, RD$ 1,500)
+        java.util.List<BigDecimal> recientes = cajaService.fondosRecientes();
+        this.fondoHabitual = CajaService.fondoHabitual(recientes);
+        if (recientes.isEmpty()) {
+            montoInicialField.setValue(new BigDecimal("1500.00"));
+        } else {
+            montoInicialField.setValue(recientes.get(0).setScale(2, java.math.RoundingMode.HALF_UP));
+            montoInicialField.setHelperText("Último fondo de esta caja: RD$ " + String.format("%,.2f", recientes.get(0)));
+        }
         montoInicialField.setPlaceholder("0.00");
         montoInicialField.setPrefixComponent(new com.vaadin.flow.component.html.Span("RD$"));
 
@@ -63,7 +71,13 @@ public class DialogoAperturaCaja extends Dialog {
             rapidos.add(b);
         }
 
-        com.vaadin.flow.component.html.Div cuerpo = new com.vaadin.flow.component.html.Div(banda, montoInicialField, rapidos);
+        observacionField.setWidthFull();
+        observacionField.setMaxLength(MAX_OBSERVACION);
+        observacionField.setPlaceholder("Opcional, p. ej. fondo con monedas de más");
+        observacionField.setClearButtonVisible(true);
+
+        com.vaadin.flow.component.html.Div cuerpo = new com.vaadin.flow.component.html.Div(banda, montoInicialField, rapidos,
+                observacionField);
         cuerpo.addClassName("dc-cuerpo");
         add(cuerpo);
 
@@ -123,6 +137,15 @@ public class DialogoAperturaCaja extends Dialog {
     /** true mientras se muestra la pregunta "¿Está seguro?". */
     private boolean confirmando;
 
+    private static final int MAX_OBSERVACION = 200;
+
+    /** Nota opcional del cajero sobre la apertura. */
+    private final com.vaadin.flow.component.textfield.TextField observacionField =
+            new com.vaadin.flow.component.textfield.TextField("Observación");
+
+    /** El fondo de siempre en esta caja (mediana de los últimos turnos); null sin historia. */
+    private BigDecimal fondoHabitual;
+
     /** Pregunta antes de abrir, mostrando el fondo con que arranca la gaveta. */
     private void confirmarApertura(BigDecimal fondo) {
         confirmando = true;
@@ -135,11 +158,32 @@ public class DialogoAperturaCaja extends Dialog {
         linea.addClassNames("dc-confirma-linea", "dc-dif-cuadre");
         com.vaadin.flow.component.html.Div resumen = new com.vaadin.flow.component.html.Div(linea);
         resumen.addClassName("dc-confirma-resumen");
+        String observacion = observacionField.getValue() != null && !observacionField.getValue().isBlank()
+                ? observacionField.getValue().trim() : null;
+        if (observacion != null) {
+            com.vaadin.flow.component.html.Div lineaObs = new com.vaadin.flow.component.html.Div(
+                    new com.vaadin.flow.component.html.Span("Observación"),
+                    new com.vaadin.flow.component.html.Span(observacion));
+            lineaObs.addClassName("dc-confirma-linea");
+            resumen.add(lineaObs);
+        }
+        com.vaadin.flow.component.html.Div cuerpo = new com.vaadin.flow.component.html.Div(resumen);
+        cuerpo.addClassName("dc-confirma");
+
+        // Un fondo muy por encima del de siempre suele ser un cero de más
+        boolean inusual = CajaService.fondoInusual(fondo, fondoHabitual);
+        if (inusual) {
+            com.vaadin.flow.component.html.Span alerta = new com.vaadin.flow.component.html.Span(
+                    "⚠ Este fondo es más de " + CajaService.VECES_FONDO_INUSUAL + " veces el de siempre en esta caja (RD$ "
+                    + String.format("%,.2f", fondoHabitual) + "). Revise que no tenga un cero de más.");
+            alerta.addClassName("dc-confirma-aviso");
+            alerta.getStyle().set("color", "var(--lumo-error-text-color)").set("font-weight", "600");
+            cuerpo.add(alerta);
+        }
         com.vaadin.flow.component.html.Span aviso = new com.vaadin.flow.component.html.Span(
                 "Cuente el efectivo de la gaveta: este monto será la base para el cuadre al cerrar.");
         aviso.addClassName("dc-confirma-aviso");
-        com.vaadin.flow.component.html.Div cuerpo = new com.vaadin.flow.component.html.Div(resumen, aviso);
-        cuerpo.addClassName("dc-confirma");
+        cuerpo.add(aviso);
 
         com.vaadin.flow.component.confirmdialog.ConfirmDialog cd = new com.vaadin.flow.component.confirmdialog.ConfirmDialog();
         cd.addClassName("dc-dialogo");
@@ -147,18 +191,18 @@ public class DialogoAperturaCaja extends Dialog {
         cd.setText(cuerpo);
         cd.setCancelable(true);
         cd.setCancelText("No, volver");
-        cd.setConfirmText("Sí, abrir la caja");
-        cd.setConfirmButtonTheme("success primary");
+        cd.setConfirmText(inusual ? "Sí, el monto está bien" : "Sí, abrir la caja");
+        cd.setConfirmButtonTheme(inusual ? "error primary" : "success primary");
         cd.addConfirmListener(ev -> {
             confirmando = false;
-            abrir(fondo);
+            abrir(fondo, observacion);
         });
         cd.addCancelListener(ev -> confirmando = false);
         cd.addRejectListener(ev -> confirmando = false);
         cd.open();
     }
 
-    private void abrir(BigDecimal fondo) {
+    private void abrir(BigDecimal fondo, String observacion) {
         // Mientras se confirmaba, otra pantalla pudo abrir la caja
         Optional<CajaTurno> cajaActiva = this.cajaService.obtenerCajaAbierta();
         if (cajaActiva.isPresent()) {
@@ -170,10 +214,10 @@ public class DialogoAperturaCaja extends Dialog {
         }
 
         // El servicio abre el turno en la caja de esta computadora
-        // Sin observación: antes se guardaba siempre "Apertura con monto mayor", aunque no lo fuera
+        // Solo la observación que escribió el cajero (antes se guardaba siempre "Apertura con monto mayor")
         CajaTurno cajaTurno;
         try {
-            cajaTurno = this.cajaService.abrirCaja(fondo, usuario, null);
+            cajaTurno = this.cajaService.abrirCaja(fondo, usuario, observacion);
         } catch (RuntimeException ex) {
             error("No se pudo abrir la caja", ex, null);
             return;

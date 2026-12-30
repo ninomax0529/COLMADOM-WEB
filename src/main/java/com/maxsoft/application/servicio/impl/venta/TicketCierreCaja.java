@@ -85,6 +85,10 @@ final class TicketCierreCaja {
         h.append("<table>");
         fila(h, "Apertura:", fecha(t.getFechaApertura()));
         fila(h, "Abrió:", esc(t.getCajeroApertura()));
+        String obsApertura = com.maxsoft.application.servicio.interfaces.venta.CajaService.observacionApertura(t);
+        if (obsApertura != null) {
+            fila(h, "Nota:", esc(obsApertura));
+        }
         if (cerrada) {
             fila(h, "Cierre:", fecha(t.getFechaCierre()));
             fila(h, "Cerró:", esc(t.getCajeroCierre()));

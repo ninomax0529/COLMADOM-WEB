@@ -18,6 +18,9 @@ public interface CajaTurnoRepo extends JpaRepository<CajaTurno, Integer> {
     /** Todos los turnos en ese estado (uno por caja abierta). */
     java.util.List<CajaTurno> findByEstadoOrderByIdAsc(String estado);
 
+    /** Los últimos 10 turnos de una caja, del más reciente al más antiguo. */
+    java.util.List<CajaTurno> findTop10ByCajaOrderByIdDesc(com.maxsoft.application.modelo.Caja caja);
+
     // Turnos abiertos en un rango de fechas, del más reciente al más antiguo
     java.util.List<CajaTurno> findByFechaAperturaBetweenOrderByFechaAperturaDesc(
             java.time.LocalDateTime desde, java.time.LocalDateTime hasta);

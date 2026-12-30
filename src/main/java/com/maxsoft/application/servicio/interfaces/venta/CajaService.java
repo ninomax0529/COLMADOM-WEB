@@ -482,6 +482,44 @@ public interface CajaService {
 
     CajaTurno abrirCaja(BigDecimal montoApertura, String cajero, String observaciones);
 
+    /** Fondos de apertura de los últimos turnos de la caja de esta computadora (el más reciente primero). */
+    List<BigDecimal> fondosRecientes();
+
+    /** Cuántas veces el fondo de siempre (la mediana de los recientes) se considera inusual. */
+    int VECES_FONDO_INUSUAL = 3;
+
+    /**
+     * El fondo de siempre: la mediana de los fondos recientes (un día raro no
+     * la mueve); null si no hay historia.
+     */
+    static BigDecimal fondoHabitual(List<BigDecimal> recientes) {
+        if (recientes == null) {
+            return null;
+        }
+        List<BigDecimal> orden = recientes.stream().filter(java.util.Objects::nonNull).sorted().toList();
+        if (orden.isEmpty()) {
+            return null;
+        }
+        int n = orden.size();
+        return n % 2 == 1 ? orden.get(n / 2)
+                : orden.get(n / 2 - 1).add(orden.get(n / 2)).divide(BigDecimal.valueOf(2), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** El fondo pasa de {@link #VECES_FONDO_INUSUAL} veces el habitual (p. ej. un cero de más). */
+    static boolean fondoInusual(BigDecimal fondo, BigDecimal habitual) {
+        return fondo != null && habitual != null && habitual.signum() > 0
+                && fondo.compareTo(habitual.multiply(BigDecimal.valueOf(VECES_FONDO_INUSUAL))) > 0;
+    }
+
+    /** Texto fijo que versiones anteriores guardaban en todos los turnos (no era una observación real). */
+    String OBSERVACION_ANTIGUA = "Apertura con monto mayor";
+
+    /** La observación que escribió el cajero al abrir; null si no hay (o es la nota fija antigua). */
+    static String observacionApertura(CajaTurno turno) {
+        String o = turno != null ? turno.getObservaciones() : null;
+        return o == null || o.isBlank() || OBSERVACION_ANTIGUA.equals(o.trim()) ? null : o.trim();
+    }
+
     MovimientosCaja registrarMovimiento(Integer cajaTurnoId, String tipo, BigDecimal monto, String descripcion, String usuario);
 
     CajaTurno cerrarCaja(Integer cajaTurnoId, String cajeroCierre, List<DesgloseCaja> desglosesEntrada,

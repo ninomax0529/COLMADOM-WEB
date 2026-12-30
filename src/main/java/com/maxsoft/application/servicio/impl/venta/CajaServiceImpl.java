@@ -298,6 +298,14 @@ public class CajaServiceImpl implements CajaService {
     }
 
     @Override
+    public List<BigDecimal> fondosRecientes() {
+        return cajaDeEstaTerminal()
+                .map(c -> cajaTurnoRepo.findTop10ByCajaOrderByIdDesc(c).stream()
+                        .map(CajaTurno::getMontoApertura).filter(java.util.Objects::nonNull).toList())
+                .orElse(List.of());
+    }
+
+    @Override
     @Transactional
     public MovimientosCaja registrarMovimiento(Integer cajaTurnoId, String tipo, BigDecimal monto, String descripcion, String usuario) {
         CajaTurno turno = cajaTurnoRepo.findById(cajaTurnoId)
