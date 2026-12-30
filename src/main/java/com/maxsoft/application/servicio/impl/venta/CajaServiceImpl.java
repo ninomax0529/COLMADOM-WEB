@@ -462,7 +462,7 @@ public class CajaServiceImpl implements CajaService {
         Empresa empresa = empresaRepo.findFirstByOrderByCodigoAsc().orElse(null);
         return TicketCierreCaja.html(empresa, turno, calcularResumen(turno),
                 movimientoCajaRepository.findByCajaTurnoOrderByFechaHoraAscIdAsc(turno), LocalDateTime.now(),
-                reimpresion, vencimiento(turno));
+                reimpresion, vencimiento(turno), desgloseCajaRepository.findByCajaTurnoId(turno.getId()));
     }
 
     @Override

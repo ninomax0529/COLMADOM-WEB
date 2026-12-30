@@ -42,6 +42,16 @@ final class TicketCierreCaja {
      */
     static String html(Empresa empresa, CajaTurno t, ResumenCajaDTO r, List<MovimientosCaja> movimientos,
             LocalDateTime impreso, boolean reimpresion, LocalDateTime vencia) {
+        return html(empresa, t, r, movimientos, impreso, reimpresion, vencia, List.of());
+    }
+
+    /**
+     * @param desglose conteo del cierre por billetes y monedas; vacío si se
+     *                 escribió el total (sale como siempre, sin el conteo).
+     */
+    static String html(Empresa empresa, CajaTurno t, ResumenCajaDTO r, List<MovimientosCaja> movimientos,
+            LocalDateTime impreso, boolean reimpresion, LocalDateTime vencia,
+            List<com.maxsoft.application.modelo.DesgloseCaja> desglose) {
 
         boolean cerrada = "CERRADA".equalsIgnoreCase(t.getEstado());
         StringBuilder h = new StringBuilder();
@@ -128,6 +138,24 @@ final class TicketCierreCaja {
             h.append("<tr><td colspan='2'>(sin salidas)</td></tr>");
         }
         h.append("<tr class='t'><td>Total salidas</td><td class='r'>").append(m(salidas)).append("</td></tr></table>");
+
+        // ---- Conteo por billetes y monedas (si se contó así) ----
+        if (cerrada && desglose != null && !desglose.isEmpty()) {
+            h.append("<div class='s'>CONTEO DE EFECTIVO</div><table>");
+            BigDecimal totalConteo = BigDecimal.ZERO;
+            for (com.maxsoft.application.modelo.DesgloseCaja d : desglose.stream()
+                    .sorted(java.util.Comparator.comparing(com.maxsoft.application.modelo.DesgloseCaja::getDenominacion)
+                            .reversed()).toList()) {
+                BigDecimal sub = d.getSubtotal() != null ? d.getSubtotal()
+                        : d.getDenominacion().multiply(BigDecimal.valueOf(d.getCantidad()));
+                totalConteo = totalConteo.add(sub);
+                h.append("<tr><td>").append(d.getCantidad()).append(" x ")
+                        .append(String.format("%,d", d.getDenominacion().intValue()))
+                        .append("</td><td class='r'>").append(m(sub)).append("</td></tr>");
+            }
+            h.append("<tr class='t'><td>Total contado</td><td class='r'>").append(m(totalConteo))
+                    .append("</td></tr></table>");
+        }
 
         // ---- Arqueo ----
         BigDecimal esperado = r.getEfectivoEsperado();

@@ -50,6 +50,28 @@ class TicketCierreCajaTest {
     }
 
     @Test
+    void cierreConDesgloseImprimeElConteo() {
+        CajaTurno t = new CajaTurno();
+        t.setId(13L);
+        t.setEstado("CERRADA");
+        t.setMontoCierreReal(bd("1600"));
+        t.setDiferencia(BigDecimal.ZERO);
+        List<com.maxsoft.application.modelo.DesgloseCaja> desglose = List.of(
+                new com.maxsoft.application.modelo.DesgloseCaja(null, bd("25.00"), 4, bd("100.00")),
+                new com.maxsoft.application.modelo.DesgloseCaja(null, bd("500.00"), 3, bd("1500.00")));
+
+        String h = TicketCierreCaja.html(null, t, resumen(), List.of(), LocalDateTime.now(), false, null, desglose);
+        assertTrue(h.contains("CONTEO DE EFECTIVO"));
+        assertTrue(h.indexOf("3 x 500") < h.indexOf("4 x 25"), "de mayor a menor");
+        assertTrue(h.contains("1,600.00"), "total contado");
+        assertTrue(h.indexOf("CONTEO DE EFECTIVO") < h.indexOf("EFECTIVO CONTADO"), "antes del arqueo");
+
+        // Sin desglose (se escribió el total), sale como siempre
+        assertFalse(TicketCierreCaja.html(null, t, resumen(), List.of(), LocalDateTime.now(), false, null, List.of())
+                .contains("CONTEO DE EFECTIVO"));
+    }
+
+    @Test
     void cierreMuestraArqueoYFaltante() {
         CajaTurno t = new CajaTurno();
         t.setId(11L);
